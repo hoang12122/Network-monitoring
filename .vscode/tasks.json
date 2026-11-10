@@ -1,0 +1,61 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CMake: Configure",
+      "type": "shell",
+      "command": "cmake --preset debug",
+      "windows": {
+        "command": "cmake --preset msvc"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "CMake: Build (Debug)",
+      "type": "shell",
+      "command": "cmake --build --preset debug",
+      "windows": {
+        "command": "cmake --build --preset msvc-debug"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$msCompile",
+        "$gcc"
+      ]
+    },
+    {
+      "label": "CTest: Run Tests",
+      "type": "shell",
+      "command": "ctest --preset debug",
+      "windows": {
+        "command": "ctest --preset msvc-debug"
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Format: clang-format (Check)",
+      "type": "shell",
+      "command": "find include src tests -type f \\( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \\) -exec clang-format --dry-run --Werror {} +",
+      "windows": {
+        "command": "Get-ChildItem -Path include,src,tests -Recurse -Include *.h,*.hpp,*.cpp | ForEach-Object { clang-format --dry-run --Werror $_.FullName }"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Lint: clang-tidy",
+      "type": "shell",
+      "command": "find src -type f -name '*.cpp' -exec clang-tidy -p build/debug {} +",
+      "windows": {
+        "command": "Get-ChildItem -Path src -Recurse -Filter *.cpp | ForEach-Object { clang-tidy -p build/debug $_.FullName }"
+      },
+      "problemMatcher": []
+    }
+  ]
+}
