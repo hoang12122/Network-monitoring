@@ -1,9 +1,10 @@
-# Build system, CI, shared headers, and core integration (TV1 - Lê Minh Hồng Đức)
+# FTXUI Dashboard, AppController, shared headers, and build integration (TV1 - Lê Minh Hồng Đức)
 /CMakeLists.txt          @ducle2502 @hoang12122
 /CMakePresets.json       @ducle2502 @hoang12122
 /.github/                @ducle2502 @hoang12122
 /include/                @ducle2502 @hoang12122
 /src/main.cpp            @ducle2502
+/src/ui/                 @ducle2502
 /src/core/AppController* @ducle2502
 
 # Device CRUD and IPv4 validation (TV2 - Nguyễn Huy Hoàng)
@@ -27,12 +28,12 @@
 # /src/core/AlertManager*    @tv4
 # /tests/scan_alert_cases*   @tv4
 
-# FTXUI Dashboard, CSV StorageService, and StatisticsManager (TV5 - Ngô Viết Hoài)
-# /include/Dashboard.h         @tv5 @ducle2502
+# CSV StorageService, StatisticsManager, and AppState (TV5 - Ngô Viết Hoài)
 # /include/StorageService.h    @tv5 @ducle2502
 # /include/StatisticsManager.h @tv5 @ducle2502
-# /src/ui/                     @tv5
+# /include/AppState.h          @tv5 @ducle2502
 # /src/storage/                @tv5
 # /src/core/StatisticsManager* @tv5
+# /src/core/AppState*          @tv5
 # /data/                       @tv5
-# /tests/ui_storage_cases*     @tv5
+# /tests/storage_stats_cases*  @tv5

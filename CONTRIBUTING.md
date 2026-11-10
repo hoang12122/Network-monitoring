@@ -78,11 +78,11 @@ Keep changes scoped to a single module whenever possible to avoid merge conflict
 
 | Directory | Responsibility | Rules |
 |---|---|---|
-| `include/`, `src/core/` | `AppState`, `AppController`, `AlertManager`, `StatisticsManager`, shared class headers | Coordinate with the core lead before changing shared headers in `include/`. Protect shared state with `std::mutex`. |
-| `src/devices/` | `DeviceManager`, `NetworkDevice` CRUD, IPv4 validation, and search/filter | Keep cross-platform. Do not store runtime probe results inside `NetworkDevice`. |
-| `src/monitoring/` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Isolate platform socket headers here. Never block indefinitely or write to `std::cout`. |
-| `src/scanning/` | `LANScanner`, `PortScanner` | Sweep only the configured local subnet and selected ports with explicit timeouts. |
-| `src/ui/`, `src/storage/`, `data/` | FTXUI `Dashboard`, CSV `StorageService`, sample CSV datasets | UI reads `AppState` and invokes controller callbacks only; never run network or file I/O on the render thread. |
+| `include/`, `src/ui/`, `src/core/AppController*` | FTXUI `Dashboard`, `AppController`, `src/main.cpp`, `CMakeLists.txt`, shared class headers (`TV1`) | Coordinate with the team lead before changing shared headers in `include/`. UI reads `AppState` and invokes controller callbacks without blocking the render thread. |
+| `src/devices/` | `DeviceManager`, `NetworkDevice` CRUD, IPv4 validation, and search/filter (`TV2`) | Keep cross-platform. Do not store runtime probe results inside `NetworkDevice`. |
+| `src/monitoring/` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` (`TV3`) | Isolate platform socket headers here. Never block indefinitely or write to `std::cout`. |
+| `src/scanning/`, `src/core/AlertManager*` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` (`TV4`) | Sweep only the configured local subnet and selected ports with explicit timeouts. |
+| `src/storage/`, `src/core/StatisticsManager*`, `src/core/AppState*`, `data/` | CSV `StorageService`, `StatisticsManager`, `AppState`, sample CSV datasets (`TV5`) | Persist UTF-8 CSV files (`devices.csv`, `probes.csv`, `events.csv`) via `std::ifstream` / `std::ofstream` and compute summary metrics excluding `N/A` timeouts. |
 
 ## 6. Git Workflow and Recording Decisions
 
