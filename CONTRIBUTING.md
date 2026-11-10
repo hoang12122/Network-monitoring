@@ -72,17 +72,17 @@ Every pull request builds on **Ubuntu**, **macOS**, and **Windows** with compile
 - **OS header isolation**: never include `<windows.h>`, `<winsock2.h>`, `<sys/socket.h>`, or `<arpa/inet.h>` outside `src/monitoring/`. On Windows, define `WIN32_LEAN_AND_MEAN` and `NOMINMAX` before any Win32/WinSock header so `min`/`max` macros do not break `std::min`/`std::max`.
 - **Paths and types**: use `std::filesystem::path` instead of hardcoded `/` or `\` separators, and use `<cstdint>` fixed-width integers (`std::uint16_t`, `std::uint32_t`) for ports, IPv4 addresses, and counters.
 
-## 5. Module Ownership and Boundaries
+## 5. Team Roles, Module Ownership, and Independent Cross-Testing
 
-Keep changes scoped to a single module whenever possible to avoid merge conflicts:
+To prevent self-testing bias, **no contributor writes the unit tests for their own module**. Everyone codes against the shared header contracts in `include/` (locked by `TV1`) and writes the `GoogleTest` suite for another teammate's module:
 
-| Directory | Responsibility | Rules |
-|---|---|---|
-| `include/`, `src/ui/`, `src/core/AppController*` | FTXUI `Dashboard`, `AppController`, `src/main.cpp`, `CMakeLists.txt`, shared class headers (`TV1`) | Coordinate with the team lead before changing shared headers in `include/`. UI reads `AppState` and invokes controller callbacks without blocking the render thread. |
-| `src/devices/` | `DeviceManager`, `NetworkDevice` CRUD, IPv4 validation, and search/filter (`TV2`) | Keep cross-platform. Do not store runtime probe results inside `NetworkDevice`. |
-| `src/monitoring/` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` (`TV3`) | Isolate platform socket headers here. Never block indefinitely or write to `std::cout`. |
-| `src/scanning/`, `src/core/AlertManager*` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` (`TV4`) | Sweep only the configured local subnet and selected ports with explicit timeouts. |
-| `src/storage/`, `src/core/StatisticsManager*`, `src/core/AppState*`, `data/` | CSV `StorageService`, `StatisticsManager`, `AppState`, sample CSV datasets (`TV5`) | Persist UTF-8 CSV files (`devices.csv`, `probes.csv`, `events.csv`) via `std::ifstream` / `std::ofstream` and compute summary metrics excluding `N/A` timeouts. |
+| Role | Implementation Ownership (`src/`) | Independent Test Ownership (`tests/`) | Rules |
+|---|---|---|---|
+| `TV1` *(Tech Lead · UI · DevOps)* | `include/*.h`, `src/ui/Dashboard.cpp`, `src/core/AppController.cpp`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `.github/workflows/ci.yml` | Owns build/CI pipelines, shared headers, and FTXUI rendering. |
+| `TV2` *(Core Domain · Repo Admin)* | `src/devices/DeviceManager.cpp`, `src/core/AppState.cpp` | `tests/monitor_cases.cpp` *(verifies `TV3`)* | Keep cross-platform; validate IPv4 and reject duplicate IPs. |
+| `TV3` *(Network Probe Engineer)* | `src/monitoring/{PingMonitor,TcpPortMonitor,SimulationMonitor}.cpp` | `tests/scan_alert_cases.cpp` *(verifies `TV4`)* | Isolate OS socket headers inside `src/monitoring/`. |
+| `TV4` *(Discovery & Alert Engineer)* | `src/scanning/{LANScanner,PortScanner}.cpp`, `src/core/AlertManager.cpp` | `tests/storage_stats_cases.cpp` *(verifies `TV5`)* | Enforce per-probe timeouts, cancellation, and alert deduplication. |
+| `TV5` *(Persistence & Analytics Engineer)* | `src/storage/StorageService.cpp`, `src/core/StatisticsManager.cpp`, `data/` | `tests/device_cases.cpp` *(verifies `TV2`)* | Persist UTF-8 CSV via `std::ifstream` / `std::ofstream`; exclude `N/A` from mean RTT. |
 
 ## 6. Git Workflow and Recording Decisions
 

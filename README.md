@@ -177,15 +177,15 @@ Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết s
 
 ## Thành viên nhóm và đóng góp
 
-Dự án do **Nhóm 2** thực hiện, trong đó mỗi thành viên phụ trách một nhánh chức năng độc lập và tự cập nhật tài khoản GitHub cá nhân qua `pull request`:
+Dự án do **Nhóm 2** thực hiện theo quy tắc **tách biệt người viết code và người viết kiểm thử (Independent Cross-Testing)**: mỗi thành viên hiện thực một phân hệ `C++17` độc lập dựa trên header chung trong `include/` và viết bộ kiểm thử `GoogleTest` cho phân hệ của thành viên khác.
 
-| Vai trò | Họ và tên | Mã sinh viên | Tài khoản GitHub | Phân hệ phụ trách |
-|---|---|---|---|---|
-| `TV1` *(Nhóm trưởng)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Giao diện FTXUI, Điều phối & Tích hợp` (`Dashboard`, `AppController`, `src/main.cpp`, `CMakeLists.txt`) |
-| `TV2` *(Quản trị repo)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `Quản lý thiết bị & Kiểm tra IP` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
-| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `Ping, TCP & Đa hình OOP` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
-| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `Quét mạng LAN & Cảnh báo` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
-| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `Lưu trữ CSV, Trạng thái & Thống kê` (`StorageService`, `StatisticsManager`, `AppState`, `tests/storage_stats_cases.cpp`) |
+| Vai trò | Họ và tên | Mã SV | GitHub | Phân hệ hiện thực (`src/`) | Phân hệ viết kiểm thử độc lập (`tests/`) |
+|---|---|---|---|---|---|
+| `TV1` *(Tech Lead · UI · DevOps)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`, `include/*.h` | `CMake`, `GitHub Actions CI`, kiểm thử tích hợp toàn cục |
+| `TV2` *(Core Domain · Repo Admin)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager` (`src/devices/`), `AppState` | `tests/monitor_cases.cpp` *(kiểm thử độc lập module của `TV3`)* |
+| `TV3` *(Network Probe Engineer)* | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` (`src/monitoring/`) | `tests/scan_alert_cases.cpp` *(kiểm thử độc lập module của `TV4`)* |
+| `TV4` *(Discovery & Alert Engineer)* | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner` (`src/scanning/`), `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(kiểm thử độc lập module của `TV5`)* |
+| `TV5` *(Persistence & Analytics Engineer)* | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService` (`src/storage/`), `StatisticsManager`, `data/devices.csv` | `tests/device_cases.cpp` *(kiểm thử độc lập module của `TV2`)* |
 
 <details>
 <summary><b>Hướng dẫn tạo commit đầu tiên để điền tên và tài khoản GitHub</b></summary>
@@ -357,14 +357,14 @@ Domain models, monitors, scanners, and storage services are `C++17` classes with
 
 ## Team and contributing
 
-Developed by **Group 2**, where each team member owns a dedicated module boundary and links their GitHub handle through their first pull request:
+Developed by **Group 2** using **independent cross-testing**: no contributor writes unit tests for their own implementation. Each member implements their assigned `src/` module against the shared headers in `include/` and authors the `GoogleTest` suite that verifies another member's module.
 
-| Role | Full name | Student ID | GitHub | Module ownership |
-|---|---|---|---|---|
-| `TV1` *(Team Lead)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `FTXUI Dashboard, Controller & Integration` (`Dashboard`, `AppController`, `src/main.cpp`, `CMakeLists.txt`) |
-| `TV2` *(Maintainer)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `Device Manager & Validation` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
-| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `Ping, TCP & OOP Polymorphism` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
-| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LAN / Port Orchestration & Alerts` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
-| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `CSV Storage, AppState & Statistics` (`StorageService`, `StatisticsManager`, `AppState`, `tests/storage_stats_cases.cpp`) |
+| Role | Full name | Student ID | GitHub | Implementation ownership (`src/`) | Independent QA / Test ownership (`tests/`) |
+|---|---|---|---|---|---|
+| `TV1` *(Tech Lead · UI · DevOps)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`, `include/*.h` | `CMake`, `GitHub Actions CI`, end-to-end integration |
+| `TV2` *(Core Domain · Repo Admin)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager` (`src/devices/`), `AppState` | `tests/monitor_cases.cpp` *(tests `TV3` monitors)* |
+| `TV3` *(Network Probe Engineer)* | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` (`src/monitoring/`) | `tests/scan_alert_cases.cpp` *(tests `TV4` scanners & alerts)* |
+| `TV4` *(Discovery & Alert Engineer)* | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner` (`src/scanning/`), `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5` CSV & stats)* |
+| `TV5` *(Persistence & Analytics Engineer)* | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService` (`src/storage/`), `StatisticsManager`, `data/devices.csv` | `tests/device_cases.cpp` *(tests `TV2` device manager)* |
 
 Work happens on short-lived feature branches merged through pull requests after `clang-format` and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).

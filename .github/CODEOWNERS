@@ -1,39 +1,34 @@
-# FTXUI Dashboard, AppController, shared headers, and build integration (TV1 - Lê Minh Hồng Đức)
-/CMakeLists.txt          @ducle2502 @hoang12122
-/CMakePresets.json       @ducle2502 @hoang12122
+# TV1 - Tech Lead, UI & DevOps (Lê Minh Hồng Đức - @ducle2502)
+/CMakeLists.txt          @ducle2502
+/CMakePresets.json       @ducle2502
+/.clang-format           @ducle2502
+/.clang-tidy             @ducle2502
 /.github/                @ducle2502 @hoang12122
-/include/                @ducle2502 @hoang12122
+/include/                @ducle2502
 /src/main.cpp            @ducle2502
 /src/ui/                 @ducle2502
 /src/core/AppController* @ducle2502
 
-# Device CRUD and IPv4 validation (TV2 - Nguyễn Huy Hoàng)
-/include/NetworkDevice.h @hoang12122 @ducle2502
-/include/DeviceManager.h @hoang12122 @ducle2502
+# TV2 - Core Domain & Repo Admin (Nguyễn Huy Hoàng - @hoang12122)
+# Implements: src/devices/, src/core/AppState* | Independently tests TV3: tests/monitor_cases.cpp
 /src/devices/            @hoang12122
-/tests/device_cases.cpp  @hoang12122
+/src/core/AppState*      @hoang12122
+/tests/monitor_cases.cpp @hoang12122 @ducle2502
 
-# NetworkMonitor hierarchy: Ping, TCP, Simulation (TV3 - Lê Văn Đức)
-# /include/NetworkMonitor.h @tv3 @ducle2502
-# /include/PingMonitor.h    @tv3 @ducle2502
-# /include/TcpPortMonitor.h @tv3 @ducle2502
+# TV3 - Network Probe Engineer (Lê Văn Đức)
+# Implements: src/monitoring/ | Independently tests TV4: tests/scan_alert_cases.cpp
 # /src/monitoring/          @tv3
-# /tests/monitor_cases.cpp  @tv3
+# /tests/scan_alert_cases*  @tv3 @ducle2502
 
-# LAN/Port scanners and AlertManager (TV4 - Nguyễn Thu Hà)
-# /include/LANScanner.h      @tv4 @ducle2502
-# /include/PortScanner.h     @tv4 @ducle2502
-# /include/AlertManager.h    @tv4 @ducle2502
+# TV4 - Discovery & Alert Engineer (Nguyễn Thu Hà)
+# Implements: src/scanning/, src/core/AlertManager* | Independently tests TV5: tests/storage_stats_cases.cpp
 # /src/scanning/             @tv4
 # /src/core/AlertManager*    @tv4
-# /tests/scan_alert_cases*   @tv4
+# /tests/storage_stats_cases* @tv4 @ducle2502
 
-# CSV StorageService, StatisticsManager, and AppState (TV5 - Ngô Viết Hoài)
-# /include/StorageService.h    @tv5 @ducle2502
-# /include/StatisticsManager.h @tv5 @ducle2502
-# /include/AppState.h          @tv5 @ducle2502
+# TV5 - Persistence & Analytics Engineer (Ngô Viết Hoài)
+# Implements: src/storage/, src/core/StatisticsManager* | Independently tests TV2: tests/device_cases.cpp
 # /src/storage/                @tv5
 # /src/core/StatisticsManager* @tv5
-# /src/core/AppState*          @tv5
 # /data/                       @tv5
-# /tests/storage_stats_cases*  @tv5
+# /tests/device_cases.cpp      @tv5 @ducle2502
