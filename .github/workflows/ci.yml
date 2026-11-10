@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  format:
+    name: Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check clang-format
+        run: |
+          FILES=$(find include src tests -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) 2>/dev/null || true)
+          if [ -n "$FILES" ]; then
+            echo "$FILES" | xargs clang-format --dry-run --Werror
+          fi
+
+  linux:
+    name: Linux (${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, asan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libboost-system-dev clang-tidy
+      - name: Configure, Build & Test
+        if: hashFiles('CMakeLists.txt') != ''
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }}
+          ctest --preset ${{ matrix.preset }}
+      - name: Static Analysis (clang-tidy)
+        if: hashFiles('CMakeLists.txt') != '' && matrix.preset == 'debug'
+        run: |
+          SRC_FILES=$(find src -type f -name '*.cpp' 2>/dev/null || true)
+          if [ -n "$SRC_FILES" ]; then
+            echo "$SRC_FILES" | xargs clang-tidy -p build/debug
+          fi
+
+  macos:
+    name: macOS (${{ matrix.preset }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, asan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          brew install ninja boost
+      - name: Configure, Build & Test
+        if: hashFiles('CMakeLists.txt') != ''
+        env:
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }}
+          ctest --preset ${{ matrix.preset }}
+
+  windows:
+    name: Windows (MSVC Debug)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure, Build & Test
+        if: hashFiles('CMakeLists.txt') != ''
+        run: |
+          cmake --preset msvc
+          cmake --build --preset msvc-debug
+          ctest --preset msvc-debug

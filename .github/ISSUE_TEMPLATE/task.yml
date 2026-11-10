@@ -1,0 +1,48 @@
+name: Module Task / Feature
+description: Track a module deliverable, integration step, or enhancement
+title: "[Task]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: gate
+    attributes:
+      label: Gate / Milestone
+      options:
+        - G1 - Build Skeleton & Shared Headers
+        - G2 - Independent Module Implementation
+        - G3 - MVP End-to-End Integration
+        - G4 - Test Report, Packaging & Demo
+        - Optional - UDP Lab Module
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - core
+        - devices
+        - monitoring
+        - scanning
+        - ui
+        - storage
+        - build / docs
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and deliverables
+      description: Files, classes, or behavior to implement.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ] Compiles cleanly under `LANMON_ENABLE_UDP=OFF`
+        - [ ] Unit tests added in `tests/` and passing via `ctest`
+        - [ ] Matches shared header contracts in `include/`
+    validations:
+      required: true

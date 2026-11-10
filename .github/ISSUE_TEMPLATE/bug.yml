@@ -1,0 +1,54 @@
+name: Bug Report
+description: Report a build failure, crash, race condition, or incorrect behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - core (AppState / AppController / AlertManager / StatisticsManager)
+        - devices (DeviceManager / validation)
+        - monitoring (Ping / TCP / Simulation / UDP)
+        - scanning (LANScanner / PortScanner)
+        - ui (FTXUI Dashboard)
+        - storage (CSV StorageService)
+        - build / CI
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Bug description
+      description: Clear summary of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Configure with `cmake --preset debug`
+        2. Run `ctest --preset debug` (or launch app with sample `devices.csv`)
+        3. Trigger action '...'
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+      description: Include error messages, sanitizer stack traces, or wrong status output.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - OS: [Windows 11 / Ubuntu 24.04 / macOS]
+        - Compiler: [MSVC 2022 / GCC / Clang]
+        - CMake preset: [debug / asan / msvc-debug / release]
+        - LANMON_ENABLE_UDP: [OFF / ON]
+    validations:
+      required: true

@@ -1,0 +1,42 @@
+# Replace @member1..@member5 with real GitHub usernames and uncomment the rules below.
+# Once active, GitHub automatically requests review from the owner of any touched path.
+
+# Build system, CI, shared headers, and core integration (Member 1)
+# /CMakeLists.txt          @member1
+# /CMakePresets.json       @member1
+# /.github/                @member1
+# /include/                @member1
+# /src/main.cpp            @member1
+# /src/core/AppController* @member1
+# /docs/build-guide.md     @member1
+
+# Device CRUD and IPv4/allowlist validation (Member 2)
+# /include/NetworkDevice.h @member2 @member1
+# /include/DeviceManager.h @member2 @member1
+# /src/devices/            @member2
+# /tests/device_cases.cpp  @member2
+
+# NetworkMonitor hierarchy: Ping, TCP, Simulation, and optional UDP (Member 3)
+# /include/NetworkMonitor.h @member3 @member1
+# /include/PingMonitor.h    @member3 @member1
+# /include/TcpPortMonitor.h @member3 @member1
+# /src/monitoring/          @member3
+# /tests/monitor_cases.cpp  @member3
+
+# LAN/Port scanners and AlertManager (Member 4)
+# /include/LANScanner.h      @member4 @member1
+# /include/PortScanner.h     @member4 @member1
+# /include/AlertManager.h    @member4 @member1
+# /src/scanning/             @member4
+# /src/core/AlertManager*    @member4
+# /tests/scan_alert_cases*   @member4
+
+# FTXUI Dashboard, CSV StorageService, and StatisticsManager (Member 5)
+# /include/Dashboard.h         @member5 @member1
+# /include/StorageService.h    @member5 @member1
+# /include/StatisticsManager.h @member5 @member1
+# /src/ui/                     @member5
+# /src/storage/                @member5
+# /src/core/StatisticsManager* @member5
+# /data/                       @member5
+# /tests/ui_storage_cases*     @member5
