@@ -177,30 +177,69 @@ Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết s
 
 ## Thành viên nhóm và đóng góp
 
-Dự án do **Nhóm 2** thực hiện theo mô hình **20 tác vụ vòng đời phần mềm (SDLC)**, chia đều **4 tác vụ/người** (`2 tác vụ lập trình` + `1 tác vụ kiểm thử chéo` + `1 tác vụ vận hành/chạy thử/báo cáo`). Không thành viên nào tự viết bài kiểm thử cho code của mình:
+Dự án do **Nhóm 2** thực hiện theo nguyên tắc **người viết code không tự viết bài kiểm thử cho phân hệ của mình** (`Author ≠ Tester`), chia đều **4 tác vụ/thành viên** trên tổng số **20 tác vụ**:
 
-| Thành viên & Vai trò SDLC | 2 Tác vụ lập trình (`src/`) | 1 Tác vụ kiểm thử chéo (`tests/`) | 1 Tác vụ vận hành / Chạy thử / Báo cáo |
-|---|---|---|---|
-| **`TV1` · Lê Minh Hồng Đức**<br>`K26DTCN260` · [`@ducle2502`](https://github.com/ducle2502)<br>*(PM · Architect · DevOps · UI)* | **`T1.1`**: Khóa header `include/*.h` & khung Stub.<br>**`T1.2`**: Viết `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`. | **`T1.3`**: Cấu hình `CMakeLists.txt`, `CMakePresets.json`, `GitHub Actions CI` 3 hệ điều hành. | **`T1.4`**: Chia việc qua GitHub Issues, duyệt `pull request`, điều phối kịch bản Demo. |
-| **`TV2` · Nguyễn Huy Hoàng**<br>`K26DTCN069` · [`@hoang12122`](https://github.com/hoang12122)<br>*(Repo Admin · Core Domain)* | **`T2.1`**: Viết `NetworkDevice` & kiểm tra định dạng `IPv4`.<br>**`T2.2`**: Viết `DeviceManager` (`std::vector`, `std::map`, `<algorithm>`) và `AppState`. | **`T2.3`**: Viết `tests/monitor_cases.cpp` kiểm thử độc lập bộ `Ping` / `TCP` của `TV3`. | **`T2.4`**: Quản trị nhánh GitHub (`Branch Protection`), chạy kiểm thử tích hợp trên Windows/Linux. |
-| **`TV3` · Lê Văn Đức**<br>`K26DTCN261` · `<@github>`<br>*(Network Probe Engineer)* | **`T3.1`**: Viết lớp trừu tượng `NetworkMonitor` & `PingMonitor` (Ping thật).<br>**`T3.2`**: Viết `TcpPortMonitor` (socket có timeout) & `SimulationMonitor`. | **`T3.3`**: Viết `tests/scan_alert_cases.cpp` kiểm thử độc lập bộ quét & cảnh báo của `TV4`. | **`T3.4`**: Chạy thử nghiệm `Ping` và kiểm tra cổng thực tế trên mạng LAN, chụp bằng chứng độ trễ. |
-| **`TV4` · Nguyễn Thu Hà**<br>`K26DTCN280` · `<@github>`<br>*(Discovery & Alert Engineer)* | **`T4.1`**: Viết `LANScanner` (quét dải `/24`) & `PortScanner`.<br>**`T4.2`**: Viết `AlertRecord` & `AlertManager` (cảnh báo lỗi liên tiếp & khôi phục). | **`T4.3`**: Viết `tests/storage_stats_cases.cpp` kiểm thử độc lập đọc/ghi CSV & thống kê của `TV5`. | **`T4.4`**: Chạy thử nghiệm tình huống lỗi (rút mạng, nhập IP sai, tắt máy đích), lập bảng kết quả kiểm thử. |
-| **`TV5` · Ngô Viết Hoài**<br>`K26DTCN262` · `<@github>`<br>*(Persistence, Stats & Docs)* | **`T5.1`**: Viết `StorageService` đọc/ghi `CSV` bằng `std::ifstream` / `std::ofstream`.<br>**`T5.2`**: Viết `StatisticsManager` (đếm Online/Offline, tính `Mean RTT`). | **`T5.3`**: Viết `tests/device_cases.cpp` kiểm thử độc lập `DeviceManager` của `TV2`. | **`T5.4`**: Chuẩn bị dữ liệu mẫu `data/devices.csv`, tổng hợp ảnh chụp màn hình, biên tập Báo cáo & Slide. |
+| Mã | Họ và tên | Mã SV | GitHub | Vai trò | Phân hệ code (`src/`) | Kiểm thử độc lập (`tests/` / `CI`) |
+|---|---|---|---|---|---|---|
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | Nhóm trưởng · UI · DevOps | `Dashboard`, `AppController`, `include/*.h` | `CMake`, `GitHub Actions CI` |
+| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | Quản trị repo · Core Domain | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(kiểm thử `TV3`)* |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | Kỹ sư giao thức mạng | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor` | `tests/scan_alert_cases.cpp` *(kiểm thử `TV4`)* |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | Kỹ sư quét mạng & cảnh báo | `LANScanner`, `PortScanner`, `AlertManager` | `tests/storage_stats_cases.cpp` *(kiểm thử `TV5`)* |
+| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | Kỹ sư lưu trữ & thống kê | `StorageService`, `StatisticsManager`, `data/` | `tests/device_cases.cpp` *(kiểm thử `TV2`)* |
 
 <details>
-<summary><b>Hướng dẫn tạo commit đầu tiên để điền tên và tài khoản GitHub</b></summary>
+<summary><b>Chi tiết 20 tác vụ vòng đời phần mềm (4 tác vụ / thành viên)</b></summary>
 
 <br>
 
+| Mã | Tác vụ 1 (Lập trình) | Tác vụ 2 (Lập trình) | Tác vụ 3 (Kiểm thử chéo) | Tác vụ 4 (Vận hành & chạy thử) |
+|---|---|---|---|---|
+| `TV1` | Khóa hợp đồng `include/*.h` và khung chạy sẵn (`Stub`) | Thiết kế `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp` | Cấu hình `CMakeLists.txt`, `CMakePresets.json`, `GitHub Actions CI` | Chia việc qua GitHub Issues, duyệt `pull request`, điều phối buổi bảo vệ |
+| `TV2` | Xây dựng `NetworkDevice` và hàm kiểm tra định dạng `IPv4` | Hiện thực `DeviceManager` (`std::vector`, `std::map`, `<algorithm>`) và `AppState` | Lập bộ `tests/monitor_cases.cpp` kiểm thử `Ping` và `TCP` của `TV3` | Quản trị nhánh GitHub (`Branch Protection`), chạy kiểm thử tích hợp đa nền tảng |
+| `TV3` | Hiện thực lớp trừu tượng `NetworkMonitor` và `PingMonitor` (Ping thật) | Lập trình `TcpPortMonitor` (socket có thời gian chờ) và `SimulationMonitor` | Xây dựng `tests/scan_alert_cases.cpp` kiểm thử bộ quét và cảnh báo của `TV4` | Chạy thử nghiệm `Ping` và kiểm tra cổng thực tế trên mạng nội bộ, chụp độ trễ |
+| `TV4` | Lập trình `LANScanner` (quét dải `/24`) và `PortScanner` | Phát triển `AlertRecord` và `AlertManager` (cảnh báo lỗi liên tiếp và khôi phục) | Soạn `tests/storage_stats_cases.cpp` kiểm thử đọc/ghi CSV và thống kê của `TV5` | Chạy thử nghiệm tình huống lỗi (rút mạng, nhập IP sai, tắt máy đích), lập biên bản |
+| `TV5` | Phát triển `StorageService` đọc/ghi `CSV` bằng `std::ifstream` và `std::ofstream` | Tính toán `StatisticsManager` (đếm Online/Offline, tính `Mean RTT`) | Thiết lập `tests/device_cases.cpp` kiểm thử `DeviceManager` của `TV2` | Chuẩn bị dữ liệu mẫu `data/devices.csv`, chụp màn hình, biên tập báo cáo và bài trình chiếu |
+
+</details>
+
+<details>
+<summary><b>Hướng dẫn tạo nhánh, commit và gộp nhánh cho cả nhóm (TV1 đến TV5)</b></summary>
+
+<br>
+
+**1. Điền tài khoản GitHub vào `README.md` (dành cho `TV3`, `TV4`, `TV5`)**
+
 ```bash
-git checkout -b docs/member-tv2
-# Điền Họ và tên, Mã sinh viên, @github vào dòng TV của bạn ở cả bảng Tiếng Việt và Tiếng Anh trong README.md
+git checkout main && git pull origin main
+git checkout -b docs/github-tv3          # Thay tv3 bằng tv4 hoặc tv5 theo mã của bạn
+# Thay `<@github>` ở dòng của bạn trong README.md bằng tài khoản GitHub thật
 git add README.md
-git commit -m "docs(team): add TV2 contributor info"
-git push -u origin docs/member-tv2
+git commit -m "docs(team): add GitHub handle for TV3"
+git push -u origin docs/github-tv3
 ```
 
-Sau khi đẩy nhánh lên GitHub, bạn mở `pull request` về nhánh `main` và gộp bằng tùy chọn `Create a merge commit` để giữ nguyên lịch sử đóng góp cá nhân.
+**2. Tạo nhánh làm việc và đẩy code / bài kiểm thử (`TV1` đến `TV5`)**
+
+| Mã | Nhánh lập trình (`src/`) | Nhánh kiểm thử (`tests/`) | Mẫu thông điệp `git commit -m` |
+|---|---|---|---|
+| `TV1` | `feat/tv1-ui-controller` | `ci/tv1-cmake-workflow` | `"feat(ui): implement FTXUI Dashboard and AppController"` |
+| `TV2` | `feat/tv2-device-manager` | `test/tv2-monitor-cases` | `"feat(devices): implement NetworkDevice and DeviceManager"` |
+| `TV3` | `feat/tv3-network-monitors` | `test/tv3-scan-alert-cases` | `"feat(monitoring): implement PingMonitor and TcpPortMonitor"` |
+| `TV4` | `feat/tv4-scanner-alerts` | `test/tv4-storage-stats-cases` | `"feat(scanning): implement LANScanner and AlertManager"` |
+| `TV5` | `feat/tv5-storage-stats` | `test/tv5-device-cases` | `"feat(storage): implement StorageService and StatisticsManager"` |
+
+```bash
+git checkout main && git pull origin main
+git checkout -b <tên-nhánh-theo-bảng-trên>
+# Viết code hoặc bài kiểm thử, sau đó biên dịch và chạy CTest tại máy
+git add .
+git commit -m "<thông-điệp-commit-theo-bảng-trên>"
+git push -u origin <tên-nhánh-theo-bảng-trên>
+```
+
+**3. Mở `pull request` về nhánh `main`**
+
+Sau khi đẩy nhánh lên GitHub, bạn mở `pull request` về nhánh `main`, chờ `GitHub Actions CI` báo xanh và gộp bằng tùy chọn `Create a merge commit` để giữ nguyên lịch sử đóng góp cá nhân.
 
 </details>
 
@@ -357,14 +396,70 @@ Domain models, monitors, scanners, and storage services are `C++17` classes with
 
 ## Team and contributing
 
-Developed by **Group 2** across **20 SDLC tasks** (**4 tasks per member**: `2 C++ implementation tasks` + `1 independent cross-test task` + `1 SDLC operations/trial/report task`). No contributor writes unit tests for their own code:
+Developed by **Group 2** under an **independent cross-testing workflow** (`Author != Tester`), divided into **20 SDLC tasks** (**4 tasks per member**):
 
-| Member & SDLC Role | 2 Implementation Tasks (`src/`) | 1 Independent QA Task (`tests/`) | 1 SDLC / Trial / Documentation Task |
+| ID | Full Name | Student ID | GitHub | Role | Implementation (`src/`) | Independent QA (`tests/` / `CI`) |
+|---|---|---|---|---|---|---|
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | Team Lead · UI · DevOps | `Dashboard`, `AppController`, `include/*.h` | `CMake`, `GitHub Actions CI` |
+| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | Repo Admin · Core Domain | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(tests `TV3`)* |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | Network Probe Engineer | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | Discovery & Alert Engineer | `LANScanner`, `PortScanner`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* |
+| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | Persistence, Stats & Docs | `StorageService`, `StatisticsManager`, `data/` | `tests/device_cases.cpp` *(tests `TV2`)* |
+
+<details>
+<summary><b>Detailed 20-task SDLC breakdown (4 tasks per member)</b></summary>
+
+<br>
+
+| ID | Task 1 (Implementation) | Task 2 (Implementation) | Task 3 (Independent QA) | Task 4 (Operations & Trial) |
+|---|---|---|---|---|
+| `TV1` | Lock `include/*.h` contracts and fallback stubs | Implement `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp` | Maintain `CMakeLists.txt`, `CMakePresets.json`, 3-OS `GitHub Actions CI` | Manage GitHub Issues, review pull requests, lead live demo |
+| `TV2` | Implement `NetworkDevice` and IPv4 validation | Implement `DeviceManager` (`std::vector`, `std::map`, `<algorithm>`) and `AppState` | Write `tests/monitor_cases.cpp` for `TV3` monitors | Manage branch protection and cross-platform integration checks |
+| `TV3` | Implement abstract `NetworkMonitor` and live `PingMonitor` | Implement `TcpPortMonitor` (timed socket) and `SimulationMonitor` | Write `tests/scan_alert_cases.cpp` for `TV4` scanners and alerts | Run live LAN Ping and TCP trials and capture latency evidence |
+| `TV4` | Implement `LANScanner` (`/24` sweep) and `PortScanner` | Implement `AlertRecord` and `AlertManager` (threshold and recovery) | Write `tests/storage_stats_cases.cpp` for `TV5` CSV and stats | Run negative/fault trials (invalid IPs, offline targets) and log results |
+| `TV5` | Implement `StorageService` CSV I/O (`std::ifstream` / `std::ofstream`) | Implement `StatisticsManager` (Online/Offline counts, `Mean RTT`) | Write `tests/device_cases.cpp` for `TV2` device CRUD | Maintain `data/devices.csv`, capture UI screenshots, assemble report/slides |
+
+</details>
+
+<details>
+<summary><b>Git branch, commit, and pull request commands (TV1 to TV5)</b></summary>
+
+<br>
+
+**1. Add your GitHub handle to `README.md` (`TV3`, `TV4`, `TV5`)**
+
+```bash
+git checkout main && git pull origin main
+git checkout -b docs/github-tv3          # Replace tv3 with tv4 or tv5 for your ID
+# Replace `<@github>` on your row in README.md with your GitHub handle
+git add README.md
+git commit -m "docs(team): add GitHub handle for TV3"
+git push -u origin docs/github-tv3
+```
+
+**2. Create your feature or test branch and push commits (`TV1` to `TV5`)**
+
+| ID | Implementation Branch (`src/`) | QA / CI Branch (`tests/`) | Sample `git commit -m` |
 |---|---|---|---|
-| **`TV1` · Lê Minh Hồng Đức**<br>`K26DTCN260` · [`@ducle2502`](https://github.com/ducle2502)<br>*(PM · Architect · DevOps · UI)* | **`T1.1`**: Lock `include/*.h` contracts & fallback stubs.<br>**`T1.2`**: Implement `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`. | **`T1.3`**: Maintain `CMakeLists.txt`, `CMakePresets.json`, and 3-OS `GitHub Actions CI`. | **`T1.4`**: Manage GitHub Issues, review/merge pull requests, and lead the live demo. |
-| **`TV2` · Nguyễn Huy Hoàng**<br>`K26DTCN069` · [`@hoang12122`](https://github.com/hoang12122)<br>*(Repo Admin · Core Domain)* | **`T2.1`**: Implement `NetworkDevice` & `IPv4` validation.<br>**`T2.2`**: Implement `DeviceManager` (`std::vector`, `std::map`, `<algorithm>`) & `AppState`. | **`T2.3`**: Write `tests/monitor_cases.cpp` to independently test `TV3` monitors. | **`T2.4`**: Manage GitHub branch protection and run cross-platform integration checks. |
-| **`TV3` · Lê Văn Đức**<br>`K26DTCN261` · `<@github>`<br>*(Network Probe Engineer)* | **`T3.1`**: Implement abstract `NetworkMonitor` & `PingMonitor` (live ICMP).<br>**`T3.2`**: Implement `TcpPortMonitor` (timed socket) & `SimulationMonitor`. | **`T3.3`**: Write `tests/scan_alert_cases.cpp` to independently test `TV4` scanners & alerts. | **`T3.4`**: Execute live LAN Ping and TCP port trials and capture latency evidence. |
-| **`TV4` · Nguyễn Thu Hà**<br>`K26DTCN280` · `<@github>`<br>*(Discovery & Alert Engineer)* | **`T4.1`**: Implement `LANScanner` (`/24` sweep) & `PortScanner`.<br>**`T4.2`**: Implement `AlertRecord` & `AlertManager` (threshold & recovery). | **`T4.3`**: Write `tests/storage_stats_cases.cpp` to independently test `TV5` CSV & stats. | **`T4.4`**: Run negative/fault UAT trials (invalid IPs, offline targets) and compile test logs. |
-| **`TV5` · Ngô Viết Hoài**<br>`K26DTCN262` · `<@github>`<br>*(Persistence, Stats & Docs)* | **`T5.1`**: Implement `StorageService` CSV I/O (`std::ifstream` / `std::ofstream`).<br>**`T5.2`**: Implement `StatisticsManager` (Online/Offline counts, `Mean RTT`). | **`T5.3`**: Write `tests/device_cases.cpp` to independently test `TV2` device CRUD. | **`T5.4`**: Maintain sample `data/devices.csv`, capture UI screenshots, and assemble report/slides. |
+| `TV1` | `feat/tv1-ui-controller` | `ci/tv1-cmake-workflow` | `"feat(ui): implement FTXUI Dashboard and AppController"` |
+| `TV2` | `feat/tv2-device-manager` | `test/tv2-monitor-cases` | `"feat(devices): implement NetworkDevice and DeviceManager"` |
+| `TV3` | `feat/tv3-network-monitors` | `test/tv3-scan-alert-cases` | `"feat(monitoring): implement PingMonitor and TcpPortMonitor"` |
+| `TV4` | `feat/tv4-scanner-alerts` | `test/tv4-storage-stats-cases` | `"feat(scanning): implement LANScanner and AlertManager"` |
+| `TV5` | `feat/tv5-storage-stats` | `test/tv5-device-cases` | `"feat(storage): implement StorageService and StatisticsManager"` |
+
+```bash
+git checkout main && git pull origin main
+git checkout -b <your-branch-from-table>
+# Implement your module or test cases, then build and run CTest locally
+git add .
+git commit -m "<commit-message-from-table>"
+git push -u origin <your-branch-from-table>
+```
+
+**3. Open a pull request to `main`**
+
+Open a pull request on GitHub targeting `main`, wait for 3-OS `GitHub Actions CI` to pass, and merge using `Create a merge commit` so every member's commit history stays visible.
+
+</details>
 
 Work happens on short-lived feature branches merged through pull requests after `clang-format` and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).
