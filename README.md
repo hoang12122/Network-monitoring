@@ -133,7 +133,7 @@ Dự án do **Nhóm 2** thực hiện. Mỗi thành viên phụ trách code mộ
 | Mã | Họ và tên | Mã SV | GitHub | Phân hệ code (`src/`) | Kiểm thử chéo (`tests/`) | Công việc chung |
 |---|---|---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Chia việc, duyệt `pull request`, phụ trách demo |
-| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/Linux |
+| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
 | `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
 | `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
