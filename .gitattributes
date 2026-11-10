@@ -1,0 +1,32 @@
+# Normalize text files to LF across Windows, macOS, and Linux
+* text=auto eol=lf
+
+# C / C++ sources and headers
+*.c     text eol=lf
+*.cpp   text eol=lf
+*.cxx   text eol=lf
+*.h     text eol=lf
+*.hpp   text eol=lf
+
+# Build, config, docs, and data files
+CMakeLists.txt text eol=lf
+*.cmake        text eol=lf
+*.json         text eol=lf
+*.yml          text eol=lf
+*.yaml         text eol=lf
+*.md           text eol=lf
+*.csv          text eol=lf
+*.sh           text eol=lf
+
+# Windows-specific scripts and project files keep CRLF
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+*.ps1      text eol=crlf
+*.sln      text eol=crlf
+*.vcxproj  text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary

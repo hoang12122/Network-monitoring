@@ -1,0 +1,42 @@
+# Build & CMake
+build/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+CMakeUserPresets.json
+Testing/
+CTestTestfile.cmake
+_deps/
+
+# Compiled binaries & debug symbols
+*.exe
+*.out
+*.app
+*.obj
+*.o
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+*.pdb
+*.ilk
+*.exp
+
+# IDEs & Editors
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+.idea/
+.DS_Store
+Thumbs.db
+*.sln
+*.vcxproj*
+*.code-workspace
+
