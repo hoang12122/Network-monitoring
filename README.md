@@ -177,15 +177,15 @@ Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết s
 
 ## Thành viên nhóm và đóng góp
 
-Dự án do **Nhóm 2** thực hiện theo quy tắc **tách biệt người viết code và người viết kiểm thử (Independent Cross-Testing)**: mỗi thành viên hiện thực một phân hệ `C++17` độc lập dựa trên header chung trong `include/` và viết bộ kiểm thử `GoogleTest` cho phân hệ của thành viên khác.
+Dự án do **Nhóm 2** thực hiện theo mô hình **20 tác vụ vòng đời phần mềm (SDLC)**, chia đều **4 tác vụ/người** (`2 tác vụ lập trình` + `1 tác vụ kiểm thử chéo` + `1 tác vụ vận hành/chạy thử/báo cáo`). Không thành viên nào tự viết bài kiểm thử cho code của mình:
 
-| Vai trò | Họ và tên | Mã SV | GitHub | Phân hệ hiện thực (`src/`) | Phân hệ viết kiểm thử độc lập (`tests/`) |
-|---|---|---|---|---|---|
-| `TV1` *(Tech Lead · UI · DevOps)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`, `include/*.h` | `CMake`, `GitHub Actions CI`, kiểm thử tích hợp toàn cục |
-| `TV2` *(Core Domain · Repo Admin)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager` (`src/devices/`), `AppState` | `tests/monitor_cases.cpp` *(kiểm thử độc lập module của `TV3`)* |
-| `TV3` *(Network Probe Engineer)* | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` (`src/monitoring/`) | `tests/scan_alert_cases.cpp` *(kiểm thử độc lập module của `TV4`)* |
-| `TV4` *(Discovery & Alert Engineer)* | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner` (`src/scanning/`), `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(kiểm thử độc lập module của `TV5`)* |
-| `TV5` *(Persistence & Analytics Engineer)* | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService` (`src/storage/`), `StatisticsManager`, `data/devices.csv` | `tests/device_cases.cpp` *(kiểm thử độc lập module của `TV2`)* |
+| Thành viên & Vai trò SDLC | 2 Tác vụ lập trình (`src/`) | 1 Tác vụ kiểm thử chéo (`tests/`) | 1 Tác vụ vận hành / Chạy thử / Báo cáo |
+|---|---|---|---|
+| **`TV1` · Lê Minh Hồng Đức**<br>`K26DTCN260` · [`@ducle2502`](https://github.com/ducle2502)<br>*(PM · Architect · DevOps · UI)* | **`T1.1`**: Khóa header `include/*.h` & khung Stub.<br>**`T1.2`**: Viết `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`. | **`T1.3`**: Cấu hình `CMakeLists.txt`, `CMakePresets.json`, `GitHub Actions CI` 3 hệ điều hành. | **`T1.4`**: Chia việc qua GitHub Issues, duyệt `pull request`, điều phối kịch bản Demo. |
+| **`TV2` · Nguyễn Huy Hoàng**<br>`K26DTCN069` · [`@hoang12122`](https://github.com/hoang12122)<br>*(Repo Admin · Core Domain)* | **`T2.1`**: Viết `NetworkDevice` & kiểm tra định dạng `IPv4`.<br>**`T2.2`**: Viết `DeviceManager` (`std::vector`, `std::map`, `<algorithm>`) và `AppState`. | **`T2.3`**: Viết `tests/monitor_cases.cpp` kiểm thử độc lập bộ `Ping` / `TCP` của `TV3`. | **`T2.4`**: Quản trị nhánh GitHub (`Branch Protection`), chạy kiểm thử tích hợp trên Windows/Linux. |
+| **`TV3` · Lê Văn Đức**<br>`K26DTCN261` · `<@github>`<br>*(Network Probe Engineer)* | **`T3.1`**: Viết lớp trừu tượng `NetworkMonitor` & `PingMonitor` (Ping thật).<br>**`T3.2`**: Viết `TcpPortMonitor` (socket có timeout) & `SimulationMonitor`. | **`T3.3`**: Viết `tests/scan_alert_cases.cpp` kiểm thử độc lập bộ quét & cảnh báo của `TV4`. | **`T3.4`**: Chạy thử nghiệm `Ping` và kiểm tra cổng thực tế trên mạng LAN, chụp bằng chứng độ trễ. |
+| **`TV4` · Nguyễn Thu Hà**<br>`K26DTCN280` · `<@github>`<br>*(Discovery & Alert Engineer)* | **`T4.1`**: Viết `LANScanner` (quét dải `/24`) & `PortScanner`.<br>**`T4.2`**: Viết `AlertRecord` & `AlertManager` (cảnh báo lỗi liên tiếp & khôi phục). | **`T4.3`**: Viết `tests/storage_stats_cases.cpp` kiểm thử độc lập đọc/ghi CSV & thống kê của `TV5`. | **`T4.4`**: Chạy thử nghiệm tình huống lỗi (rút mạng, nhập IP sai, tắt máy đích), lập bảng kết quả kiểm thử. |
+| **`TV5` · Ngô Viết Hoài**<br>`K26DTCN262` · `<@github>`<br>*(Persistence, Stats & Docs)* | **`T5.1`**: Viết `StorageService` đọc/ghi `CSV` bằng `std::ifstream` / `std::ofstream`.<br>**`T5.2`**: Viết `StatisticsManager` (đếm Online/Offline, tính `Mean RTT`). | **`T5.3`**: Viết `tests/device_cases.cpp` kiểm thử độc lập `DeviceManager` của `TV2`. | **`T5.4`**: Chuẩn bị dữ liệu mẫu `data/devices.csv`, tổng hợp ảnh chụp màn hình, biên tập Báo cáo & Slide. |
 
 <details>
 <summary><b>Hướng dẫn tạo commit đầu tiên để điền tên và tài khoản GitHub</b></summary>
@@ -357,14 +357,14 @@ Domain models, monitors, scanners, and storage services are `C++17` classes with
 
 ## Team and contributing
 
-Developed by **Group 2** using **independent cross-testing**: no contributor writes unit tests for their own implementation. Each member implements their assigned `src/` module against the shared headers in `include/` and authors the `GoogleTest` suite that verifies another member's module.
+Developed by **Group 2** across **20 SDLC tasks** (**4 tasks per member**: `2 C++ implementation tasks` + `1 independent cross-test task` + `1 SDLC operations/trial/report task`). No contributor writes unit tests for their own code:
 
-| Role | Full name | Student ID | GitHub | Implementation ownership (`src/`) | Independent QA / Test ownership (`tests/`) |
-|---|---|---|---|---|---|
-| `TV1` *(Tech Lead · UI · DevOps)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`, `include/*.h` | `CMake`, `GitHub Actions CI`, end-to-end integration |
-| `TV2` *(Core Domain · Repo Admin)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager` (`src/devices/`), `AppState` | `tests/monitor_cases.cpp` *(tests `TV3` monitors)* |
-| `TV3` *(Network Probe Engineer)* | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` (`src/monitoring/`) | `tests/scan_alert_cases.cpp` *(tests `TV4` scanners & alerts)* |
-| `TV4` *(Discovery & Alert Engineer)* | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner` (`src/scanning/`), `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5` CSV & stats)* |
-| `TV5` *(Persistence & Analytics Engineer)* | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService` (`src/storage/`), `StatisticsManager`, `data/devices.csv` | `tests/device_cases.cpp` *(tests `TV2` device manager)* |
+| Member & SDLC Role | 2 Implementation Tasks (`src/`) | 1 Independent QA Task (`tests/`) | 1 SDLC / Trial / Documentation Task |
+|---|---|---|---|
+| **`TV1` · Lê Minh Hồng Đức**<br>`K26DTCN260` · [`@ducle2502`](https://github.com/ducle2502)<br>*(PM · Architect · DevOps · UI)* | **`T1.1`**: Lock `include/*.h` contracts & fallback stubs.<br>**`T1.2`**: Implement `Dashboard` (`FTXUI`), `AppController`, `src/main.cpp`. | **`T1.3`**: Maintain `CMakeLists.txt`, `CMakePresets.json`, and 3-OS `GitHub Actions CI`. | **`T1.4`**: Manage GitHub Issues, review/merge pull requests, and lead the live demo. |
+| **`TV2` · Nguyễn Huy Hoàng**<br>`K26DTCN069` · [`@hoang12122`](https://github.com/hoang12122)<br>*(Repo Admin · Core Domain)* | **`T2.1`**: Implement `NetworkDevice` & `IPv4` validation.<br>**`T2.2`**: Implement `DeviceManager` (`std::vector`, `std::map`, `<algorithm>`) & `AppState`. | **`T2.3`**: Write `tests/monitor_cases.cpp` to independently test `TV3` monitors. | **`T2.4`**: Manage GitHub branch protection and run cross-platform integration checks. |
+| **`TV3` · Lê Văn Đức**<br>`K26DTCN261` · `<@github>`<br>*(Network Probe Engineer)* | **`T3.1`**: Implement abstract `NetworkMonitor` & `PingMonitor` (live ICMP).<br>**`T3.2`**: Implement `TcpPortMonitor` (timed socket) & `SimulationMonitor`. | **`T3.3`**: Write `tests/scan_alert_cases.cpp` to independently test `TV4` scanners & alerts. | **`T3.4`**: Execute live LAN Ping and TCP port trials and capture latency evidence. |
+| **`TV4` · Nguyễn Thu Hà**<br>`K26DTCN280` · `<@github>`<br>*(Discovery & Alert Engineer)* | **`T4.1`**: Implement `LANScanner` (`/24` sweep) & `PortScanner`.<br>**`T4.2`**: Implement `AlertRecord` & `AlertManager` (threshold & recovery). | **`T4.3`**: Write `tests/storage_stats_cases.cpp` to independently test `TV5` CSV & stats. | **`T4.4`**: Run negative/fault UAT trials (invalid IPs, offline targets) and compile test logs. |
+| **`TV5` · Ngô Viết Hoài**<br>`K26DTCN262` · `<@github>`<br>*(Persistence, Stats & Docs)* | **`T5.1`**: Implement `StorageService` CSV I/O (`std::ifstream` / `std::ofstream`).<br>**`T5.2`**: Implement `StatisticsManager` (Online/Offline counts, `Mean RTT`). | **`T5.3`**: Write `tests/device_cases.cpp` to independently test `TV2` device CRUD. | **`T5.4`**: Maintain sample `data/devices.csv`, capture UI screenshots, and assemble report/slides. |
 
 Work happens on short-lived feature branches merged through pull requests after `clang-format` and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).

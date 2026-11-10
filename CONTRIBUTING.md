@@ -72,17 +72,17 @@ Every pull request builds on **Ubuntu**, **macOS**, and **Windows** with compile
 - **OS header isolation**: never include `<windows.h>`, `<winsock2.h>`, `<sys/socket.h>`, or `<arpa/inet.h>` outside `src/monitoring/`. On Windows, define `WIN32_LEAN_AND_MEAN` and `NOMINMAX` before any Win32/WinSock header so `min`/`max` macros do not break `std::min`/`std::max`.
 - **Paths and types**: use `std::filesystem::path` instead of hardcoded `/` or `\` separators, and use `<cstdint>` fixed-width integers (`std::uint16_t`, `std::uint32_t`) for ports, IPv4 addresses, and counters.
 
-## 5. Team Roles, Module Ownership, and Independent Cross-Testing
+## 5. Team Roles, 20-Task SDLC Matrix, and Independent Cross-Testing
 
-To prevent self-testing bias, **no contributor writes the unit tests for their own module**. Everyone codes against the shared header contracts in `include/` (locked by `TV1`) and writes the `GoogleTest` suite for another teammate's module:
+Work is divided evenly into **20 SDLC tasks (4 tasks per member: 2 C++ implementation tasks + 1 independent cross-testing task + 1 SDLC/operations task)**. No contributor writes unit tests for their own implementation, and `TV1` provides compilable fallback stubs in `include/` and `src/` at Gate G1 so the project always compiles and runs even while individual modules are in progress:
 
-| Role | Implementation Ownership (`src/`) | Independent Test Ownership (`tests/`) | Rules |
+| Member & Role | 2 Implementation Tasks (`src/`) | 1 Independent Test Task (`tests/`) | 1 SDLC / Operations Task |
 |---|---|---|---|
-| `TV1` *(Tech Lead · UI · DevOps)* | `include/*.h`, `src/ui/Dashboard.cpp`, `src/core/AppController.cpp`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `.github/workflows/ci.yml` | Owns build/CI pipelines, shared headers, and FTXUI rendering. |
-| `TV2` *(Core Domain · Repo Admin)* | `src/devices/DeviceManager.cpp`, `src/core/AppState.cpp` | `tests/monitor_cases.cpp` *(verifies `TV3`)* | Keep cross-platform; validate IPv4 and reject duplicate IPs. |
-| `TV3` *(Network Probe Engineer)* | `src/monitoring/{PingMonitor,TcpPortMonitor,SimulationMonitor}.cpp` | `tests/scan_alert_cases.cpp` *(verifies `TV4`)* | Isolate OS socket headers inside `src/monitoring/`. |
-| `TV4` *(Discovery & Alert Engineer)* | `src/scanning/{LANScanner,PortScanner}.cpp`, `src/core/AlertManager.cpp` | `tests/storage_stats_cases.cpp` *(verifies `TV5`)* | Enforce per-probe timeouts, cancellation, and alert deduplication. |
-| `TV5` *(Persistence & Analytics Engineer)* | `src/storage/StorageService.cpp`, `src/core/StatisticsManager.cpp`, `data/` | `tests/device_cases.cpp` *(verifies `TV2`)* | Persist UTF-8 CSV via `std::ifstream` / `std::ofstream`; exclude `N/A` from mean RTT. |
+| **`TV1` · Lê Minh Hồng Đức** (`@ducle2502`)<br>*(PM · Architect · DevOps · UI)* | **`T1.1`**: Lock `include/*.h` contracts & fallback stubs.<br>**`T1.2`**: `src/ui/Dashboard.cpp`, `src/core/AppController.cpp`, `src/main.cpp`. | **`T1.3`**: `CMakeLists.txt`, `CMakePresets.json`, `.github/workflows/ci.yml`. | **`T1.4`**: Issue triage, PR reviews, release integration, live demo lead. |
+| **`TV2` · Nguyễn Huy Hoàng** (`@hoang12122`)<br>*(Repo Admin · Core Domain)* | **`T2.1`**: `NetworkDevice` & IPv4 validation.<br>**`T2.2`**: `src/devices/DeviceManager.cpp` & `src/core/AppState.cpp`. | **`T2.3`**: `tests/monitor_cases.cpp` *(verifies `TV3`)*. | **`T2.4`**: GitHub branch protection & multi-OS integration checks. |
+| **`TV3` · Lê Văn Đức**<br>*(Network Probe Engineer)* | **`T3.1`**: `NetworkMonitor` & `src/monitoring/PingMonitor.cpp`.<br>**`T3.2`**: `src/monitoring/TcpPortMonitor.cpp` & `SimulationMonitor.cpp`. | **`T3.3`**: `tests/scan_alert_cases.cpp` *(verifies `TV4`)*. | **`T3.4`**: Live LAN Ping/TCP trial runs & latency evidence capture. |
+| **`TV4` · Nguyễn Thu Hà**<br>*(Discovery & Alert Engineer)* | **`T4.1`**: `src/scanning/LANScanner.cpp` & `PortScanner.cpp`.<br>**`T4.2`**: `AlertRecord` & `src/core/AlertManager.cpp`. | **`T4.3`**: `tests/storage_stats_cases.cpp` *(verifies `TV5`)*. | **`T4.4`**: Negative/fault UAT trials (invalid IPs, offline hosts) & test log. |
+| **`TV5` · Ngô Viết Hoài**<br>*(Persistence, Stats & Docs)* | **`T5.1`**: `src/storage/StorageService.cpp` (`std::ifstream` / `std::ofstream`).<br>**`T5.2`**: `src/core/StatisticsManager.cpp` (`Mean RTT`, counts). | **`T5.3`**: `tests/device_cases.cpp` *(verifies `TV2`)*. | **`T5.4`**: Sample `data/devices.csv`, UI screenshots, final report & slides. |
 
 ## 6. Git Workflow and Recording Decisions
 

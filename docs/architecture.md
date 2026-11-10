@@ -52,13 +52,23 @@ classDiagram
 │   ├── scanning/       # LANScanner, PortScanner
 │   ├── storage/        # StorageService (devices.csv, probes.csv, events.csv)
 │   └── ui/             # FTXUI Dashboard
-├── data/               # Sample devices.csv for local runs
-├── tests/              # GoogleTest suites (device_cases, monitor_cases, scan_alert_cases, ui_storage_cases)
+├── data/               # Sample devices.csv for local runs (TV5)
+├── tests/              # Cross-tested GoogleTest suites (device_cases, monitor_cases, scan_alert_cases, storage_stats_cases)
 ├── assets/             # Terminal screenshots and diagrams for documentation
 └── docs/
     ├── architecture.md
     └── adr/            # Architecture Decision Records
 ```
+
+## SDLC Roles, Blast-Radius Isolation, and Cross-Testing
+
+Work is partitioned into **20 tasks (4 per contributor)** so that:
+- **`TV1` (PM · Architect · DevOps · UI)** locks `include/*.h` and ships compilable fallback stubs at Gate G1 alongside `CMakeLists.txt`, `CI`, `Dashboard` (`FTXUI`), and `AppController`. Even if a downstream module is delayed, the application compiles and runs cleanly.
+- **Independent Cross-Testing Ring (`Author ≠ Tester`)**:
+  - `TV2` implements `src/devices/DeviceManager.cpp` + `src/core/AppState.cpp` and writes `tests/monitor_cases.cpp` (testing `TV3`).
+  - `TV3` implements `src/monitoring/{PingMonitor,TcpPortMonitor,SimulationMonitor}.cpp` and writes `tests/scan_alert_cases.cpp` (testing `TV4`).
+  - `TV4` implements `src/scanning/{LANScanner,PortScanner}.cpp` + `src/core/AlertManager.cpp` and writes `tests/storage_stats_cases.cpp` (testing `TV5`).
+  - `TV5` implements `src/storage/StorageService.cpp` + `src/core/StatisticsManager.cpp` and writes `tests/device_cases.cpp` (testing `TV2`).
 
 ## Key Invariants
 
