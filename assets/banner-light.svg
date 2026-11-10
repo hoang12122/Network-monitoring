@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 176" width="960" height="176" role="img" aria-labelledby="bn-title bn-desc">
+  <title id="bn-title">Network Monitor (netmonitor) — C++17 Terminal Network Monitor</title>
+  <desc id="bn-desc">Network Monitor (netmonitor) header banner showing subnet node icon, netmonitor CLI and C++17 badges, and stack summary: FTXUI, Boost.Asio, Windows, macOS, Linux.</desc>
+  <defs>
+    <pattern id="grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#EEF2F6" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace; }
+  </style>
+
+  <!-- Card Frame -->
+  <rect x="0.5" y="0.5" width="959" height="175" rx="10" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <rect x="1" y="1" width="958" height="174" rx="9.5" fill="url(#grid-light)"/>
+
+  <!-- Geometric Subnet Node Mark -->
+  <rect x="36" y="36" width="104" height="104" rx="18" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <circle cx="88" cy="88" r="32" fill="none" stroke="#D8DEE4" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="68" y1="68" x2="88" y2="88" stroke="#0969DA" stroke-width="1.6"/>
+  <line x1="110" y1="66" x2="88" y2="88" stroke="#0969DA" stroke-width="1.6"/>
+  <line x1="66" y1="110" x2="88" y2="88" stroke="#0969DA" stroke-width="1.6"/>
+  <line x1="110" y1="110" x2="88" y2="88" stroke="#9A6700" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <circle cx="88" cy="88" r="6" fill="#0969DA"/>
+  <circle cx="68" cy="68" r="4.5" fill="#1A7F37"/>
+  <circle cx="110" cy="66" r="4.5" fill="#1A7F37"/>
+  <circle cx="66" cy="110" r="4.5" fill="#1A7F37"/>
+  <circle cx="110" cy="110" r="4.5" fill="#9A6700"/>
+
+  <!-- Wordmark & Tag -->
+  <text x="168" y="74" class="sans" font-size="34" font-weight="700" letter-spacing="-0.6" fill="#0F172A">Network Monitor</text>
+  <rect x="458" y="51" width="96" height="24" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="506" y="67" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#475569">netmonitor</text>
+  <rect x="562" y="51" width="60" height="24" rx="6" fill="#DDF4FF" stroke="#80CCFF" stroke-width="1"/>
+  <text x="592" y="67" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0969DA">C++17</text>
+
+  <!-- Subtitle -->
+  <text x="168" y="104" class="sans" font-size="15" fill="#475569">Live local-subnet host discovery, unprivileged ICMP Ping, and async TCP port monitoring.</text>
+
+  <!-- Technical Spec Strip -->
+  <line x1="168" y1="122.5" x2="924" y2="122.5" stroke="#E2E8F0" stroke-width="1"/>
+  <circle cx="174" cy="141" r="3.5" fill="#1A7F37"/>
+  <text x="186" y="145" class="mono" font-size="11.5" fill="#57606A">FTXUI Terminal UI   ·   Boost.Asio Sockets   ·   UTF-8 CSV Storage   ·   Windows / macOS / Linux</text>
+</svg>

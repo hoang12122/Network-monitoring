@@ -1,0 +1,226 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 954 537" width="954" height="537" role="img" aria-labelledby="tui-title tui-desc">
+  <title id="tui-title">Network Monitor (netmonitor) FTXUI Terminal Application</title>
+  <desc id="tui-desc">Terminal window running ./build/debug/netmonitor with FTXUI rounded box borders, subnet discovery gauge, live ICMP Ping and TCP port table across 192.168.1.0/24, event log, target inspector, and inverted keyboard shortcut bar.</desc>
+  <style>
+    .t { font-family: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 13.2px; }
+    .b { font-weight: 700; }
+  </style>
+  <rect x="0.5" y="0.5" width="953" height="536" rx="8" fill="#0B0E14" stroke="#283040" stroke-width="1"/>
+  <path d="M 8 0.5 H 946 A 7.5 7.5 0 0 1 953.5 8 V 34.0 H 0.5 V 8 A 7.5 7.5 0 0 1 8 0.5 Z" fill="#151A23"/>
+  <line x1="0" y1="34.5" x2="954" y2="34.5" stroke="#283040" stroke-width="1"/>
+  <circle cx="18" cy="17" r="5.5" fill="#FF5F56"/>
+  <circle cx="36" cy="17" r="5.5" fill="#FFBD2E"/>
+  <circle cx="54" cy="17" r="5.5" fill="#27C93F"/>
+  <text x="477.0" y="21.5" text-anchor="middle" class="t" fill="#9AA5B5">lab@workstation: ~/Network-monitoring $ ./build/debug/netmonitor</text>
+  <text x="938" y="21.5" text-anchor="end" class="t" fill="#6E7889">112x25</text>
+  <rect x="18.00" y="46.00" width="98.40" height="19.00" fill="#38BDF8"/>
+  <rect x="116.40" y="46.00" width="24.60" height="19.00" fill="#121720"/>
+  <rect x="141.00" y="46.00" width="147.60" height="19.00" fill="#1E293B"/>
+  <rect x="288.60" y="46.00" width="647.80" height="19.00" fill="#121720"/>
+  <rect x="26.20" y="255.00" width="902.00" height="19.00" fill="#17263B"/>
+  <rect x="18.00" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="42.60" y="502.00" width="123.00" height="19.00" fill="#121720"/>
+  <rect x="165.60" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="190.20" y="502.00" width="106.60" height="19.00" fill="#121720"/>
+  <rect x="296.80" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="321.40" y="502.00" width="73.80" height="19.00" fill="#121720"/>
+  <rect x="395.20" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="419.80" y="502.00" width="82.00" height="19.00" fill="#121720"/>
+  <rect x="501.80" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="526.40" y="502.00" width="82.00" height="19.00" fill="#121720"/>
+  <rect x="608.40" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="633.00" y="502.00" width="114.80" height="19.00" fill="#121720"/>
+  <rect x="747.80" y="502.00" width="41.00" height="19.00" fill="#38BDF8"/>
+  <rect x="788.80" y="502.00" width="73.80" height="19.00" fill="#121720"/>
+  <rect x="862.60" y="502.00" width="24.60" height="19.00" fill="#38BDF8"/>
+  <rect x="887.20" y="502.00" width="49.20" height="19.00" fill="#121720"/>
+  <path d="M768.3 46.0V65.0M858.5 46.0V65.0" fill="none" stroke="#9AA5B5" stroke-width="1.35"/>
+  <path d="M26.2 74.5H25.6A3.5 3.5 0 0 0 22.1 78.0V84.0M26.2 74.5H34.4M182.0 74.5H190.2M190.2 74.5H198.4M198.4 74.5H206.6M206.6 74.5H214.8M214.8 74.5H223.0M223.0 74.5H231.2M231.2 74.5H239.4M239.4 74.5H247.6M247.6 74.5H255.8M255.8 74.5H264.0M264.0 74.5H272.2M272.2 74.5H280.4M280.4 74.5H288.6M288.6 74.5H296.8M296.8 74.5H305.0M305.0 74.5H305.6A3.5 3.5 0 0 1 309.1 78.0V84.0M321.4 74.5H320.8A3.5 3.5 0 0 0 317.3 78.0V84.0M321.4 74.5H329.6M460.8 74.5H469.0M469.0 74.5H477.2M477.2 74.5H485.4M485.4 74.5H493.6M493.6 74.5H501.8M501.8 74.5H510.0M510.0 74.5H518.2M518.2 74.5H526.4M526.4 74.5H534.6M534.6 74.5H542.8M542.8 74.5H551.0M551.0 74.5H559.2M559.2 74.5H567.4M567.4 74.5H575.6M575.6 74.5H583.8M583.8 74.5H592.0M592.0 74.5H600.2M600.2 74.5H608.4M608.4 74.5H616.6M616.6 74.5H617.2A3.5 3.5 0 0 1 620.7 78.0V84.0M633.0 74.5H632.4A3.5 3.5 0 0 0 628.9 78.0V84.0M633.0 74.5H641.2M903.6 74.5H911.8M911.8 74.5H920.0M920.0 74.5H928.2M928.2 74.5H928.8A3.5 3.5 0 0 1 932.3 78.0V84.0M22.1 84.0V103.0M309.1 84.0V103.0M317.3 84.0V103.0M620.7 84.0V103.0M628.9 84.0V103.0M932.3 84.0V103.0M22.1 103.0V122.0M309.1 103.0V122.0M317.3 103.0V122.0M620.7 103.0V122.0M628.9 103.0V122.0M932.3 103.0V122.0M22.1 122.0V141.0M309.1 122.0V141.0M317.3 122.0V141.0M620.7 122.0V141.0M628.9 122.0V141.0M932.3 122.0V141.0M22.1 141.0V147.0A3.5 3.5 0 0 0 25.6 150.5H26.2M26.2 150.5H34.4M34.4 150.5H42.6M42.6 150.5H50.8M50.8 150.5H59.0M59.0 150.5H67.2M67.2 150.5H75.4M75.4 150.5H83.6M83.6 150.5H91.8M91.8 150.5H100.0M100.0 150.5H108.2M108.2 150.5H116.4M116.4 150.5H124.6M124.6 150.5H132.8M132.8 150.5H141.0M141.0 150.5H149.2M149.2 150.5H157.4M157.4 150.5H165.6M165.6 150.5H173.8M173.8 150.5H182.0M182.0 150.5H190.2M190.2 150.5H198.4M198.4 150.5H206.6M206.6 150.5H214.8M214.8 150.5H223.0M223.0 150.5H231.2M231.2 150.5H239.4M239.4 150.5H247.6M247.6 150.5H255.8M255.8 150.5H264.0M264.0 150.5H272.2M272.2 150.5H280.4M280.4 150.5H288.6M288.6 150.5H296.8M296.8 150.5H305.0M309.1 141.0V147.0A3.5 3.5 0 0 1 305.6 150.5H305.0M317.3 141.0V147.0A3.5 3.5 0 0 0 320.8 150.5H321.4M321.4 150.5H329.6M329.6 150.5H337.8M337.8 150.5H346.0M346.0 150.5H354.2M354.2 150.5H362.4M362.4 150.5H370.6M370.6 150.5H378.8M378.8 150.5H387.0M387.0 150.5H395.2M395.2 150.5H403.4M403.4 150.5H411.6M411.6 150.5H419.8M419.8 150.5H428.0M428.0 150.5H436.2M436.2 150.5H444.4M444.4 150.5H452.6M452.6 150.5H460.8M460.8 150.5H469.0M469.0 150.5H477.2M477.2 150.5H485.4M485.4 150.5H493.6M493.6 150.5H501.8M501.8 150.5H510.0M510.0 150.5H518.2M518.2 150.5H526.4M526.4 150.5H534.6M534.6 150.5H542.8M542.8 150.5H551.0M551.0 150.5H559.2M559.2 150.5H567.4M567.4 150.5H575.6M575.6 150.5H583.8M583.8 150.5H592.0M592.0 150.5H600.2M600.2 150.5H608.4M608.4 150.5H616.6M620.7 141.0V147.0A3.5 3.5 0 0 1 617.2 150.5H616.6M628.9 141.0V147.0A3.5 3.5 0 0 0 632.4 150.5H633.0M633.0 150.5H641.2M641.2 150.5H649.4M649.4 150.5H657.6M657.6 150.5H665.8M665.8 150.5H674.0M674.0 150.5H682.2M682.2 150.5H690.4M690.4 150.5H698.6M698.6 150.5H706.8M706.8 150.5H715.0M715.0 150.5H723.2M723.2 150.5H731.4M731.4 150.5H739.6M739.6 150.5H747.8M747.8 150.5H756.0M756.0 150.5H764.2M764.2 150.5H772.4M772.4 150.5H780.6M780.6 150.5H788.8M788.8 150.5H797.0M797.0 150.5H805.2M805.2 150.5H813.4M813.4 150.5H821.6M821.6 150.5H829.8M829.8 150.5H838.0M838.0 150.5H846.2M846.2 150.5H854.4M854.4 150.5H862.6M862.6 150.5H870.8M870.8 150.5H879.0M879.0 150.5H887.2M887.2 150.5H895.4M895.4 150.5H903.6M903.6 150.5H911.8M911.8 150.5H920.0M920.0 150.5H928.2M932.3 141.0V147.0A3.5 3.5 0 0 1 928.8 150.5H928.2M26.2 169.5H25.6A3.5 3.5 0 0 0 22.1 173.0V179.0M26.2 169.5H34.4M419.8 169.5H428.0M428.0 169.5H436.2M436.2 169.5H444.4M444.4 169.5H452.6M452.6 169.5H460.8M460.8 169.5H469.0M469.0 169.5H477.2M477.2 169.5H485.4M485.4 169.5H493.6M493.6 169.5H501.8M501.8 169.5H510.0M505.9 169.5V179.0M510.0 169.5H518.2M518.2 169.5H526.4M526.4 169.5H534.6M534.6 169.5H542.8M542.8 169.5H551.0M551.0 169.5H559.2M559.2 169.5H567.4M567.4 169.5H575.6M575.6 169.5H583.8M579.7 169.5V179.0M583.8 169.5H592.0M592.0 169.5H600.2M600.2 169.5H608.4M608.4 169.5H616.6M616.6 169.5H624.8M624.8 169.5H633.0M633.0 169.5H641.2M641.2 169.5H649.4M649.4 169.5H657.6M657.6 169.5H665.8M665.8 169.5H674.0M674.0 169.5H682.2M682.2 169.5H690.4M690.4 169.5H698.6M698.6 169.5H706.8M706.8 169.5H715.0M715.0 169.5H723.2M723.2 169.5H731.4M731.4 169.5H739.6M739.6 169.5H747.8M747.8 169.5H756.0M756.0 169.5H764.2M764.2 169.5H772.4M772.4 169.5H780.6M780.6 169.5H788.8M784.7 169.5V179.0M788.8 169.5H797.0M797.0 169.5H805.2M805.2 169.5H813.4M813.4 169.5H821.6M821.6 169.5H829.8M829.8 169.5H838.0M838.0 169.5H846.2M846.2 169.5H854.4M854.4 169.5H862.6M862.6 169.5H870.8M870.8 169.5H879.0M879.0 169.5H887.2M887.2 169.5H895.4M895.4 169.5H903.6M903.6 169.5H911.8M911.8 169.5H920.0M920.0 169.5H928.2M928.2 169.5H928.8A3.5 3.5 0 0 1 932.3 173.0V179.0M22.1 179.0V198.0M104.1 179.0V198.0M259.9 179.0V198.0M382.9 179.0V198.0M505.9 179.0V198.0M579.7 179.0V198.0M784.7 179.0V198.0M932.3 179.0V198.0M22.1 207.5H26.2M22.1 198.0V217.0M26.2 207.5H34.4M34.4 207.5H42.6M42.6 207.5H50.8M50.8 207.5H59.0M59.0 207.5H67.2M67.2 207.5H75.4M75.4 207.5H83.6M83.6 207.5H91.8M91.8 207.5H100.0M100.0 207.5H108.2M104.1 198.0V217.0M108.2 207.5H116.4M116.4 207.5H124.6M124.6 207.5H132.8M132.8 207.5H141.0M141.0 207.5H149.2M149.2 207.5H157.4M157.4 207.5H165.6M165.6 207.5H173.8M173.8 207.5H182.0M182.0 207.5H190.2M190.2 207.5H198.4M198.4 207.5H206.6M206.6 207.5H214.8M214.8 207.5H223.0M223.0 207.5H231.2M231.2 207.5H239.4M239.4 207.5H247.6M247.6 207.5H255.8M255.8 207.5H264.0M259.9 198.0V217.0M264.0 207.5H272.2M272.2 207.5H280.4M280.4 207.5H288.6M288.6 207.5H296.8M296.8 207.5H305.0M305.0 207.5H313.2M313.2 207.5H321.4M321.4 207.5H329.6M329.6 207.5H337.8M337.8 207.5H346.0M346.0 207.5H354.2M354.2 207.5H362.4M362.4 207.5H370.6M370.6 207.5H378.8M378.8 207.5H387.0M382.9 198.0V217.0M387.0 207.5H395.2M395.2 207.5H403.4M403.4 207.5H411.6M411.6 207.5H419.8M419.8 207.5H428.0M428.0 207.5H436.2M436.2 207.5H444.4M444.4 207.5H452.6M452.6 207.5H460.8M460.8 207.5H469.0M469.0 207.5H477.2M477.2 207.5H485.4M485.4 207.5H493.6M493.6 207.5H501.8M501.8 207.5H510.0M505.9 198.0V217.0M510.0 207.5H518.2M518.2 207.5H526.4M526.4 207.5H534.6M534.6 207.5H542.8M542.8 207.5H551.0M551.0 207.5H559.2M559.2 207.5H567.4M567.4 207.5H575.6M575.6 207.5H583.8M579.7 198.0V217.0M583.8 207.5H592.0M592.0 207.5H600.2M600.2 207.5H608.4M608.4 207.5H616.6M616.6 207.5H624.8M624.8 207.5H633.0M633.0 207.5H641.2M641.2 207.5H649.4M649.4 207.5H657.6M657.6 207.5H665.8M665.8 207.5H674.0M674.0 207.5H682.2M682.2 207.5H690.4M690.4 207.5H698.6M698.6 207.5H706.8M706.8 207.5H715.0M715.0 207.5H723.2M723.2 207.5H731.4M731.4 207.5H739.6M739.6 207.5H747.8M747.8 207.5H756.0M756.0 207.5H764.2M764.2 207.5H772.4M772.4 207.5H780.6M780.6 207.5H788.8M784.7 198.0V217.0M788.8 207.5H797.0M797.0 207.5H805.2M805.2 207.5H813.4M813.4 207.5H821.6M821.6 207.5H829.8M829.8 207.5H838.0M838.0 207.5H846.2M846.2 207.5H854.4M854.4 207.5H862.6M862.6 207.5H870.8M870.8 207.5H879.0M879.0 207.5H887.2M887.2 207.5H895.4M895.4 207.5H903.6M903.6 207.5H911.8M911.8 207.5H920.0M920.0 207.5H928.2M928.2 207.5H932.3M932.3 198.0V217.0M22.1 217.0V236.0M104.1 217.0V236.0M259.9 217.0V236.0M382.9 217.0V236.0M505.9 217.0V236.0M579.7 217.0V236.0M784.7 217.0V236.0M932.3 217.0V236.0M22.1 236.0V255.0M104.1 236.0V255.0M259.9 236.0V255.0M382.9 236.0V255.0M505.9 236.0V255.0M579.7 236.0V255.0M784.7 236.0V255.0M932.3 236.0V255.0M22.1 255.0V274.0M932.3 255.0V274.0M22.1 274.0V293.0M104.1 274.0V293.0M259.9 274.0V293.0M382.9 274.0V293.0M505.9 274.0V293.0M579.7 274.0V293.0M784.7 274.0V293.0M932.3 274.0V293.0M22.1 293.0V312.0M104.1 293.0V312.0M259.9 293.0V312.0M382.9 293.0V312.0M505.9 293.0V312.0M579.7 293.0V312.0M784.7 293.0V312.0M932.3 293.0V312.0M22.1 312.0V318.0A3.5 3.5 0 0 0 25.6 321.5H26.2M26.2 321.5H34.4M34.4 321.5H42.6M42.6 321.5H50.8M50.8 321.5H59.0M59.0 321.5H67.2M67.2 321.5H75.4M75.4 321.5H83.6M83.6 321.5H91.8M91.8 321.5H100.0M100.0 321.5H108.2M104.1 312.0V321.5M108.2 321.5H116.4M116.4 321.5H124.6M124.6 321.5H132.8M132.8 321.5H141.0M141.0 321.5H149.2M149.2 321.5H157.4M157.4 321.5H165.6M165.6 321.5H173.8M173.8 321.5H182.0M182.0 321.5H190.2M190.2 321.5H198.4M198.4 321.5H206.6M206.6 321.5H214.8M214.8 321.5H223.0M223.0 321.5H231.2M231.2 321.5H239.4M239.4 321.5H247.6M247.6 321.5H255.8M255.8 321.5H264.0M259.9 312.0V321.5M264.0 321.5H272.2M272.2 321.5H280.4M280.4 321.5H288.6M288.6 321.5H296.8M296.8 321.5H305.0M305.0 321.5H313.2M313.2 321.5H321.4M321.4 321.5H329.6M329.6 321.5H337.8M337.8 321.5H346.0M346.0 321.5H354.2M354.2 321.5H362.4M362.4 321.5H370.6M370.6 321.5H378.8M378.8 321.5H387.0M382.9 312.0V321.5M387.0 321.5H395.2M395.2 321.5H403.4M403.4 321.5H411.6M411.6 321.5H419.8M419.8 321.5H428.0M428.0 321.5H436.2M436.2 321.5H444.4M444.4 321.5H452.6M452.6 321.5H460.8M460.8 321.5H469.0M469.0 321.5H477.2M477.2 321.5H485.4M485.4 321.5H493.6M493.6 321.5H501.8M501.8 321.5H510.0M505.9 312.0V321.5M510.0 321.5H518.2M518.2 321.5H526.4M526.4 321.5H534.6M534.6 321.5H542.8M542.8 321.5H551.0M551.0 321.5H559.2M559.2 321.5H567.4M567.4 321.5H575.6M575.6 321.5H583.8M579.7 312.0V321.5M583.8 321.5H592.0M592.0 321.5H600.2M600.2 321.5H608.4M608.4 321.5H616.6M616.6 321.5H624.8M624.8 321.5H633.0M633.0 321.5H641.2M641.2 321.5H649.4M649.4 321.5H657.6M657.6 321.5H665.8M665.8 321.5H674.0M674.0 321.5H682.2M682.2 321.5H690.4M690.4 321.5H698.6M698.6 321.5H706.8M706.8 321.5H715.0M715.0 321.5H723.2M723.2 321.5H731.4M731.4 321.5H739.6M739.6 321.5H747.8M747.8 321.5H756.0M756.0 321.5H764.2M764.2 321.5H772.4M772.4 321.5H780.6M780.6 321.5H788.8M784.7 312.0V321.5M788.8 321.5H797.0M797.0 321.5H805.2M805.2 321.5H813.4M813.4 321.5H821.6M821.6 321.5H829.8M829.8 321.5H838.0M838.0 321.5H846.2M846.2 321.5H854.4M854.4 321.5H862.6M862.6 321.5H870.8M870.8 321.5H879.0M879.0 321.5H887.2M887.2 321.5H895.4M895.4 321.5H903.6M903.6 321.5H911.8M911.8 321.5H920.0M920.0 321.5H928.2M932.3 312.0V318.0A3.5 3.5 0 0 1 928.8 321.5H928.2M26.2 340.5H25.6A3.5 3.5 0 0 0 22.1 344.0V350.0M26.2 340.5H34.4M362.4 340.5H370.6M370.6 340.5H378.8M378.8 340.5H387.0M387.0 340.5H395.2M395.2 340.5H403.4M403.4 340.5H411.6M411.6 340.5H419.8M419.8 340.5H428.0M428.0 340.5H436.2M436.2 340.5H444.4M444.4 340.5H452.6M452.6 340.5H460.8M460.8 340.5H469.0M469.0 340.5H477.2M477.2 340.5H485.4M485.4 340.5H493.6M493.6 340.5H501.8M501.8 340.5H510.0M510.0 340.5H518.2M518.2 340.5H526.4M526.4 340.5H534.6M534.6 340.5H542.8M542.8 340.5H551.0M551.0 340.5H559.2M559.2 340.5H567.4M567.4 340.5H575.6M575.6 340.5H583.8M583.8 340.5H584.4A3.5 3.5 0 0 1 587.9 344.0V350.0M600.2 340.5H599.6A3.5 3.5 0 0 0 596.1 344.0V350.0M600.2 340.5H608.4M887.2 340.5H895.4M895.4 340.5H903.6M903.6 340.5H911.8M911.8 340.5H920.0M920.0 340.5H928.2M928.2 340.5H928.8A3.5 3.5 0 0 1 932.3 344.0V350.0M22.1 350.0V369.0M587.9 350.0V369.0M596.1 350.0V369.0M932.3 350.0V369.0M22.1 369.0V388.0M587.9 369.0V388.0M596.1 369.0V388.0M932.3 369.0V388.0M22.1 388.0V407.0M587.9 388.0V407.0M596.1 388.0V407.0M932.3 388.0V407.0M22.1 407.0V426.0M587.9 407.0V426.0M596.1 407.0V426.0M932.3 407.0V426.0M22.1 426.0V445.0M587.9 426.0V445.0M596.1 426.0V445.0M932.3 426.0V445.0M22.1 445.0V464.0M587.9 445.0V464.0M596.1 445.0V464.0M932.3 445.0V464.0M22.1 464.0V470.0A3.5 3.5 0 0 0 25.6 473.5H26.2M26.2 473.5H34.4M34.4 473.5H42.6M42.6 473.5H50.8M50.8 473.5H59.0M59.0 473.5H67.2M67.2 473.5H75.4M75.4 473.5H83.6M83.6 473.5H91.8M91.8 473.5H100.0M100.0 473.5H108.2M108.2 473.5H116.4M116.4 473.5H124.6M124.6 473.5H132.8M132.8 473.5H141.0M141.0 473.5H149.2M149.2 473.5H157.4M157.4 473.5H165.6M165.6 473.5H173.8M173.8 473.5H182.0M182.0 473.5H190.2M190.2 473.5H198.4M198.4 473.5H206.6M206.6 473.5H214.8M214.8 473.5H223.0M223.0 473.5H231.2M231.2 473.5H239.4M239.4 473.5H247.6M247.6 473.5H255.8M255.8 473.5H264.0M264.0 473.5H272.2M272.2 473.5H280.4M280.4 473.5H288.6M288.6 473.5H296.8M296.8 473.5H305.0M305.0 473.5H313.2M313.2 473.5H321.4M321.4 473.5H329.6M329.6 473.5H337.8M337.8 473.5H346.0M346.0 473.5H354.2M354.2 473.5H362.4M362.4 473.5H370.6M370.6 473.5H378.8M378.8 473.5H387.0M387.0 473.5H395.2M395.2 473.5H403.4M403.4 473.5H411.6M411.6 473.5H419.8M419.8 473.5H428.0M428.0 473.5H436.2M436.2 473.5H444.4M444.4 473.5H452.6M452.6 473.5H460.8M460.8 473.5H469.0M469.0 473.5H477.2M477.2 473.5H485.4M485.4 473.5H493.6M493.6 473.5H501.8M501.8 473.5H510.0M510.0 473.5H518.2M518.2 473.5H526.4M526.4 473.5H534.6M534.6 473.5H542.8M542.8 473.5H551.0M551.0 473.5H559.2M559.2 473.5H567.4M567.4 473.5H575.6M575.6 473.5H583.8M587.9 464.0V470.0A3.5 3.5 0 0 1 584.4 473.5H583.8M596.1 464.0V470.0A3.5 3.5 0 0 0 599.6 473.5H600.2M600.2 473.5H608.4M608.4 473.5H616.6M616.6 473.5H624.8M624.8 473.5H633.0M633.0 473.5H641.2M641.2 473.5H649.4M649.4 473.5H657.6M657.6 473.5H665.8M665.8 473.5H674.0M674.0 473.5H682.2M682.2 473.5H690.4M690.4 473.5H698.6M698.6 473.5H706.8M706.8 473.5H715.0M715.0 473.5H723.2M723.2 473.5H731.4M731.4 473.5H739.6M739.6 473.5H747.8M747.8 473.5H756.0M756.0 473.5H764.2M764.2 473.5H772.4M772.4 473.5H780.6M780.6 473.5H788.8M788.8 473.5H797.0M797.0 473.5H805.2M805.2 473.5H813.4M813.4 473.5H821.6M821.6 473.5H829.8M829.8 473.5H838.0M838.0 473.5H846.2M846.2 473.5H854.4M854.4 473.5H862.6M862.6 473.5H870.8M870.8 473.5H879.0M879.0 473.5H887.2M887.2 473.5H895.4M895.4 473.5H903.6M903.6 473.5H911.8M911.8 473.5H920.0M920.0 473.5H928.2M932.3 464.0V470.0A3.5 3.5 0 0 1 928.8 473.5H928.2" fill="none" stroke="#3B4659" stroke-width="1.35"/>
+  <path d="M104.1 255.0V274.0M259.9 255.0V274.0M382.9 255.0V274.0M505.9 255.0V274.0M579.7 255.0V274.0M784.7 255.0V274.0" fill="none" stroke="#2D4263" stroke-width="1.35"/>
+  <rect x="100.4" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="108.6" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="116.8" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="125.0" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="133.2" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="141.4" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="149.6" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="157.8" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="166.0" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="174.2" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="182.4" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="190.6" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="198.8" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="207.0" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="215.2" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="223.4" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="231.6" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="239.8" y="125.5" width="7.4" height="12.0" fill="#38BDF8"/>
+  <rect x="461.2" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="469.4" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="477.6" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="485.8" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="494.0" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="502.2" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="510.4" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="518.6" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="526.8" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="535.0" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="543.2" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="551.4" y="125.5" width="7.4" height="12.0" fill="#4ADE80"/>
+  <rect x="559.6" y="125.5" width="7.4" height="12.0" fill="#3B4659" opacity="0.35"/>
+  <rect x="567.8" y="125.5" width="7.4" height="12.0" fill="#3B4659" opacity="0.35"/>
+  <rect x="576.0" y="125.5" width="7.4" height="12.0" fill="#3B4659" opacity="0.35"/>
+  <rect x="584.2" y="125.5" width="7.4" height="12.0" fill="#3B4659" opacity="0.35"/>
+  <rect x="732.0" y="136.4" width="7.0" height="2.1" fill="#38BDF8"/>
+  <rect x="740.2" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <rect x="748.4" y="136.4" width="7.0" height="2.1" fill="#38BDF8"/>
+  <rect x="756.6" y="132.6" width="7.0" height="5.9" fill="#38BDF8"/>
+  <rect x="764.8" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <rect x="773.0" y="136.4" width="7.0" height="2.1" fill="#38BDF8"/>
+  <rect x="781.2" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <rect x="789.4" y="130.7" width="7.0" height="7.8" fill="#38BDF8"/>
+  <rect x="797.6" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <rect x="805.8" y="136.4" width="7.0" height="2.1" fill="#38BDF8"/>
+  <rect x="814.0" y="132.6" width="7.0" height="5.9" fill="#38BDF8"/>
+  <rect x="822.2" y="126.7" width="7.0" height="11.8" fill="#38BDF8"/>
+  <rect x="830.4" y="132.6" width="7.0" height="5.9" fill="#38BDF8"/>
+  <rect x="838.6" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <rect x="846.8" y="136.4" width="7.0" height="2.1" fill="#38BDF8"/>
+  <rect x="855.0" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <rect x="863.2" y="132.6" width="7.0" height="5.9" fill="#38BDF8"/>
+  <rect x="871.4" y="134.6" width="7.0" height="3.9" fill="#38BDF8"/>
+  <circle cx="399.3" cy="227.0" r="3.2" fill="#4ADE80"/>
+  <circle cx="399.3" cy="246.0" r="3.2" fill="#4ADE80"/>
+  <polygon points="27.7,260.7 33.5,264.9 27.7,269.1" fill="#38BDF8"/>
+  <polygon points="399.3,261.3 395.8,267.7 402.8,267.7" fill="#FBBF24"/>
+  <circle cx="399.3" cy="284.0" r="3.2" fill="#4ADE80"/>
+  <path d="M396.5 300.1L402.1 305.7M402.1 300.1L396.5 305.7" stroke="#F87171" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="26.2" y="59.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">NETMONITOR</text>
+  <text x="141.0" y="59.8" textLength="147.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#F8FAFC">[1:Subnet &amp; Hosts]</text>
+  <text x="305.0" y="59.8" textLength="221.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">2:TCP Matrix  3:CSV History</text>
+  <text x="583.8" y="59.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">iface:</text>
+  <text x="641.2" y="59.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.0/24</text>
+  <text x="780.6" y="59.8" textLength="24.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">#14</text>
+  <text x="813.4" y="59.8" textLength="32.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">IDLE</text>
+  <text x="870.8" y="59.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">UDP:OFF</text>
+  <text x="42.6" y="78.8" textLength="131.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">Subnet Discovery</text>
+  <text x="337.8" y="78.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">Service Health</text>
+  <text x="649.4" y="78.8" textLength="246.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">ICMP Latency (n=3 · N/A excl.)</text>
+  <text x="34.4" y="97.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Range :</text>
+  <text x="100.0" y="97.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#D8DEE9">192.168.1.0/24</text>
+  <text x="223.0" y="97.8" textLength="73.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">(254 IPs)</text>
+  <text x="329.6" y="97.8" textLength="123.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">TCP Reachable :</text>
+  <text x="460.8" y="97.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">4 / 5  (80.0%)</text>
+  <text x="641.2" y="97.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Mean RTT :</text>
+  <text x="731.4" y="97.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#D8DEE9">2.0 ms</text>
+  <text x="813.4" y="97.8" textLength="41.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Max :</text>
+  <text x="862.6" y="97.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#FBBF24">4.0 ms</text>
+  <text x="34.4" y="116.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Alive :</text>
+  <text x="100.0" y="116.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">5 hosts</text>
+  <text x="198.4" y="116.8" textLength="90.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">Sweep: 1.3s</text>
+  <text x="329.6" y="116.8" textLength="123.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Active Alerts :</text>
+  <text x="460.8" y="116.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#F87171">1 offline-like</text>
+  <text x="641.2" y="116.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Min RTT  :</text>
+  <text x="731.4" y="116.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">0.6 ms</text>
+  <text x="813.4" y="116.8" textLength="41.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Loss:</text>
+  <text x="862.6" y="116.8" textLength="41.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">2 / 5</text>
+  <text x="34.4" y="135.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Sweep :</text>
+  <text x="264.0" y="135.8" textLength="32.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">100%</text>
+  <text x="329.6" y="135.8" textLength="123.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Reachability  :</text>
+  <text x="641.2" y="135.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Trend    :</text>
+  <text x="42.6" y="173.8" textLength="369.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">Discovered LAN Hosts &amp; Selected TCP Ports (5)</text>
+  <text x="42.6" y="192.8" textLength="16.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">ID</text>
+  <text x="116.4" y="192.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">Hostname</text>
+  <text x="272.2" y="192.8" textLength="32.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">IPv4</text>
+  <text x="395.2" y="192.8" textLength="73.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">ICMP Ping</text>
+  <text x="542.8" y="192.8" textLength="24.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">RTT</text>
+  <text x="592.0" y="192.8" textLength="147.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">Selected TCP Ports</text>
+  <text x="797.0" y="192.8" textLength="73.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#9AA5B5">Diagnosis</text>
+  <text x="42.6" y="230.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">dev-01</text>
+  <text x="116.4" y="230.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">gateway-router</text>
+  <text x="272.2" y="230.8" textLength="90.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.1</text>
+  <text x="411.6" y="230.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">Responding</text>
+  <text x="518.2" y="230.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">0.6 ms</text>
+  <text x="592.0" y="230.8" textLength="164.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">53:OK  80:OK  443:OK</text>
+  <text x="797.0" y="230.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Healthy</text>
+  <text x="42.6" y="249.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">dev-02</text>
+  <text x="116.4" y="249.8" textLength="123.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">dev-workstation</text>
+  <text x="272.2" y="249.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.14</text>
+  <text x="411.6" y="249.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">Responding</text>
+  <text x="518.2" y="249.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">1.4 ms</text>
+  <text x="592.0" y="249.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">22:OK  8080:OK</text>
+  <text x="797.0" y="249.8" textLength="73.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">Recovered</text>
+  <text x="42.6" y="268.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">dev-03</text>
+  <text x="116.4" y="268.8" textLength="90.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#FFFFFF">sec-bastion</text>
+  <text x="272.2" y="268.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#FFFFFF">192.168.1.25</text>
+  <text x="411.6" y="268.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#FBBF24">NoReply</text>
+  <text x="542.8" y="268.8" textLength="24.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">N/A</text>
+  <text x="592.0" y="268.8" textLength="106.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">22:OK  443:OK</text>
+  <text x="797.0" y="268.8" textLength="131.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#FBBF24">ICMP drop/TCP up</text>
+  <text x="42.6" y="287.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">dev-04</text>
+  <text x="116.4" y="287.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">metrics-node</text>
+  <text x="272.2" y="287.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.33</text>
+  <text x="411.6" y="287.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">Responding</text>
+  <text x="518.2" y="287.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">4.0 ms</text>
+  <text x="592.0" y="287.8" textLength="41.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">22:OK</text>
+  <text x="649.4" y="287.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#FBBF24">9090:Refused</text>
+  <text x="797.0" y="287.8" textLength="106.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#FBBF24">:9090 refused</text>
+  <text x="42.6" y="306.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">dev-05</text>
+  <text x="116.4" y="306.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">storage-nas-02</text>
+  <text x="272.2" y="306.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.48</text>
+  <text x="411.6" y="306.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#F87171">Timeout</text>
+  <text x="542.8" y="306.8" textLength="24.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">N/A</text>
+  <text x="592.0" y="306.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#F87171">22:TMO 445:TMO</text>
+  <text x="797.0" y="306.8" textLength="90.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#F87171">ALERT (3/3)</text>
+  <text x="42.6" y="344.8" textLength="311.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">Event &amp; Alert Stream (data/events.csv)</text>
+  <text x="616.6" y="344.8" textLength="262.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">Inspector · dev-03 (sec-bastion)</text>
+  <text x="34.4" y="363.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">10:42:18</text>
+  <text x="116.4" y="363.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#F87171">[ALERT]</text>
+  <text x="214.8" y="363.8" textLength="336.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.48  offline-like (3/3); latched</text>
+  <text x="608.4" y="363.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Host / IP  :</text>
+  <text x="715.0" y="363.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#D8DEE9">192.168.1.25</text>
+  <text x="34.4" y="382.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">10:42:18</text>
+  <text x="116.4" y="382.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#FBBF24">[NOTICE]</text>
+  <text x="214.8" y="382.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.25</text>
+  <text x="329.6" y="382.8" textLength="237.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">ICMP NoReply; TCP :22,:443 OK</text>
+  <text x="608.4" y="382.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">Tags       :</text>
+  <text x="715.0" y="382.8" textLength="155.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#38BDF8">[lan, bastion, ssh]</text>
+  <text x="34.4" y="401.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">10:41:48</text>
+  <text x="116.4" y="401.8" textLength="90.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#4ADE80">[RECOVERED]</text>
+  <text x="214.8" y="401.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.14</text>
+  <text x="329.6" y="401.8" textLength="221.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">probe restored (RTT 1.4 ms)</text>
+  <text x="608.4" y="401.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">ICMP Probe :</text>
+  <text x="715.0" y="401.8" textLength="205.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#FBBF24">NoReply (1000 ms timeout)</text>
+  <text x="34.4" y="420.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">10:40:12</text>
+  <text x="116.4" y="420.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#38BDF8">[DISCOVER]</text>
+  <text x="214.8" y="420.8" textLength="114.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">192.168.1.0/24</text>
+  <text x="337.8" y="420.8" textLength="188.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">sweep: 5 alive in 1.32s</text>
+  <text x="608.4" y="420.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">TCP :22    :</text>
+  <text x="715.0" y="420.8" textLength="155.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">Responding (1.1 ms)</text>
+  <text x="34.4" y="439.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">10:40:02</text>
+  <text x="116.4" y="439.8" textLength="73.8" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#FBBF24">[BLOCKED]</text>
+  <text x="214.8" y="439.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#D8DEE9">8.8.8.8</text>
+  <text x="329.6" y="439.8" textLength="221.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">rejected: outside allowlist</text>
+  <text x="608.4" y="439.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">TCP :443   :</text>
+  <text x="715.0" y="439.8" textLength="155.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#4ADE80">Responding (1.4 ms)</text>
+  <text x="34.4" y="458.8" textLength="65.6" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">10:39:45</text>
+  <text x="116.4" y="458.8" textLength="41.0" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#6E7889">[CSV]</text>
+  <text x="214.8" y="458.8" textLength="336.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">saved devices.csv, probes.csv, events.csv</text>
+  <text x="608.4" y="458.8" textLength="254.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#6E7889">UDP Probe  : Disabled (UDP=OFF)</text>
+  <text x="26.2" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">D</text>
+  <text x="50.8" y="515.8" textLength="98.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Discover /24</text>
+  <text x="173.8" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">S</text>
+  <text x="198.4" y="515.8" textLength="82.0" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Scan Cycle</text>
+  <text x="305.0" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">C</text>
+  <text x="329.6" y="515.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Cancel</text>
+  <text x="403.4" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">R</text>
+  <text x="428.0" y="515.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Refresh</text>
+  <text x="510.0" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">A</text>
+  <text x="534.6" y="515.8" textLength="57.4" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Devices</text>
+  <text x="616.6" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">H</text>
+  <text x="641.2" y="515.8" textLength="90.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">CSV History</text>
+  <text x="756.0" y="515.8" textLength="24.6" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">j/k</text>
+  <text x="797.0" y="515.8" textLength="49.2" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Select</text>
+  <text x="870.8" y="515.8" textLength="8.2" lengthAdjust="spacing" xml:space="preserve" class="t b" fill="#090D12">Q</text>
+  <text x="895.4" y="515.8" textLength="32.8" lengthAdjust="spacing" xml:space="preserve" class="t" fill="#9AA5B5">Quit</text>
+</svg>

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 288" width="960" height="288" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">Network Monitor (netmonitor) C++17 Module Architecture</title>
+  <desc id="arch-desc">Layered C++17 architecture showing FTXUI Dashboard reading AppState snapshots from AppController, which coordinates DeviceManager, LANScanner, PortScanner, polymorphic NetworkMonitor implementations, AlertManager, StatisticsManager, and CSV StorageService.</desc>
+  <style>
+    .mono { font-family: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace; }
+    .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="959" height="287" rx="10" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+
+  <!-- Column 1: UI Layer -->
+  <rect x="24" y="28" width="184" height="232" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="40" y="52" class="mono" font-size="10.5" font-weight="600" fill="#0969DA">PRESENTATION · src/ui/</text>
+  <text x="40" y="76" class="mono" font-size="14" font-weight="600" fill="#0F172A">Dashboard</text>
+  <text x="40" y="96" class="sans" font-size="11.5" fill="#475569">FTXUI interactive TUI</text>
+  <line x1="40" y1="112" x2="192" y2="112" stroke="#D8DEE4" stroke-width="1"/>
+  <text x="40" y="134" class="mono" font-size="11" fill="#57606A">• Subnet &amp; host table</text>
+  <text x="40" y="154" class="mono" font-size="11" fill="#57606A">• TCP port status view</text>
+  <text x="40" y="174" class="mono" font-size="11" fill="#57606A">• Event &amp; alert stream</text>
+  <text x="40" y="194" class="mono" font-size="11" fill="#57606A">• Keybinds D/S/C/R/A/H/Q</text>
+  <text x="40" y="238" class="mono" font-size="10" fill="#1A7F37">Zero socket I/O on UI loop</text>
+
+  <!-- Connectors Col 1 <-> Col 2 -->
+  <line x1="208" y1="98" x2="256" y2="98" stroke="#0969DA" stroke-width="1.4"/>
+  <polygon points="256,98 249,94 249,102" fill="#0969DA"/>
+  <text x="232" y="90" text-anchor="middle" class="mono" font-size="9.5" fill="#57606A">intent</text>
+
+  <line x1="256" y1="184" x2="208" y2="184" stroke="#1A7F37" stroke-width="1.4"/>
+  <polygon points="208,184 215,180 215,188" fill="#1A7F37"/>
+  <text x="232" y="176" text-anchor="middle" class="mono" font-size="9.5" fill="#57606A">snapshot</text>
+
+  <!-- Column 2: Core State & Coordination -->
+  <rect x="256" y="28" width="212" height="232" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="272" y="52" class="mono" font-size="10.5" font-weight="600" fill="#0969DA">CORE · src/core/</text>
+  <text x="272" y="76" class="mono" font-size="14" font-weight="600" fill="#0F172A">AppController</text>
+  <text x="272" y="95" class="mono" font-size="11" fill="#475569">Idle · Running · Cancelled</text>
+  <rect x="272" y="109" width="180" height="44" rx="5" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="284" y="128" class="mono" font-size="12" font-weight="600" fill="#0F172A">AppState (mutex)</text>
+  <text x="284" y="144" class="mono" font-size="10.5" fill="#57606A">AlertManager · Statistics</text>
+
+  <rect x="272" y="167" width="180" height="76" rx="5" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="284" y="186" class="mono" font-size="10.5" font-weight="600" fill="#9A6700">PERSISTENCE · src/storage/</text>
+  <text x="284" y="205" class="mono" font-size="12" font-weight="600" fill="#0F172A">StorageService</text>
+  <text x="284" y="223" class="mono" font-size="10.5" fill="#57606A">devices / probes / events.csv</text>
+
+  <!-- Connectors Col 2 -> Col 3 -->
+  <line x1="468" y1="82" x2="516" y2="82" stroke="#0969DA" stroke-width="1.4"/>
+  <polygon points="516,82 509,78 509,86" fill="#0969DA"/>
+
+  <line x1="468" y1="196" x2="516" y2="196" stroke="#0969DA" stroke-width="1.4"/>
+  <polygon points="516,196 509,192 509,200" fill="#0969DA"/>
+
+  <!-- Column 3: Devices & Scanners -->
+  <rect x="516" y="28" width="188" height="104" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="532" y="50" class="mono" font-size="10.5" font-weight="600" fill="#0969DA">DEVICES · src/devices/</text>
+  <text x="532" y="72" class="mono" font-size="13.5" font-weight="600" fill="#0F172A">DeviceManager</text>
+  <text x="532" y="92" class="mono" font-size="10.5" fill="#475569">NetworkDevice CRUD</text>
+  <text x="532" y="110" class="mono" font-size="10.5" fill="#1A7F37">IPv4 &amp; allowlist guard</text>
+
+  <rect x="516" y="148" width="188" height="112" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="532" y="170" class="mono" font-size="10.5" font-weight="600" fill="#0969DA">SCANNING · src/scanning/</text>
+  <text x="532" y="192" class="mono" font-size="13.5" font-weight="600" fill="#0F172A">LANScanner</text>
+  <text x="532" y="211" class="mono" font-size="13.5" font-weight="600" fill="#0F172A">PortScanner</text>
+  <text x="532" y="232" class="mono" font-size="10.5" fill="#57606A">Rate cap · timeout · cancel</text>
+
+  <!-- Connector Col 3 -> Col 4 -->
+  <line x1="704" y1="204" x2="748" y2="204" stroke="#1A7F37" stroke-width="1.4"/>
+  <polygon points="748,204 741,200 741,208" fill="#1A7F37"/>
+
+  <!-- Column 4: Polymorphic NetworkMonitor Hierarchy -->
+  <rect x="748" y="28" width="188" height="232" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="764" y="50" class="mono" font-size="10.5" font-weight="600" fill="#1A7F37">PROBES · src/monitoring/</text>
+  <rect x="764" y="62" width="156" height="40" rx="5" fill="#DDF4FF" stroke="#80CCFF" stroke-width="1"/>
+  <text x="842" y="80" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#0969DA">&lt;&lt;abstract&gt;&gt;</text>
+  <text x="842" y="95" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0F172A">NetworkMonitor</text>
+
+  <rect x="764" y="114" width="156" height="28" rx="4" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="774" y="132" class="mono" font-size="11" fill="#0F172A">PingMonitor (ICMP)</text>
+
+  <rect x="764" y="150" width="156" height="28" rx="4" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="774" y="168" class="mono" font-size="11" fill="#0F172A">TcpPortMonitor (Asio)</text>
+
+  <rect x="764" y="186" width="156" height="28" rx="4" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+  <text x="774" y="204" class="mono" font-size="11" fill="#475569">UdpPortMonitor (opt)</text>
+
+  <rect x="764" y="222" width="156" height="26" rx="4" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="774" y="239" class="mono" font-size="10.5" fill="#57606A">SimulationMonitor (ctest)</text>
+</svg>
