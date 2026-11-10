@@ -196,7 +196,34 @@ Toàn bộ thực thể nghiệp vụ, bộ dò mạng, bộ quét và dịch v�
 
 Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết sơ đồ lớp cùng luồng dữ liệu giữa năm nhánh chức năng, còn [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) lưu lại lý do chọn thư viện và cơ chế tách luồng. Hướng dẫn cài đặt công cụ, quy chuẩn mã nguồn và cách mở `pull request` nằm trong [CONTRIBUTING.md](./CONTRIBUTING.md); lịch sử thay đổi qua từng mốc được ghi tại [CHANGELOG.md](./CHANGELOG.md).
 
-## Đóng góp và giấy phép
+## Thành viên nhóm và đóng góp
+
+Mỗi thành viên phụ trách một nhánh chức năng độc lập và tự cập nhật thông tin cá nhân vào bảng dưới đây qua `pull request` đầu tiên:
+
+| Vai trò | Họ và tên | Mã sinh viên | Tài khoản GitHub | Phân hệ phụ trách |
+|---|---|---|---|---|
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Core / Build / Tích hợp` (`CMakeLists.txt`, `src/main.cpp`, `AppState`, `AppController`) |
+| `TV2` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Quản lý thiết bị & Kiểm tra IP` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
+| `TV3` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Ping, TCP & Đa hình OOP` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
+| `TV4` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Quét mạng LAN & Cảnh báo` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
+| `TV5` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Giao diện FTXUI, Lưu trữ CSV & Thống kê` (`Dashboard`, `StorageService`, `StatisticsManager`) |
+
+<details>
+<summary><b>Hướng dẫn tạo commit đầu tiên để điền tên và tài khoản GitHub</b></summary>
+
+<br>
+
+```bash
+git checkout -b docs/member-tv2
+# Điền Họ và tên, Mã sinh viên, @github vào dòng TV của bạn ở cả bảng Tiếng Việt và Tiếng Anh trong README.md
+git add README.md
+git commit -m "docs(team): add TV2 contributor info"
+git push -u origin docs/member-tv2
+```
+
+Sau khi đẩy nhánh lên GitHub, bạn mở `pull request` về nhánh `main` và gộp bằng tùy chọn `Create a merge commit` để giữ nguyên lịch sử đóng góp cá nhân.
+
+</details>
 
 Nhóm phát triển làm việc trên các nhánh tính năng ngắn hạn và gộp code qua `pull request` sau khi vượt qua kiểm tra `clang-format`, `clang-tidy` cùng `CTest` trên cả ba hệ điều hành; xem chi tiết tại [CONTRIBUTING.md](./CONTRIBUTING.md). Dự án phát hành theo giấy phép [GNU General Public License v3.0](./LICENSE).
 
@@ -367,6 +394,16 @@ Domain models, monitors, scanners, and storage services are `C++17` classes with
 
 [docs/architecture.md](./docs/architecture.md) covers module boundaries, data flow, and UML class diagrams, while [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) records the core stack, threading, and probe-status decisions. Local toolchain setup, coding standards, and pull request checks live in [CONTRIBUTING.md](./CONTRIBUTING.md), and milestone changes are tracked in [CHANGELOG.md](./CHANGELOG.md).
 
-## Contributing and license
+## Team and contributing
+
+Each team member owns a dedicated module boundary and records their name, student ID, and GitHub handle in the table below through their first pull request:
+
+| Role | Full name | Student ID | GitHub | Module ownership |
+|---|---|---|---|---|
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Core / Build / Integration` (`CMakeLists.txt`, `src/main.cpp`, `AppState`, `AppController`) |
+| `TV2` | `<Full name>` | `<Student ID>` | `<@github>` | `Device Manager & Validation` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
+| `TV3` | `<Full name>` | `<Student ID>` | `<@github>` | `Ping, TCP & OOP Polymorphism` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
+| `TV4` | `<Full name>` | `<Student ID>` | `<@github>` | `LAN / Port Orchestration & Alerts` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
+| `TV5` | `<Full name>` | `<Student ID>` | `<@github>` | `FTXUI Dashboard, CSV Storage & Stats` (`Dashboard`, `StorageService`, `StatisticsManager`) |
 
 Work happens on short-lived feature branches merged through pull requests after `clang-format`, `clang-tidy`, and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).
