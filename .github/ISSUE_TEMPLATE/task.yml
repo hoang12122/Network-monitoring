@@ -10,9 +10,8 @@ body:
       options:
         - G1 - Build Skeleton & Shared Headers
         - G2 - Independent Module Implementation
-        - G3 - MVP End-to-End Integration
-        - G4 - Test Report, Packaging & Demo
-        - Optional - UDP Lab Module
+        - G3 - End-to-End Integration
+        - G4 - Test Verification & Demo
     validations:
       required: true
   - type: dropdown
@@ -41,7 +40,7 @@ body:
     attributes:
       label: Acceptance criteria
       placeholder: |
-        - [ ] Compiles cleanly under `LANMON_ENABLE_UDP=OFF`
+        - [ ] Compiles cleanly with zero warnings
         - [ ] Unit tests added in `tests/` and passing via `ctest`
         - [ ] Matches shared header contracts in `include/`
     validations:

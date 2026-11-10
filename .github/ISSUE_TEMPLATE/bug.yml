@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a build failure, crash, race condition, or incorrect behavior
+description: Report a build failure, crash, or incorrect behavior
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -10,7 +10,7 @@ body:
       options:
         - core (AppState / AppController / AlertManager / StatisticsManager)
         - devices (DeviceManager / validation)
-        - monitoring (Ping / TCP / Simulation / UDP)
+        - monitoring (Ping / TCP / Simulation)
         - scanning (LANScanner / PortScanner)
         - ui (FTXUI Dashboard)
         - storage (CSV StorageService)
@@ -38,7 +38,7 @@ body:
     id: expected
     attributes:
       label: Expected vs actual behavior
-      description: Include error messages, sanitizer stack traces, or wrong status output.
+      description: Include error messages or wrong status output.
     validations:
       required: true
   - type: textarea
@@ -48,7 +48,6 @@ body:
       value: |
         - OS: [Windows 11 / Ubuntu 24.04 / macOS]
         - Compiler: [MSVC 2022 / GCC / Clang]
-        - CMake preset: [debug / asan / msvc-debug / release]
-        - LANMON_ENABLE_UDP: [OFF / ON]
+        - CMake preset: [debug / msvc-debug / release]
     validations:
       required: true

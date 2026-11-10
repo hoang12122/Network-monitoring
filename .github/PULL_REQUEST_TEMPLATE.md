@@ -10,7 +10,7 @@
 
 - [ ] `core` (`AppState`, `AppController`, `AlertManager`, `StatisticsManager`)
 - [ ] `devices` (`NetworkDevice`, `DeviceManager`)
-- [ ] `monitoring` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, `UdpPortMonitor`)
+- [ ] `monitoring` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`)
 - [ ] `scanning` (`LANScanner`, `PortScanner`)
 - [ ] `ui` / `storage` (`Dashboard`, `StorageService`, `data/`)
 - [ ] `build` / `ci` / `docs`
@@ -19,9 +19,9 @@
 
 - [ ] Uses encapsulated `class` design (`private`/`protected` members, no `struct` domain types) and compiles with zero warnings
 - [ ] Shared headers in `include/` were not modified (or changes were agreed with the core lead)
-- [ ] Builds and passes `ctest` with `LANMON_ENABLE_UDP=OFF`
+- [ ] Builds and passes `ctest`
 - [ ] Formatted with `clang-format`
-- [ ] Unit or simulation tests added/updated (covering both valid and invalid/edge-case inputs)
+- [ ] Unit or simulation tests added/updated (covering both valid and invalid inputs)
 - [ ] No blocking network/file I/O on the UI thread and no direct `std::cout` in business/probe layers
 
 ## Verification

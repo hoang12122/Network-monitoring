@@ -13,8 +13,7 @@
         "CMAKE_CXX_STANDARD": "17",
         "CMAKE_CXX_STANDARD_REQUIRED": "ON",
         "CMAKE_CXX_EXTENSIONS": "OFF",
-        "LANMON_ENABLE_UDP": "OFF",
-        "LANMON_BUILD_TESTS": "ON"
+        "NETMON_BUILD_TESTS": "ON"
       }
     },
     {
@@ -39,20 +38,6 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic"
-      }
-    },
-    {
-      "name": "asan",
-      "displayName": "Debug + ASan/UBSan (Linux/macOS)",
-      "inherits": "debug",
-      "binaryDir": "${sourceDir}/build/asan",
-      "condition": {
-        "type": "notEquals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Windows"
-      },
-      "cacheVariables": {
-        "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic -fsanitize=address,undefined -fno-omit-frame-pointer"
       }
     },
     {
@@ -82,10 +67,6 @@
       "configurePreset": "release"
     },
     {
-      "name": "asan",
-      "configurePreset": "asan"
-    },
-    {
       "name": "msvc-debug",
       "configurePreset": "msvc",
       "configuration": "Debug"
@@ -107,13 +88,6 @@
     {
       "name": "release",
       "configurePreset": "release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "asan",
-      "configurePreset": "asan",
       "output": {
         "outputOnFailure": true
       }
