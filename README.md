@@ -10,10 +10,7 @@
 
 <br>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/hoang12122/Network-monitoring/ci.yml?branch=main&style=flat-square&label=CI&labelColor=161b22)](https://github.com/hoang12122/Network-monitoring/actions/workflows/ci.yml)
-![Standard](https://img.shields.io/badge/standard-C%2B%2B17-0969da?style=flat-square&labelColor=161b22)
-![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-3fb950?style=flat-square&labelColor=161b22)
-[![License](https://img.shields.io/badge/license-GPL--3.0-58a6ff?style=flat-square&labelColor=161b22)](./LICENSE)
+[![CI](https://github.com/hoang12122/Network-monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/hoang12122/Network-monitoring/actions/workflows/ci.yml) ![Standard](https://img.shields.io/badge/standard-C%2B%2B17-0969da?style=flat-square&labelColor=161b22) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-3fb950?style=flat-square&labelColor=161b22) [![License](https://img.shields.io/badge/license-GPL--3.0-58a6ff?style=flat-square&labelColor=161b22)](./LICENSE)
 
 **Tiếng Việt** · [English ↓](#english) · [Tổng quan](#tổng-quan) · [Cài đặt nhanh](#cài-đặt-nhanh) · [Phím tắt](#trạng-thái-kết-nối-và-phím-điều-khiển) · [Kiến trúc](#kiến-trúc-hệ-thống) · [Thành viên](#thành-viên-nhóm-và-đóng-góp)
 
