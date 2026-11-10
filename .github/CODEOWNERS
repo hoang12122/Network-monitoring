@@ -1,4 +1,4 @@
-# TV1 - Tech Lead, UI & DevOps (Lê Minh Hồng Đức - @ducle2502)
+# TV1 - Lê Minh Hồng Đức (@ducle2502)
 /CMakeLists.txt          @ducle2502
 /CMakePresets.json       @ducle2502
 /.clang-format           @ducle2502
@@ -9,25 +9,21 @@
 /src/ui/                 @ducle2502
 /src/core/AppController* @ducle2502
 
-# TV2 - Core Domain & Repo Admin (Nguyễn Huy Hoàng - @hoang12122)
-# Implements: src/devices/, src/core/AppState* | Independently tests TV3: tests/monitor_cases.cpp
+# TV2 - Nguyễn Huy Hoàng (@hoang12122)
 /src/devices/            @hoang12122
 /src/core/AppState*      @hoang12122
 /tests/monitor_cases.cpp @hoang12122 @ducle2502
 
-# TV3 - Network Probe Engineer (Lê Văn Đức)
-# Implements: src/monitoring/ | Independently tests TV4: tests/scan_alert_cases.cpp
+# TV3 - Lê Văn Đức
 # /src/monitoring/          @tv3
 # /tests/scan_alert_cases*  @tv3 @ducle2502
 
-# TV4 - Discovery & Alert Engineer (Nguyễn Thu Hà)
-# Implements: src/scanning/, src/core/AlertManager* | Independently tests TV5: tests/storage_stats_cases.cpp
+# TV4 - Nguyễn Thu Hà
 # /src/scanning/             @tv4
 # /src/core/AlertManager*    @tv4
 # /tests/storage_stats_cases* @tv4 @ducle2502
 
-# TV5 - Persistence & Analytics Engineer (Ngô Viết Hoài)
-# Implements: src/storage/, src/core/StatisticsManager* | Independently tests TV2: tests/device_cases.cpp
+# TV5 - Ngô Viết Hoài
 # /src/storage/                @tv5
 # /src/core/StatisticsManager* @tv5
 # /data/                       @tv5

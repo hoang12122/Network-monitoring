@@ -1,47 +1,47 @@
-name: SDLC Task Assignment
-description: Assign one of the 20 SDLC tasks (Implementation, Cross-Testing, or Operations/Report)
-title: "[Task T_._]: "
+name: Task
+description: Create an implementation, test, or documentation task
+title: "[Task]: "
 labels: ["enhancement"]
 body:
   - type: dropdown
     id: owner
     attributes:
-      label: Assigned Role / Member
+      label: Assignee
       options:
-        - TV1 - Lê Minh Hồng Đức (PM · Architect · DevOps · UI)
-        - TV2 - Nguyễn Huy Hoàng (Repo Admin · Core Domain)
-        - TV3 - Lê Văn Đức (Network Probe Engineer)
-        - TV4 - Nguyễn Thu Hà (Discovery & Alert Engineer)
-        - TV5 - Ngô Viết Hoài (Persistence, Stats & Docs)
+        - TV1 - Lê Minh Hồng Đức
+        - TV2 - Nguyễn Huy Hoàng
+        - TV3 - Lê Văn Đức
+        - TV4 - Nguyễn Thu Hà
+        - TV5 - Ngô Viết Hoài
     validations:
       required: true
   - type: dropdown
     id: category
     attributes:
-      label: SDLC Task Category
+      label: Category
       options:
-        - C++ Implementation (src/)
-        - Independent Cross-Test (tests/)
-        - DevOps / CI / Integration
-        - Live Trial / UAT Test Report / Documentation
+        - Implementation (src/)
+        - Unit Test (tests/)
+        - Build / CI
+        - Demo / Report
     validations:
       required: true
   - type: textarea
     id: scope
     attributes:
-      label: Task ID, files, and deliverables
+      label: Files and work items
       placeholder: |
-        - Task ID: e.g. T2.1 & T2.2 (or T2.3 cross-test)
-        - Files touched: ...
+        - Files: src/devices/DeviceManager.cpp
+        - Todo: ...
     validations:
       required: true
   - type: textarea
     id: acceptance
     attributes:
-      label: Acceptance criteria
+      label: Done checklist
       placeholder: |
-        - [ ] Uses `class` with `private`/`protected` fields (no `struct`)
-        - [ ] Compiles cleanly with zero warnings
-        - [ ] Passes `ctest` on Linux, macOS, and Windows CI
+        - [ ] Uses `class` (no `struct`)
+        - [ ] Builds without warnings
+        - [ ] Passes `ctest`
     validations:
       required: true
