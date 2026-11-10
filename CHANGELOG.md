@@ -8,5 +8,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Repository configuration for C++17 builds (`CMakePresets.json`, `.clang-format`, `.clang-tidy`).
-- Continuous integration and tag-based release workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`).
-- Contributor workflow, pull request template, issue forms, and initial architecture decision record (`docs/adr/0001-architecture-and-conventions.md`).
+- Cross-platform continuous integration workflow (`.github/workflows/ci.yml`) for Linux, macOS, and Windows.
+- Contributor guide, pull request template, issue forms, architecture overview (`docs/architecture.md`), and initial ADR (`docs/adr/0001-architecture-and-conventions.md`).

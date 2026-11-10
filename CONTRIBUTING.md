@@ -4,11 +4,11 @@ This guide covers local toolchain setup across Windows, macOS, and Linux, VS Cod
 
 ## 1. Environment Setup
 
-Install a C++17 compiler, CMake (3.21+), Ninja, Boost headers/system library, and `clang-format` / `clang-tidy`:
+`FTXUI` and `GoogleTest` are fetched automatically by CMake (`FetchContent`) during configure, and network probes use native OS sockets (`WinSock2` / `iphlpapi` on Windows, POSIX sockets on macOS and Linux). You only need a C++17 compiler, CMake (3.21+), Ninja, and `clang-format`:
 
 ### Windows (PowerShell)
 
-Install **Visual Studio 2022 Build Tools** (Desktop development with C++ workload, which includes MSVC, CMake, Ninja, and `clang-format`/`clang-tidy`) or install via `winget`:
+Install **Visual Studio 2022 Build Tools** (Desktop development with C++ workload) or install via `winget`:
 
 ```powershell
 winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.Ninja LLVM.LLVM
@@ -18,14 +18,14 @@ winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.
 
 ```bash
 xcode-select --install
-brew install cmake ninja boost llvm
+brew install cmake ninja llvm
 ```
 
 ### Linux (Ubuntu / Debian)
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build libboost-system-dev clang-format clang-tidy
+sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tidy
 ```
 
 ## 2. Working in VS Code (Recommended)
@@ -34,7 +34,7 @@ The repository includes shared `.vscode/` settings (`extensions.json`, `settings
 
 1. Open the repository folder in VS Code and click **Install** when prompted for recommended extensions (`C/C++`, `CMake Tools`, `CMake`, `EditorConfig`).
 2. Select a Configure Preset from the bottom status bar (or run `CMake: Select Configure Preset` from the Command Palette):
-   - **Linux / macOS**: `Debug (Ninja)` or `Debug + ASan/UBSan`
+   - **Linux / macOS**: `Debug (Ninja)`
    - **Windows**: `Visual Studio 2022 x64` (or `Debug (Ninja)` inside a Developer Command Prompt)
 3. Build, test, and debug directly from VS Code:
    - **Build**: `Ctrl+Shift+B` (`Cmd+Shift+B` on macOS) or click **Build** in the status bar.
@@ -48,15 +48,9 @@ All contributors use `CMakePresets.json` so local builds match CI.
 ### Linux and macOS (or Windows with Ninja)
 
 ```bash
-# Debug build and tests (UDP disabled by default)
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
-
-# AddressSanitizer + UndefinedBehaviorSanitizer (Linux and macOS)
-cmake --preset asan
-cmake --build --preset asan
-ctest --preset asan
 ```
 
 ### Windows (MSVC)
@@ -72,7 +66,7 @@ ctest --preset msvc-debug
 Every pull request builds on **Ubuntu**, **macOS**, and **Windows** with compiler warnings enabled (`-Wall -Wextra -Wpedantic` on GCC/Clang, `/W4` on MSVC). Follow these rules across all modules:
 
 - **Class-only OOP design**: implement all domain models, records, services, and monitors as `class` definitions (never use `struct` for project types). Keep data members `private` or `protected` and expose state through validated constructors, getters/setters, and behavior-driven methods.
-- **Polymorphism, STL, and file I/O**: derive all probes from the abstract `NetworkMonitor` base class (`virtual ProbeResult check(const Target&) = 0`), leverage C++ STL (`std::vector`, `std::map`, `std::string`, `<algorithm>`), and read/write CSV files via `std::ifstream` and `std::ofstream` with structured error/exception handling.
+- **Polymorphism, STL, and file I/O**: derive all probes (`PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) from the abstract `NetworkMonitor` base class (`virtual ProbeResult check(const Target&) = 0`), leverage C++ STL (`std::vector`, `std::map`, `std::string`, `<algorithm>`), and read/write CSV files via `std::ifstream` and `std::ofstream` with structured error/exception handling.
 - **Zero compiler warnings and strict ISO C++17**: compiler extensions (`-std=gnu++17`, VLAs) are disabled (`CMAKE_CXX_EXTENSIONS=OFF`). Fix all compiler warnings before opening a pull request.
 - **UTF-8 everywhere**: keep all source and CSV files encoded in UTF-8 with `LF` line endings (`.gitattributes` and `.editorconfig` enforce this automatically; MSVC builds pass `/utf-8`).
 - **OS header isolation**: never include `<windows.h>`, `<winsock2.h>`, `<sys/socket.h>`, or `<arpa/inet.h>` outside `src/monitoring/`. On Windows, define `WIN32_LEAN_AND_MEAN` and `NOMINMAX` before any Win32/WinSock header so `min`/`max` macros do not break `std::min`/`std::max`.
@@ -84,13 +78,11 @@ Keep changes scoped to a single module whenever possible to avoid merge conflict
 
 | Directory | Responsibility | Rules |
 |---|---|---|
-| `include/`, `src/core/` | `AppState`, `AppController`, `AlertManager`, `StatisticsManager`, shared class headers | Coordinate with the core lead before changing shared headers in `include/`. Protect shared state across threads and prevent overlapping scan cycles. |
-| `src/devices/` | `DeviceManager`, `NetworkDevice` CRUD, IPv4 and allowlist validation | Keep cross-platform. Do not store runtime probe results inside `NetworkDevice`. |
-| `src/monitoring/` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, optional `UdpPortMonitor` | Isolate platform socket headers here. Never block indefinitely or write to `std::cout`. |
-| `src/scanning/` | `LANScanner`, `PortScanner` | Enforce lab allowlists, user-selected ports, concurrency caps, timeouts, and cancellation. |
+| `include/`, `src/core/` | `AppState`, `AppController`, `AlertManager`, `StatisticsManager`, shared class headers | Coordinate with the core lead before changing shared headers in `include/`. Protect shared state with `std::mutex`. |
+| `src/devices/` | `DeviceManager`, `NetworkDevice` CRUD, IPv4 validation, and search/filter | Keep cross-platform. Do not store runtime probe results inside `NetworkDevice`. |
+| `src/monitoring/` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Isolate platform socket headers here. Never block indefinitely or write to `std::cout`. |
+| `src/scanning/` | `LANScanner`, `PortScanner` | Sweep only the configured local subnet and selected ports with explicit timeouts. |
 | `src/ui/`, `src/storage/`, `data/` | FTXUI `Dashboard`, CSV `StorageService`, sample CSV datasets | UI reads `AppState` and invokes controller callbacks only; never run network or file I/O on the render thread. |
-
-Every pull request must configure, build, and pass tests with `LANMON_ENABLE_UDP=OFF`.
 
 ## 6. Git Workflow and Recording Decisions
 

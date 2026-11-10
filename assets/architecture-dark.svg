@@ -33,7 +33,7 @@
   <rect x="256" y="28" width="212" height="232" rx="8" fill="#121822" stroke="#2B3547" stroke-width="1"/>
   <text x="272" y="52" class="mono" font-size="10.5" font-weight="600" fill="#58A6FF">CORE · src/core/</text>
   <text x="272" y="76" class="mono" font-size="14" font-weight="600" fill="#F0F6FC">AppController</text>
-  <text x="272" y="95" class="mono" font-size="11" fill="#9EA7B3">Idle · Running · Cancelled</text>
+  <text x="272" y="95" class="mono" font-size="11" fill="#9EA7B3">Scan · Filter · Alert · Save</text>
   <rect x="272" y="109" width="180" height="44" rx="5" fill="#0D1117" stroke="#262E3B" stroke-width="1"/>
   <text x="284" y="128" class="mono" font-size="12" font-weight="600" fill="#E6EDF3">AppState (mutex)</text>
   <text x="284" y="144" class="mono" font-size="10.5" fill="#7D8590">AlertManager · Statistics</text>
@@ -70,19 +70,16 @@
   <!-- Column 4: Polymorphic NetworkMonitor Hierarchy -->
   <rect x="748" y="28" width="188" height="232" rx="8" fill="#121822" stroke="#2B3547" stroke-width="1"/>
   <text x="764" y="50" class="mono" font-size="10.5" font-weight="600" fill="#3FB950">PROBES · src/monitoring/</text>
-  <rect x="764" y="62" width="156" height="40" rx="5" fill="#13233A" stroke="#264A78" stroke-width="1"/>
-  <text x="842" y="80" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#58A6FF">&lt;&lt;abstract&gt;&gt;</text>
-  <text x="842" y="95" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#F0F6FC">NetworkMonitor</text>
+  <rect x="764" y="64" width="156" height="42" rx="5" fill="#13233A" stroke="#264A78" stroke-width="1"/>
+  <text x="842" y="82" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#58A6FF">&lt;&lt;abstract&gt;&gt;</text>
+  <text x="842" y="98" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#F0F6FC">NetworkMonitor</text>
 
-  <rect x="764" y="114" width="156" height="28" rx="4" fill="#0D1117" stroke="#262E3B" stroke-width="1"/>
-  <text x="774" y="132" class="mono" font-size="11" fill="#E6EDF3">PingMonitor (ICMP)</text>
+  <rect x="764" y="122" width="156" height="32" rx="4" fill="#0D1117" stroke="#262E3B" stroke-width="1"/>
+  <text x="774" y="142" class="mono" font-size="11" fill="#E6EDF3">PingMonitor (ICMP)</text>
 
-  <rect x="764" y="150" width="156" height="28" rx="4" fill="#0D1117" stroke="#262E3B" stroke-width="1"/>
-  <text x="774" y="168" class="mono" font-size="11" fill="#E6EDF3">TcpPortMonitor (Asio)</text>
+  <rect x="764" y="166" width="156" height="32" rx="4" fill="#0D1117" stroke="#262E3B" stroke-width="1"/>
+  <text x="774" y="186" class="mono" font-size="11" fill="#E6EDF3">TcpPortMonitor (Socket)</text>
 
-  <rect x="764" y="186" width="156" height="28" rx="4" fill="#0D1117" stroke="#262E3B" stroke-width="1"/>
-  <text x="774" y="204" class="mono" font-size="11" fill="#9EA7B3">UdpPortMonitor (opt)</text>
-
-  <rect x="764" y="222" width="156" height="26" rx="4" fill="#0D1117" stroke="#212836" stroke-width="1" stroke-dasharray="3 2"/>
-  <text x="774" y="239" class="mono" font-size="10.5" fill="#7D8590">SimulationMonitor (ctest)</text>
+  <rect x="764" y="210" width="156" height="32" rx="4" fill="#0D1117" stroke="#212836" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="774" y="230" class="mono" font-size="10.5" fill="#7D8590">SimulationMonitor (ctest)</text>
 </svg>

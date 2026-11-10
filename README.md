@@ -15,11 +15,11 @@
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-3fb950?style=flat-square&labelColor=161b22)
 [![License](https://img.shields.io/badge/license-GPL--3.0-58a6ff?style=flat-square&labelColor=161b22)](./LICENSE)
 
-**Tiếng Việt** · [English ↓](#english) · [Tổng quan](#tổng-quan) · [Cài đặt nhanh](#cài-đặt-nhanh) · [Phím tắt](#quy-tắc-kiểm-tra-mạng-và-phím-điều-khiển) · [Kiến trúc](#kiến-trúc-hệ-thống) · [Tài liệu](#tiến-độ-và-tài-liệu)
+**Tiếng Việt** · [English ↓](#english) · [Tổng quan](#tổng-quan) · [Cài đặt nhanh](#cài-đặt-nhanh) · [Phím tắt](#trạng-thái-kết-nối-và-phím-điều-khiển) · [Kiến trúc](#kiến-trúc-hệ-thống) · [Thành viên](#thành-viên-nhóm-và-đóng-góp)
 
 </div>
 
-**Network Monitor** (`netmonitor`) là ứng dụng dòng lệnh đa nền tảng viết bằng `C++17`, dùng để dò tìm thiết bị đang hoạt động trong cùng lớp mạng nội bộ (`IPv4`), đo độ trễ `ICMP Ping` trực tiếp từ hệ điều hành và kiểm tra các cổng `TCP` được chọn. Chương trình dựng giao diện bằng [FTXUI](https://github.com/ArthurSonzogni/FTXUI), xử lý kết nối qua [Boost.Asio](https://www.boost.org/doc/libs/release/doc/html/boost_asio.html), biên dịch ra một tệp thực thi độc lập, lưu lịch sử vào tệp `CSV` chuẩn `UTF-8` và không phụ thuộc `Python`, `Node.js` hay kịch bản ngoài.
+**Network Monitor** (`netmonitor`) là ứng dụng dòng lệnh đa nền tảng viết bằng `C++17`, dùng để quản lý danh sách thiết bị, quét các máy đang hoạt động trong cùng lớp mạng nội bộ (`IPv4 /24`), đo độ trễ `ICMP Ping` trực tiếp và kiểm tra các cổng `TCP` được chọn. Chương trình dựng giao diện bằng [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (được `CMake` tự động tải khi biên dịch), sử dụng socket có sẵn của hệ điều hành, lưu lịch sử ra tệp `CSV` chuẩn `UTF-8` và không cần cài thêm thư viện ngoài.
 
 <p align="center">
   <img alt="Giao diện terminal FTXUI của Network Monitor (netmonitor) hiển thị kết quả quét dải 192.168.1.0/24, trạng thái ICMP Ping và cổng TCP trên 5 thiết bị nội bộ, độ trễ trung bình 2,0 ms và nhật ký cảnh báo" src="./assets/tui-preview.svg" width="100%">
@@ -31,54 +31,52 @@
 <tr>
 <td width="50%" valign="top">
 
-`01` **Quét dải mạng nội bộ và Ping thật không cần quyền quản trị**
+`01` **Quét mạng nội bộ và Ping thật trên cùng lớp mạng**
 
-Bộ quét `LANScanner` rà toàn bộ dải địa chỉ nội bộ được cấp phép (như `192.168.1.0/24`) bằng hàm hệ thống không đòi quyền quản trị: gọi `IcmpSendEcho` trên Windows và socket `IPPROTO_ICMP` trên macOS cùng Linux, giới hạn số luồng chạy song song kèm thời gian chờ dưới một giây.
+Bộ quét `LANScanner` và `PingMonitor` kiểm tra kết nối thực tế trên dải địa chỉ nội bộ (như `192.168.1.0/24`) bằng hàm hệ thống có sẵn trên Windows, macOS và Linux kèm giới hạn thời gian chờ rõ ràng.
 
 </td>
 <td width="50%" valign="top">
 
 `02` **Kiểm tra cổng TCP độc lập với kết quả Ping**
 
-Lớp `TcpPortMonitor` mở kết nối `Boost.Asio` có giới hạn thời gian tách biệt hẳn với gói tin `ICMP`. Máy chủ chặn Ping ở tường lửa nhưng vẫn mở cổng `:22` hoặc `:443` sẽ giữ trạng thái đang hoạt động thay vì phát cảnh báo sập mạng nhầm.
+Lớp `TcpPortMonitor` mở kết nối socket `TCP` có giới hạn thời gian tách biệt với gói tin `ICMP`. Máy chủ chặn Ping ở tường lửa nhưng vẫn mở cổng `:22` hoặc `:443` vẫn được ghi nhận chính xác thay vì báo mất kết nối nhầm.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-`03` **Khóa phạm vi trước khi mở kết nối và chống lặp cảnh báo**
+`03` **Quản lý thiết bị, tìm kiếm STL và cảnh báo thông minh**
 
-Lớp `DeviceManager` đối chiếu mọi địa chỉ `IPv4`, dải `CIDR` và danh sách cổng với vùng mạng cho phép trước khi cấp phát socket. Chuỗi lỗi liên tiếp vượt ngưỡng sẽ gộp thành một cảnh báo `offline-like` duy nhất cho tới khi thiết bị phản hồi lại, đồng thời phép tính độ trễ trung bình tự loại mẫu `N/A` khỏi mẫu số.
+Lớp `DeviceManager` kiểm tra định dạng `IPv4`, chặn trùng địa chỉ và hỗ trợ lọc/tìm kiếm theo tên hoặc IP bằng `std::vector`, `std::map` cùng `<algorithm>`. `AlertManager` gom chuỗi lỗi liên tiếp thành cảnh báo và ghi nhận khi thiết bị phản hồi lại.
 
 </td>
 <td width="50%" valign="top">
 
-`04` **Giao diện TUI tách luồng và lưu trữ CSV thuần văn bản**
+`04` **Giao diện FTXUI mượt và lưu trữ CSV chuẩn UTF-8**
 
-Các luồng dò mạng cập nhật bản chụp trạng thái đồng bộ vào `AppState` để khung hình `FTXUI` vẫn phản hồi tức thời ngay cả khi mạng đứt kết nối. Danh sách thiết bị, mẫu đo và nhật ký sự kiện ghi thẳng ra tệp `CSV` chuẩn `UTF-8` theo mốc giờ quốc tế `ISO 8601`.
+Các tác vụ dò mạng cập nhật dữ liệu qua `AppState` có khóa bảo vệ để màn hình `FTXUI` không bị đơ khi chờ mạng. Danh sách thiết bị, mẫu đo và lịch sử cảnh báo được đọc/ghi ra tệp `CSV` bằng `std::ifstream` và `std::ofstream`.
 
 </td>
 </tr>
 </table>
 
-### So sánh với các công cụ quen thuộc
+### Chức năng chính và triển khai kỹ thuật C++17
 
-| Tiêu chí | Kịch bản `ping` rời | `nmap` | Prometheus + Blackbox | **Network Monitor (`netmonitor`)** |
-|---|---|---|---|---|
-| Giao diện theo dõi trực tiếp trên terminal | Không | Không (chạy từng lượt) | Giao diện web kèm cơ sở dữ liệu riêng | **Có (`FTXUI` TUI)** |
-| Dò máy đang mở trong dải `/24` nội bộ | Tuần tự, chậm | Có | Cần bộ dò ngoài | **Có (đa luồng có trần)** |
-| Tách riêng kết luận `Ping` và cổng `TCP` | Chỉ có `ICMP` | Có | Tách thành nhiều luồng thu thập | **Có (gộp trên cùng dòng máy)** |
-| Chặn địa chỉ ngoài danh sách trước khi mở socket | Tự kiểm thủ công | Cờ tùy chọn | Cấu hình tệp | **Bắt buộc ngay từ đầu vào** |
-| Tài nguyên cài đặt | Shell và lệnh hệ điều hành | Một tệp chạy | Cụm dịch vụ chạy nền | **Một tệp `C++17` và `CSV`** |
-
-### Khi nào nên chọn công cụ khác
-
-`Network Monitor` (`netmonitor`) phù hợp khi cần theo dõi liên tục nhóm máy và cổng dịch vụ đã biết trong phòng máy hoặc mạng nội bộ nhỏ. Nếu cần rà quét diện rộng và nhận diện hệ điều hành, hãy dùng `nmap`. Nếu cần bắt và giải mã từng gói tin thô trên giao diện mạng, hãy dùng `tcpdump` hoặc `Wireshark`. Với hệ thống hàng trăm máy chủ cần lưu chuỗi thời gian dài hạn và gọi trực ca tự động, `Prometheus Blackbox Exporter` sẽ đáp ứng tốt hơn.
+| # | Nhóm chức năng | Lớp phụ trách (`class`) | Kỹ thuật C++17 áp dụng |
+|---|---|---|---|
+| `1` | Quản lý thiết bị (`Thêm`, `Sửa`, `Xóa`, `Tìm kiếm`) | `NetworkDevice`, `DeviceManager` | Đóng gói `private`, kiểm tra chuỗi `IPv4`, `std::vector`, `std::map`, `std::find_if`, `std::remove_if` |
+| `2` | Đo kết nối `ICMP Ping` và kiểm tra cổng `TCP` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Kế thừa từ lớp trừu tượng `NetworkMonitor`, đa hình qua `virtual check()`, socket hệ điều hành |
+| `3` | Quét thiết bị đang hoạt động trong dải `/24` nội bộ | `LANScanner`, `PortScanner` | Quét theo lô bằng `<future>` / `<thread>`, giới hạn thời gian chờ và hỗ trợ hủy lượt quét |
+| `4` | Cảnh báo mất kết nối và theo dõi khôi phục | `AlertRecord`, `AlertManager` | Phát cảnh báo khi mất phản hồi liên tiếp, chống lặp log và ghi sự kiện `RECOVERED` |
+| `5` | Thống kê tổng hợp và độ trễ trung bình | `StatisticsManager` | Đếm tổng thiết bị, tỷ lệ phản hồi và tính `Mean RTT` tự loại mẫu `N/A` khỏi mẫu số |
+| `6` | Lưu và nạp lịch sử kiểm tra | `StorageService` | Đọc/ghi `devices.csv`, `probes.csv`, `events.csv` chuẩn `UTF-8` (`ISO 8601`) bằng `std::ifstream` / `std::ofstream` |
+| `7` | Giao diện bảng điều khiển trên terminal | `Dashboard`, `AppController`, `AppState` | Bảng trực quan bằng `FTXUI`, điều khiển bằng phím tắt, tách riêng luồng vẽ và luồng kiểm tra mạng |
 
 ## Cài đặt nhanh
 
-Máy biên dịch cần trình dịch chuẩn `C++17` (`GCC 11+`, `Clang 14+` hoặc `MSVC 2022`), `CMake 3.21+`, `Ninja` (hoặc `MSBuild` đi kèm Visual Studio 2022 trên Windows) và thư viện `Boost` (`Boost.Asio`).
+Dự án chỉ cần trình biên dịch hỗ trợ `C++17` (`GCC 11+`, `Clang 14+` hoặc `MSVC 2022`), `CMake 3.21+` và `Ninja` (hoặc `MSBuild` đi kèm Visual Studio 2022 trên Windows). Hai thư viện `FTXUI` và `GoogleTest` được `CMake` tự động tải về khi cấu hình nên các thành viên không phải cài thêm thư viện ngoài.
 
 ```bash
 git clone https://github.com/hoang12122/Network-monitoring.git
@@ -98,13 +96,13 @@ winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.
 **macOS (Homebrew)**
 ```bash
 xcode-select --install
-brew install cmake ninja boost llvm
+brew install cmake ninja llvm
 ```
 
 **Ubuntu / Debian**
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build libboost-system-dev clang-format clang-tidy
+sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tidy
 ```
 
 </details>
@@ -112,15 +110,9 @@ sudo apt-get install -y build-essential cmake ninja-build libboost-system-dev cl
 ### Linux và macOS
 
 ```bash
-# Cấu hình, biên dịch và chạy bộ kiểm thử GoogleTest (mặc định tắt UDP)
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
-
-# Chạy kiểm thử kèm bộ dò lỗi vùng nhớ AddressSanitizer và UndefinedBehaviorSanitizer
-cmake --preset asan
-cmake --build --preset asan
-ctest --preset asan
 ```
 
 ### Windows (PowerShell / Visual Studio 2022)
@@ -131,33 +123,32 @@ cmake --build --preset msvc-debug
 ctest --preset msvc-debug
 ```
 
-Trên **VS Code**, bạn mở thư mục dự án, cài 4 tiện ích gợi ý sẵn trong `.vscode/extensions.json`, chọn cấu hình `CMake` ở thanh trạng thái dưới đáy rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để biên dịch. Khi cần bật phần thăm dò `UDP` trong phòng lab sau giai đoạn kiểm chứng cốt lõi, truyền thêm cờ `-DLANMON_ENABLE_UDP=ON` lúc cấu hình `CMake`.
+Trên **VS Code**, bạn mở thư mục dự án, cài 4 tiện ích gợi ý sẵn trong `.vscode/extensions.json`, chọn cấu hình `CMake` ở thanh trạng thái dưới đáy rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để biên dịch.
 
-## Quy tắc kiểm tra mạng và phím điều khiển
+## Trạng thái kết nối và phím điều khiển
 
 > [!IMPORTANT]
-> Chỉ quét dải mạng và cổng dịch vụ thuộc quyền quản lý của bạn hoặc đã có sự đồng ý rõ ràng từ người quản trị mạng. Các lớp `DeviceManager`, `LANScanner` và `PortScanner` luôn từ chối mục tiêu nằm ngoài danh sách cho phép trước khi mở kết nối.
+> Chỉ quét dải mạng và cổng dịch vụ trong mạng nội bộ thuộc quyền quản lý của bạn hoặc mạng phòng lab được phép. Các lớp `DeviceManager`, `LANScanner` và `PortScanner` luôn kiểm tra địa chỉ `IPv4` trước khi mở kết nối.
 
-### Diễn giải trạng thái giao thức
+### Diễn giải trạng thái kiểm tra
 
-| Giao thức | Khi nhận phản hồi | Khi không phản hồi / từ chối | Quy tắc kết luận |
+| Phương thức | Khi nhận phản hồi | Khi không phản hồi / từ chối | Quy tắc kết luận |
 |---|---|---|---|
-| `ICMP` *(Ping hệ điều hành)* | `Responding` (ghi nhận độ trễ `ms`) | `NoReply` / `Timeout` / `Error` | `NoReply` chưa đủ kết luận máy tắt; chỉ phát cảnh báo `offline-like` khi lỗi lặp liên tiếp đủ ngưỡng. |
-| `TCP` *(Socket Boost.Asio)* | `Responding` (cổng đang mở) | `Refused` / `Timeout` / `Error` | Phân biệt gói `RST` từ chối chủ động (`Refused`) với hết hạn chờ (`Timeout`), chạy độc lập với `Ping`. |
-| `UDP` *(tùy chọn, mặc định `OFF`)* | `Responding` (bản tin đáp hợp lệ) | `Unknown` / `Error` | Hết thời gian chờ `UDP` luôn ghi nhận là `Unknown`, không tự suy diễn thành `Closed`. |
+| `ICMP` *(Ping hệ điều hành)* | `Responding` (ghi nhận độ trễ `ms`) | `NoReply` / `Timeout` / `Error` | Một lần `NoReply` chưa đủ kết luận máy tắt; chỉ phát cảnh báo khi mất phản hồi liên tiếp đủ ngưỡng. |
+| `TCP` *(Socket hệ điều hành)* | `Responding` (cổng đang mở) | `Refused` / `Timeout` / `Error` | Phân biệt từ chối kết nối (`Refused`) với hết hạn chờ (`Timeout`), chạy độc lập với `Ping`. |
 
 ### Phím tắt trên giao diện
 
 | Phím | Chức năng |
 |---|---|
-| `D` | Quét dải mạng nội bộ được phép (ví dụ `192.168.1.0/24`) để tìm các máy đang hoạt động |
-| `S` | Chạy một chu kỳ kiểm tra `Ping` và `TCP` có giới hạn thời gian trên danh sách thiết bị |
-| `C` | Hủy chu kỳ quét đang chạy và thu hồi tài nguyên kết nối |
-| `R` | Làm mới bảng hiển thị từ bản chụp trạng thái `AppState` gần nhất |
-| `A` | Thêm, sửa hoặc bật/tắt thiết bị `NetworkDevice` trong danh sách cho phép |
-| `H` | Xem hoặc xuất lịch sử ra tệp `CSV` chuẩn `UTF-8` (`devices.csv`, `probes.csv`, `events.csv`) |
+| `D` | Quét dải mạng nội bộ (ví dụ `192.168.1.0/24`) để tìm các máy đang hoạt động |
+| `S` | Chạy một lượt kiểm tra `Ping` và cổng `TCP` trên danh sách thiết bị |
+| `C` | Dừng lượt quét đang chạy |
+| `R` | Làm mới bảng hiển thị từ dữ liệu `AppState` gần nhất |
+| `A` | Thêm, sửa, xóa hoặc tìm kiếm thiết bị `NetworkDevice` |
+| `H` | Lưu hoặc nạp lịch sử từ tệp `CSV` chuẩn `UTF-8` (`devices.csv`, `probes.csv`, `events.csv`) |
 | `j` / `k` | Di chuyển vệt sáng chọn thiết bị trong bảng |
-| `Q` | Dừng các tác vụ vào/ra còn dở và đóng ứng dụng an toàn |
+| `Q` | Đóng ứng dụng an toàn |
 
 ## Kiến trúc hệ thống
 
@@ -167,34 +158,25 @@ Trên **VS Code**, bạn mở thư mục dự án, cài 4 tiện ích gợi ý s
   <img alt="Sơ đồ phân tầng kiến trúc C++17 của Network Monitor (netmonitor) gồm UI, Core, Devices, Scanning, Monitoring và Storage" src="./assets/architecture-dark.svg" width="100%">
 </picture>
 
-Toàn bộ thực thể nghiệp vụ, bộ dò mạng, bộ quét và dịch vụ lưu trữ đều viết bằng `class` đóng gói thuộc tính `private`/`protected` trong `C++17` (không dùng `struct` làm túi chứa dữ liệu công khai), kết hợp đa hình qua lớp cơ sở trừu tượng `NetworkMonitor`. Lớp giả lập `SimulationMonitor` chỉ chạy trong bộ kiểm thử tự động `ctest`, còn ứng dụng chính luôn gửi gói tin thật trên mạng nội bộ.
+Toàn bộ thực thể nghiệp vụ, bộ dò mạng, bộ quét và dịch vụ lưu trữ đều được thiết kế bằng `class` đóng gói thuộc tính `private`/`protected` trong `C++17` (không dùng `struct`), kết hợp đa hình qua lớp cơ sở trừu tượng `NetworkMonitor`. Lớp giả lập `SimulationMonitor` phục vụ bộ kiểm thử tự động `ctest`, còn ứng dụng chính thực hiện kiểm tra kết nối thật trên mạng nội bộ.
 
 ```text
 .
-├── CMakePresets.json     # Cấu hình biên dịch và kiểm thử dùng chung cho Ninja, ASan/UBSan, MSVC 2022
-├── include/              # Các tệp header khai báo lớp và giao kèo dữ liệu giữa các nhánh
+├── CMakePresets.json     # Cấu hình biên dịch và kiểm thử dùng chung cho Ninja và MSVC 2022
+├── include/              # Các tệp header khai báo lớp và giao kèo dữ liệu giữa 5 thành viên
 ├── src/
 │   ├── core/             # AppController, AppState, AlertManager, StatisticsManager
-│   ├── devices/          # NetworkDevice, DeviceManager (thêm/sửa/xóa và kiểm tra dải IPv4/CIDR)
-│   ├── monitoring/       # NetworkMonitor, PingMonitor, TcpPortMonitor, UdpPortMonitor*
-│   ├── scanning/         # LANScanner (dò mạng /24), PortScanner (dò cổng TCP giới hạn luồng)
+│   ├── devices/          # NetworkDevice, DeviceManager (thêm/sửa/xóa, kiểm tra IPv4 và tìm kiếm)
+│   ├── monitoring/       # NetworkMonitor, PingMonitor, TcpPortMonitor, SimulationMonitor
+│   ├── scanning/         # LANScanner (dò mạng /24), PortScanner (kiểm tra danh sách cổng TCP)
 │   ├── storage/          # StorageService (đọc/ghi CSV chuẩn UTF-8 bằng std::ifstream / std::ofstream)
 │   └── ui/               # Giao diện bảng điều khiển FTXUI Dashboard
-├── tests/                # Bộ kiểm thử đơn vị và giả lập trên GoogleTest / CTest
+├── tests/                # Bộ kiểm thử đơn vị trên GoogleTest / CTest
 ├── data/                 # Dữ liệu mẫu devices.csv phục vụ chạy thử tại chỗ
 └── docs/                 # Sơ đồ kiến trúc và hồ sơ quyết định kỹ thuật (ADR)
 ```
 
-## Tiến độ và tài liệu
-
-| Cột mốc | Hạng mục thực hiện | Trạng thái |
-|---|---|---|
-| `G1` | Cấu hình `CMake` đa nền tảng, luồng `CI`/đóng gói trên 3 hệ điều hành, cấu hình VS Code, chốt header lớp dùng chung | Đang thực hiện |
-| `G2` | Hiện thực độc lập `DeviceManager`, `PingMonitor` / `TcpPortMonitor` thật, `LANScanner` và khung màn hình `FTXUI` | Kế hoạch |
-| `G3` | Ghép chu kỳ điều phối đầu-cuối, chống lặp cảnh báo, lưu trữ `CSV` chuẩn `UTF-8` và tính thống kê | Kế hoạch |
-| `G4` | Kiểm chứng ma trận kiểm thử đa hệ điều hành, đóng gói bản phát hành và nhánh `LANMON_ENABLE_UDP` phòng lab | Kế hoạch |
-
-Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết sơ đồ lớp cùng luồng dữ liệu giữa năm nhánh chức năng, còn [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) lưu lại lý do chọn thư viện và cơ chế tách luồng. Hướng dẫn cài đặt công cụ, quy chuẩn mã nguồn và cách mở `pull request` nằm trong [CONTRIBUTING.md](./CONTRIBUTING.md); lịch sử thay đổi qua từng mốc được ghi tại [CHANGELOG.md](./CHANGELOG.md).
+Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết sơ đồ lớp cùng luồng dữ liệu giữa năm phân hệ, còn [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) ghi lại lý do chọn cấu trúc lớp và cơ chế tách luồng. Hướng dẫn cài đặt công cụ và quy trình mở `pull request` nằm trong [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Thành viên nhóm và đóng góp
 
@@ -225,7 +207,7 @@ Sau khi đẩy nhánh lên GitHub, bạn mở `pull request` về nhánh `main` 
 
 </details>
 
-Nhóm phát triển làm việc trên các nhánh tính năng ngắn hạn và gộp code qua `pull request` sau khi vượt qua kiểm tra `clang-format`, `clang-tidy` cùng `CTest` trên cả ba hệ điều hành; xem chi tiết tại [CONTRIBUTING.md](./CONTRIBUTING.md). Dự án phát hành theo giấy phép [GNU General Public License v3.0](./LICENSE).
+Nhóm phát triển làm việc trên các nhánh tính năng ngắn hạn và gộp code qua `pull request` sau khi vượt qua kiểm tra `clang-format` cùng `CTest` trên cả ba hệ điều hành; xem chi tiết tại [CONTRIBUTING.md](./CONTRIBUTING.md). Dự án phát hành theo giấy phép [GNU General Public License v3.0](./LICENSE).
 
 ---
 
@@ -233,11 +215,11 @@ Nhóm phát triển làm việc trên các nhánh tính năng ngắn hạn và g
 
 <div align="center">
 
-[↑ Tiếng Việt](#top) · **English** · [Overview](#overview) · [Quickstart](#quickstart) · [Probe semantics](#probe-semantics-and-controls) · [Architecture](#architecture) · [Status & docs](#status-and-documentation)
+[↑ Tiếng Việt](#top) · **English** · [Overview](#overview) · [Quickstart](#quickstart) · [Controls](#probe-states-and-controls) · [Architecture](#architecture) · [Team](#team-and-contributing)
 
 </div>
 
-**Network Monitor** (`netmonitor`) is a cross-platform `C++17` terminal application that discovers active hosts on your local IPv4 subnet, measures native ICMP latency, and checks selected TCP ports. It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) for the terminal interface and [Boost.Asio](https://www.boost.org/doc/libs/release/doc/html/boost_asio.html) for socket operations, builds to a single native binary, stores history in UTF-8 CSV files, and runs without Python, Node.js, or shell-script wrappers.
+**Network Monitor** (`netmonitor`) is a cross-platform `C++17` terminal application for managing devices on a local IPv4 network, discovering active hosts across a `/24` subnet, measuring native ICMP Ping latency, and checking selected TCP ports. It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched automatically by CMake), standard OS sockets, and UTF-8 CSV files without requiring external library installations.
 
 ## Overview
 
@@ -245,54 +227,52 @@ Nhóm phát triển làm việc trên các nhánh tính năng ngắn hạn và g
 <tr>
 <td width="50%" valign="top">
 
-`01` **Live subnet discovery and unprivileged ICMP**
+`01` **Live local-subnet discovery and ICMP Ping**
 
-`LANScanner` sweeps your authorized local subnet (such as `192.168.1.0/24`) through unprivileged OS calls: Win32 `IcmpSendEcho` on Windows and `IPPROTO_ICMP` datagram sockets on macOS and Linux, with bounded worker threads and sub-second timeouts.
+`LANScanner` and `PingMonitor` check live reachability across your local IPv4 subnet (such as `192.168.1.0/24`) using built-in OS networking calls on Windows, macOS, and Linux with explicit timeouts.
 
 </td>
 <td width="50%" valign="top">
 
 `02` **Independent TCP port checks**
 
-`TcpPortMonitor` runs timed `Boost.Asio` TCP handshakes separately from ICMP echo replies. A server that drops Ping packets at a firewall while accepting connections on `:22` or `:443` stays online instead of raising a false outage alert.
+`TcpPortMonitor` runs timed TCP socket handshakes separately from ICMP echo replies. A host that drops Ping packets at a firewall while accepting connections on `:22` or `:443` is reported accurately instead of triggering a false offline warning.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-`03` **Pre-dispatch allowlists and deduplicated alerts**
+`03` **Device management, STL search, and deduplicated alerts**
 
-`DeviceManager` checks every IPv4 address, CIDR block, and port list against your local allowlist before any socket opens. Consecutive failures combine into one `offline-like` alert until recovery, and mean RTT excludes `N/A` timeouts from the sample count.
+`DeviceManager` validates IPv4 strings, rejects duplicate addresses, and supports searching and filtering through `std::vector`, `std::map`, and `<algorithm>`. `AlertManager` groups consecutive failures into a single alert and records a recovery event when the host responds again.
 
 </td>
 <td width="50%" valign="top">
 
-`04` **Non-blocking TUI and plain UTF-8 CSV files**
+`04` **Non-blocking FTXUI dashboard and UTF-8 CSV persistence**
 
-Worker threads publish synchronized snapshots to `AppState` so the `FTXUI` render loop stays responsive when hosts time out. Device records, probe samples, and alert transitions are written to UTF-8 CSV files with ISO 8601 UTC timestamps.
+Scan workers update `AppState` through a mutex so the `FTXUI` interface stays responsive during network timeouts. Device lists, probe results, and alert logs are saved to UTF-8 CSV files via `std::ifstream` and `std::ofstream`.
 
 </td>
 </tr>
 </table>
 
-### Why Network Monitor
+### Key capabilities and C++17 implementation
 
-| Capability | Ad-hoc `ping` scripts | `nmap` | Prometheus + Blackbox | **Network Monitor (`netmonitor`)** |
-|---|---|---|---|---|
-| Live terminal dashboard | No | No (single pass) | Web UI + external TSDB | **Yes (`FTXUI` TUI)** |
-| Local `/24` host discovery | Slow sequential loop | Yes | Needs external discovery | **Yes (bounded concurrent)** |
-| Separate Ping and TCP verdicts | ICMP only | Yes | Separate scrape jobs | **Yes (per-host row)** |
-| Pre-dispatch subnet allowlist | Manual | Optional flags | Config file | **Checked before socket open** |
-| Runtime footprint | Shell + OS tools | Native binary | Multi-daemon stack | **Single `C++17` binary + CSV** |
-
-### When to use something else
-
-`Network Monitor` (`netmonitor`) fits continuous checks across a known set of hosts and ports on a lab or office subnet. For wide network reconnaissance or OS fingerprinting, use `nmap`. For packet capture and protocol inspection, use `tcpdump` or Wireshark. For multi-cluster retention and on-call paging, use Prometheus Blackbox Exporter.
+| # | Capability | Classes (`class`) | C++17 implementation |
+|---|---|---|---|
+| `1` | Device management (`Add`, `Edit`, `Remove`, `Search`) | `NetworkDevice`, `DeviceManager` | `private` encapsulation, IPv4 validation, `std::vector`, `std::map`, `std::find_if`, `std::remove_if` |
+| `2` | Live `ICMP Ping` and `TCP` port checks | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Abstract `NetworkMonitor` base class, `virtual check()` polymorphism, native OS sockets |
+| `3` | Local `/24` subnet host discovery | `LANScanner`, `PortScanner` | Batched `<future>` / `<thread>` tasks with per-probe timeouts and cancellation |
+| `4` | Offline warnings and recovery tracking | `AlertRecord`, `AlertManager` | Consecutive failure threshold, alert deduplication, and `RECOVERED` events |
+| `5` | Summary analytics and latency stats | `StatisticsManager` | Online/Offline counts, reachability rate, and mean RTT excluding `N/A` timeouts |
+| `6` | CSV import and export persistence | `StorageService` | UTF-8 `devices.csv`, `probes.csv`, and `events.csv` (`ISO 8601`) via `std::ifstream` / `std::ofstream` |
+| `7` | Interactive terminal UI | `Dashboard`, `AppController`, `AppState` | `FTXUI` split-pane layout, keyboard shortcuts, and thread-safe state snapshots |
 
 ## Quickstart
 
-Building from source requires a `C++17` compiler (`GCC 11+`, `Clang 14+`, or `MSVC 2022`), `CMake 3.21+`, `Ninja` (or Visual Studio 2022 MSBuild on Windows), and `Boost` (`Boost.Asio`).
+Building from source requires only a `C++17` compiler (`GCC 11+`, `Clang 14+`, or `MSVC 2022`), `CMake 3.21+`, and `Ninja` (or Visual Studio 2022 MSBuild on Windows). CMake downloads `FTXUI` and `GoogleTest` automatically during configure.
 
 ```bash
 git clone https://github.com/hoang12122/Network-monitoring.git
@@ -300,7 +280,7 @@ cd Network-monitoring
 ```
 
 <details>
-<summary><b>Install toolchain packages (Windows, macOS, Ubuntu)</b></summary>
+<summary><b>Install compiler and CMake tools (Windows, macOS, Ubuntu)</b></summary>
 
 <br>
 
@@ -312,13 +292,13 @@ winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.
 **macOS (Homebrew)**
 ```bash
 xcode-select --install
-brew install cmake ninja boost llvm
+brew install cmake ninja llvm
 ```
 
 **Ubuntu / Debian**
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build libboost-system-dev clang-format clang-tidy
+sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tidy
 ```
 
 </details>
@@ -326,15 +306,9 @@ sudo apt-get install -y build-essential cmake ninja-build libboost-system-dev cl
 ### Linux and macOS
 
 ```bash
-# Configure, build, and run the GoogleTest suite (UDP disabled by default)
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
-
-# Run with AddressSanitizer and UndefinedBehaviorSanitizer
-cmake --preset asan
-cmake --build --preset asan
-ctest --preset asan
 ```
 
 ### Windows (PowerShell / Visual Studio 2022)
@@ -345,54 +319,44 @@ cmake --build --preset msvc-debug
 ctest --preset msvc-debug
 ```
 
-In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, pick a CMake preset in the status bar, and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to build. Pass `-DLANMON_ENABLE_UDP=ON` at configure time to enable the optional lab UDP probe module after core verification.
+In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, pick a CMake preset in the status bar, and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to build.
 
-## Probe semantics and controls
+## Probe states and controls
 
 > [!IMPORTANT]
-> Only scan subnets and ports on networks you own or have explicit permission to test. `DeviceManager`, `LANScanner`, and `PortScanner` reject targets outside the configured local-network allowlist before allocating sockets.
+> Only scan subnets and ports on networks you own or have permission to test. `DeviceManager`, `LANScanner`, and `PortScanner` validate IPv4 targets before opening sockets.
 
 ### Protocol states
 
 | Protocol | Reply received | No reply / rejection | Interpretation rule |
 |---|---|---|---|
-| `ICMP` *(native OS Ping)* | `Responding` (live RTT ms) | `NoReply` / `Timeout` / `Error` | `NoReply` does not prove a host is offline; `offline-like` alerts require consecutive failures. |
-| `TCP` *(Boost.Asio socket)* | `Responding` (port open) | `Refused` / `Timeout` / `Error` | Separates active `RST` (`Refused`) from silent drop (`Timeout`), independent of Ping. |
-| `UDP` *(optional, default `OFF`)* | `Responding` (valid echo reply) | `Unknown` / `Error` | Silent UDP timeout always maps to `Unknown`, never `Closed`. |
+| `ICMP` *(OS Ping)* | `Responding` (live RTT ms) | `NoReply` / `Timeout` / `Error` | A single `NoReply` does not prove a host is down; alerts require consecutive failures. |
+| `TCP` *(OS socket)* | `Responding` (port open) | `Refused` / `Timeout` / `Error` | Separates active `RST` (`Refused`) from silent drop (`Timeout`), independent of Ping. |
 
 ### Keyboard controls
 
 | Key | Action |
 |---|---|
-| <kbd>D</kbd> | Sweep the allowlisted local subnet (for example `192.168.1.0/24`) to discover active LAN hosts |
-| <kbd>S</kbd> | Run a bounded Ping + TCP check cycle across configured devices |
-| <kbd>C</kbd> | Cancel the active scan or discovery cycle and reclaim sockets |
+| <kbd>D</kbd> | Sweep the local subnet (for example `192.168.1.0/24`) to discover active LAN hosts |
+| <kbd>S</kbd> | Run a Ping and TCP check cycle across configured devices |
+| <kbd>C</kbd> | Cancel the active scan cycle |
 | <kbd>R</kbd> | Refresh panels from the latest `AppState` snapshot |
-| <kbd>A</kbd> | Add, edit, or toggle an allowlisted `NetworkDevice` |
-| <kbd>H</kbd> | Inspect or export UTF-8 CSV records (`devices.csv`, `probes.csv`, `events.csv`) |
+| <kbd>A</kbd> | Add, edit, remove, or search `NetworkDevice` entries |
+| <kbd>H</kbd> | Save or load UTF-8 CSV records (`devices.csv`, `probes.csv`, `events.csv`) |
 | <kbd>j</kbd> / <kbd>k</kbd> | Move the row highlight up or down in the host table |
-| <kbd>Q</kbd> | Cancel pending I/O and exit cleanly |
+| <kbd>Q</kbd> | Exit the application cleanly |
 
 ## Architecture
 
-Domain models, monitors, scanners, and storage services are `C++17` classes with `private` or `protected` state and polymorphic dispatch through `NetworkMonitor` (no public `struct` records). `SimulationMonitor` runs only inside `ctest` suites; the application itself sends live network probes.
+Domain models, monitors, scanners, and storage services are `C++17` classes with `private` or `protected` state and polymorphic dispatch through `NetworkMonitor` (no public `struct` records). `SimulationMonitor` runs inside `ctest` suites while the live application executes real local-network probes.
 
-- `include/` and `src/core/` hold `AppState`, `AppController` (`Idle` / `Running` / `Publishing` / `Cancelled` / `Error` cycle guard), `AlertManager`, and `StatisticsManager`.
-- `src/devices/` holds `NetworkDevice` and `DeviceManager` for CRUD operations, IPv4/CIDR validation, duplicate rejection, and allowlist checks.
-- `src/monitoring/` holds the abstract `NetworkMonitor` base class along with `PingMonitor`, `TcpPortMonitor`, optional `UdpPortMonitor`, and test-only `SimulationMonitor`.
-- `src/scanning/` holds `LANScanner` and `PortScanner` with concurrency caps, per-probe deadlines, and cancellation.
+- `include/` and `src/core/` hold `Target`, `ProbeResult`, `AppState`, `AppController`, `AlertManager`, and `StatisticsManager`.
+- `src/devices/` holds `NetworkDevice` and `DeviceManager` for CRUD operations, IPv4 validation, duplicate rejection, and search/filter queries.
+- `src/monitoring/` holds the abstract `NetworkMonitor` base class along with `PingMonitor`, `TcpPortMonitor`, and test-only `SimulationMonitor`.
+- `src/scanning/` holds `LANScanner` and `PortScanner` with per-probe timeouts and cancellation.
 - `src/ui/` and `src/storage/` hold the `FTXUI` `Dashboard` and `StorageService` (`std::ifstream` / `std::ofstream` UTF-8 CSV persistence).
 
-## Status and documentation
-
-| Milestone | Scope | State |
-|---|---|---|
-| `G1` | Cross-platform presets, 3-OS CI/Release pipelines, VS Code config, shared class headers | In progress |
-| `G2` | Independent `DeviceManager`, native `PingMonitor` / `TcpPortMonitor`, `LANScanner`, `FTXUI` layout | Planned |
-| `G3` | End-to-end controller cycle, deduplicated alerts, UTF-8 CSV persistence, statistics | Planned |
-| `G4` | Multi-OS test matrix verification, release packaging, optional `LANMON_ENABLE_UDP` lab probe | Planned |
-
-[docs/architecture.md](./docs/architecture.md) covers module boundaries, data flow, and UML class diagrams, while [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) records the core stack, threading, and probe-status decisions. Local toolchain setup, coding standards, and pull request checks live in [CONTRIBUTING.md](./CONTRIBUTING.md), and milestone changes are tracked in [CHANGELOG.md](./CHANGELOG.md).
+[docs/architecture.md](./docs/architecture.md) covers module boundaries, data flow, and UML class diagrams, while [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) records the core stack and OOP design rules. Local toolchain setup and pull request checks live in [CONTRIBUTING.md](./CONTRIBUTING.md), and milestone changes are tracked in [CHANGELOG.md](./CHANGELOG.md).
 
 ## Team and contributing
 
@@ -406,4 +370,4 @@ Each team member owns a dedicated module boundary and records their name, studen
 | `TV4` | `<Full name>` | `<Student ID>` | `<@github>` | `LAN / Port Orchestration & Alerts` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
 | `TV5` | `<Full name>` | `<Student ID>` | `<@github>` | `FTXUI Dashboard, CSV Storage & Stats` (`Dashboard`, `StorageService`, `StatisticsManager`) |
 
-Work happens on short-lived feature branches merged through pull requests after `clang-format`, `clang-tidy`, and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).
+Work happens on short-lived feature branches merged through pull requests after `clang-format` and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).
