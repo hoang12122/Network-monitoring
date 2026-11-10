@@ -177,15 +177,15 @@ Tài liệu [docs/architecture.md](./docs/architecture.md) mô tả chi tiết s
 
 ## Thành viên nhóm và đóng góp
 
-Mỗi thành viên phụ trách một nhánh chức năng độc lập và tự cập nhật thông tin cá nhân vào bảng dưới đây qua `pull request` đầu tiên:
+Dự án do **Nhóm 2** thực hiện, trong đó mỗi thành viên phụ trách một nhánh chức năng độc lập và tự cập nhật tài khoản GitHub cá nhân qua `pull request`:
 
 | Vai trò | Họ và tên | Mã sinh viên | Tài khoản GitHub | Phân hệ phụ trách |
 |---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Core / Build / Tích hợp` (`CMakeLists.txt`, `src/main.cpp`, `AppState`, `AppController`) |
-| `TV2` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Quản lý thiết bị & Kiểm tra IP` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
-| `TV3` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Ping, TCP & Đa hình OOP` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
-| `TV4` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Quét mạng LAN & Cảnh báo` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
-| `TV5` | `<Họ và tên>` | `<Mã SV>` | `<@github>` | `Giao diện FTXUI, Lưu trữ CSV & Thống kê` (`Dashboard`, `StorageService`, `StatisticsManager`) |
+| `TV1` *(Nhóm trưởng)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Core / Build / Tích hợp` (`CMakeLists.txt`, `src/main.cpp`, `AppState`, `AppController`) |
+| `TV2` *(Quản trị repo)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `Quản lý thiết bị & Kiểm tra IP` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `Ping, TCP & Đa hình OOP` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `Quét mạng LAN & Cảnh báo` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
+| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `Giao diện FTXUI, Lưu trữ CSV & Thống kê` (`Dashboard`, `StorageService`, `StatisticsManager`) |
 
 <details>
 <summary><b>Hướng dẫn tạo commit đầu tiên để điền tên và tài khoản GitHub</b></summary>
@@ -357,14 +357,14 @@ Domain models, monitors, scanners, and storage services are `C++17` classes with
 
 ## Team and contributing
 
-Each team member owns a dedicated module boundary and records their name, student ID, and GitHub handle in the table below through their first pull request:
+Developed by **Group 2**, where each team member owns a dedicated module boundary and links their GitHub handle through their first pull request:
 
 | Role | Full name | Student ID | GitHub | Module ownership |
 |---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Core / Build / Integration` (`CMakeLists.txt`, `src/main.cpp`, `AppState`, `AppController`) |
-| `TV2` | `<Full name>` | `<Student ID>` | `<@github>` | `Device Manager & Validation` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
-| `TV3` | `<Full name>` | `<Student ID>` | `<@github>` | `Ping, TCP & OOP Polymorphism` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
-| `TV4` | `<Full name>` | `<Student ID>` | `<@github>` | `LAN / Port Orchestration & Alerts` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
-| `TV5` | `<Full name>` | `<Student ID>` | `<@github>` | `FTXUI Dashboard, CSV Storage & Stats` (`Dashboard`, `StorageService`, `StatisticsManager`) |
+| `TV1` *(Team Lead)* | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `Core / Build / Integration` (`CMakeLists.txt`, `src/main.cpp`, `AppState`, `AppController`) |
+| `TV2` *(Maintainer)* | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `Device Manager & Validation` (`NetworkDevice`, `DeviceManager`, `tests/device_cases.cpp`) |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `Ping, TCP & OOP Polymorphism` (`NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LAN / Port Orchestration & Alerts` (`LANScanner`, `PortScanner`, `AlertManager`, `tests/scan_alert_cases.cpp`) |
+| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `FTXUI Dashboard, CSV Storage & Stats` (`Dashboard`, `StorageService`, `StatisticsManager`) |
 
 Work happens on short-lived feature branches merged through pull requests after `clang-format` and 3-OS `CTest` checks pass; see [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Network Monitor is licensed under the [GNU General Public License v3.0](./LICENSE).

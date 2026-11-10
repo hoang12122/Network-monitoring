@@ -1,42 +1,38 @@
-# Replace @member1..@member5 with real GitHub usernames and uncomment the rules below.
-# Once active, GitHub automatically requests review from the owner of any touched path.
+# Build system, CI, shared headers, and core integration (TV1 - Lê Minh Hồng Đức)
+/CMakeLists.txt          @ducle2502 @hoang12122
+/CMakePresets.json       @ducle2502 @hoang12122
+/.github/                @ducle2502 @hoang12122
+/include/                @ducle2502 @hoang12122
+/src/main.cpp            @ducle2502
+/src/core/AppController* @ducle2502
 
-# Build system, CI, shared headers, and core integration (Member 1)
-# /CMakeLists.txt          @member1
-# /CMakePresets.json       @member1
-# /.github/                @member1
-# /include/                @member1
-# /src/main.cpp            @member1
-# /src/core/AppController* @member1
-# /docs/build-guide.md     @member1
+# Device CRUD and IPv4 validation (TV2 - Nguyễn Huy Hoàng)
+/include/NetworkDevice.h @hoang12122 @ducle2502
+/include/DeviceManager.h @hoang12122 @ducle2502
+/src/devices/            @hoang12122
+/tests/device_cases.cpp  @hoang12122
 
-# Device CRUD and IPv4/allowlist validation (Member 2)
-# /include/NetworkDevice.h @member2 @member1
-# /include/DeviceManager.h @member2 @member1
-# /src/devices/            @member2
-# /tests/device_cases.cpp  @member2
+# NetworkMonitor hierarchy: Ping, TCP, Simulation (TV3 - Lê Văn Đức)
+# /include/NetworkMonitor.h @tv3 @ducle2502
+# /include/PingMonitor.h    @tv3 @ducle2502
+# /include/TcpPortMonitor.h @tv3 @ducle2502
+# /src/monitoring/          @tv3
+# /tests/monitor_cases.cpp  @tv3
 
-# NetworkMonitor hierarchy: Ping, TCP, Simulation, and optional UDP (Member 3)
-# /include/NetworkMonitor.h @member3 @member1
-# /include/PingMonitor.h    @member3 @member1
-# /include/TcpPortMonitor.h @member3 @member1
-# /src/monitoring/          @member3
-# /tests/monitor_cases.cpp  @member3
+# LAN/Port scanners and AlertManager (TV4 - Nguyễn Thu Hà)
+# /include/LANScanner.h      @tv4 @ducle2502
+# /include/PortScanner.h     @tv4 @ducle2502
+# /include/AlertManager.h    @tv4 @ducle2502
+# /src/scanning/             @tv4
+# /src/core/AlertManager*    @tv4
+# /tests/scan_alert_cases*   @tv4
 
-# LAN/Port scanners and AlertManager (Member 4)
-# /include/LANScanner.h      @member4 @member1
-# /include/PortScanner.h     @member4 @member1
-# /include/AlertManager.h    @member4 @member1
-# /src/scanning/             @member4
-# /src/core/AlertManager*    @member4
-# /tests/scan_alert_cases*   @member4
-
-# FTXUI Dashboard, CSV StorageService, and StatisticsManager (Member 5)
-# /include/Dashboard.h         @member5 @member1
-# /include/StorageService.h    @member5 @member1
-# /include/StatisticsManager.h @member5 @member1
-# /src/ui/                     @member5
-# /src/storage/                @member5
-# /src/core/StatisticsManager* @member5
-# /data/                       @member5
-# /tests/ui_storage_cases*     @member5
+# FTXUI Dashboard, CSV StorageService, and StatisticsManager (TV5 - Ngô Viết Hoài)
+# /include/Dashboard.h         @tv5 @ducle2502
+# /include/StorageService.h    @tv5 @ducle2502
+# /include/StatisticsManager.h @tv5 @ducle2502
+# /src/ui/                     @tv5
+# /src/storage/                @tv5
+# /src/core/StatisticsManager* @tv5
+# /data/                       @tv5
+# /tests/ui_storage_cases*     @tv5
