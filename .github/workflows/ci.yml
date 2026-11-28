@@ -18,6 +18,43 @@ jobs:
           if [ -n "$FILES" ]; then
             echo "$FILES" | xargs clang-format --dry-run --Werror
           fi
+      - name: Check class-only OOP rule (no struct)
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          comment_or_str = re.compile(
+              r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
+              re.DOTALL,
+          )
+          struct_def = re.compile(
+              r'\bstruct\s*(?:[A-Za-z_]\w*(?:\s+final)?\s*(?::[^{;]+)?)?\{'
+          )
+
+          violations = []
+          for root in ("include", "src"):
+              base = pathlib.Path(root)
+              if not base.exists():
+                  continue
+              for path in sorted(base.rglob("*")):
+                  if path.suffix not in {".h", ".hpp", ".cpp"}:
+                      continue
+                  text = path.read_text(encoding="utf-8", errors="ignore")
+                  cleaned = comment_or_str.sub(
+                      lambda m: "\n" * m.group(0).count("\n") if "\n" in m.group(0) else " ",
+                      text,
+                  )
+                  for match in struct_def.finditer(cleaned):
+                      line = cleaned.count("\n", 0, match.start()) + 1
+                      violations.append(
+                          f"{path}:{line}: struct definition is not allowed (use class)"
+                      )
+
+          if violations:
+              print("\n".join(violations))
+              sys.exit(1)
+          print("Class-only OOP check passed (no struct definitions found).")
+          PY
 
   linux:
     name: Linux (GCC/Ninja)
