@@ -12,7 +12,7 @@
 
 [![CI](https://github.com/hoang12122/Network-monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/hoang12122/Network-monitoring/actions/workflows/ci.yml) ![Standard](https://img.shields.io/badge/standard-C%2B%2B17-0969da?style=flat-square&labelColor=161b22) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-3fb950?style=flat-square&labelColor=161b22) [![License](https://img.shields.io/badge/license-GPL--3.0-58a6ff?style=flat-square&labelColor=161b22)](./LICENSE)
 
-**Tiếng Việt** · [English ↓](#english) · [Chức năng](#chức-năng-chính) · [Cài đặt](#cài-đặt-và-chạy-thử) · [Cấu trúc](#cấu-trúc-mã-nguồn) · [Thành viên](#thành-viên-nhóm)
+**Tiếng Việt** · [English ↓](#english) · [Chức năng](#chức-năng-chính) · [Cài đặt](#cài-đặt-và-chạy-thử) · [Cấu trúc](#cấu-trúc-mã-nguồn) · [Thành viên](#thành-viên-nhóm) · [Nhật ký](./docs/dev-diary.md)
 
 </div>
 
@@ -121,10 +121,10 @@ Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và p
 │   └── ui/               # Giao diện FTXUI Dashboard
 ├── tests/                # Bài kiểm thử đơn vị (GoogleTest / CTest)
 ├── data/                 # File mẫu devices.csv
-└── docs/                 # Sơ đồ lớp (architecture.md) và ghi chú thiết kế (ADR)
+└── docs/                 # Sơ đồ lớp (architecture.md), ADR và nhật ký phát triển (dev-diary.md)
 ```
 
-Xem thêm sơ đồ lớp tại [docs/architecture.md](./docs/architecture.md), quyết định kỹ thuật tại [ADR-0001](./docs/adr/0001-architecture-and-conventions.md) và quy định làm việc chung tại [CONTRIBUTING.md](./CONTRIBUTING.md).
+Xem thêm sơ đồ lớp tại [docs/architecture.md](./docs/architecture.md), quyết định kỹ thuật tại [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), nhật ký phát triển tại [docs/dev-diary.md](./docs/dev-diary.md) và quy định làm việc chung tại [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Thành viên nhóm
 
@@ -188,7 +188,7 @@ Dự án phát hành theo giấy phép [GNU General Public License v3.0](./LICEN
 
 <div align="center">
 
-[↑ Tiếng Việt](#top) · **English** · [Features](#features) · [Build & Run](#build-and-run) · [Structure](#project-structure) · [Team](#team)
+[↑ Tiếng Việt](#top) · **English** · [Features](#features) · [Build & Run](#build-and-run) · [Structure](#project-structure) · [Team](#team) · [Dev Diary](./docs/dev-diary.md)
 
 </div>
 
@@ -280,7 +280,7 @@ All data models, monitors, scanners, and file services are `C++17` classes with 
 - `src/scanning/`: `LANScanner` and `PortScanner`.
 - `src/ui/` and `src/storage/`: `Dashboard` (`FTXUI`) and `StorageService` (CSV I/O).
 
-See [docs/architecture.md](./docs/architecture.md), [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), and [CONTRIBUTING.md](./CONTRIBUTING.md) for details.
+See [docs/architecture.md](./docs/architecture.md), [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), [docs/dev-diary.md](./docs/dev-diary.md), and [CONTRIBUTING.md](./CONTRIBUTING.md) for details.
 
 ## Team
 

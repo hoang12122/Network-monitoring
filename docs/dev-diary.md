@@ -1,101 +1,79 @@
-# Nhật ký phát triển dự án Network Monitor
+# Nhật ký phát triển Network Monitor
 
-Người ghi chép: Trưởng nhóm (Lê Minh Hồng Đức · [leminhhongduc.com](https://leminhhongduc.com))
+Học phần: Lập trình C++ (`INT1339`, 3 tín chỉ) · Nhóm 2 (`hoang12122/Network-monitoring`)
 
-Mốc ghi nhận: 06/11/2026 đến 28/11/2026.
+Cập nhật: 28/11/2026 (`main` tại `38201ce`)
 
-Tài liệu này ghi lại các quyết định kỹ thuật, lỗi thực tế khi kiểm thử và cách điều chỉnh quy trình làm việc của Nhóm 2. Mọi mốc thời gian đều bám sát lịch sử commit trên GitHub để các em và giảng viên tiện đối chiếu.
+## Khung điểm đồ án
 
-## Ngày 06/11/2026: Khởi tạo repo trên GitHub
+Đồ án chiếm `20%` tổng điểm học phần, chấm theo 5 tiêu chí bắt buộc:
 
-Nhóm tạo repo `Network-monitoring` ở commit đầu tiên (`26fe0e4`).
+| Tiêu chí | Trọng số | Yêu cầu chấm điểm bắt buộc |
+| :--- | :---: | :--- |
+| Chạy ổn định (`Runs & Stability`) | 25% | Biên dịch không cảnh báo, xử lý đầu vào lỗi và không treo khi chạy. |
+| Nghiệp vụ (`Business Requirements`) | 25% | Quản lý thiết bị, `Ping` thật, quét mạng nội bộ thật, kiểm tra `TCP`, cảnh báo, thống kê và đọc/ghi `CSV`. |
+| Kiến trúc `OOP` (`OOP Architecture`) | 25% | Thuần `class` (bỏ `struct`), đóng gói `private`/`protected`, đa hình qua lớp cơ sở trừu tượng, dùng `STL` và đọc/ghi tệp. |
+| Quy trình Git (`Git Workflow`) | 15% | Từng thành viên commit bằng tài khoản riêng, không đẩy trực tiếp lên `main`, tách nhánh và mở `Pull Request`. |
+| Báo cáo và demo (`Report & Demo`) | 10% | Báo cáo rõ ràng, chạy thử trực tiếp không lỗi và giải thích được logic mã nguồn. |
 
-Đề tài `netmonitor` là ứng dụng terminal viết bằng `C++17`, dùng để quản lý thiết bị mạng nội bộ, quét dải `IPv4 /24`, đo `ICMP Ping`, kiểm tra cổng `TCP` và lưu `CSV`.
+## Phân công nhóm
 
-## Ngày 10/11/2026: Thu gọn phạm vi, bỏ Boost và chốt kiểm thử chéo
+Danh sách lớp của Nhóm 2 có 6 người. Năm thành viên (`TV1`–`TV5`) tham gia làm đồ án, còn `Ngô Viết Hoài` (`K26DTCN262`, trạng thái `Cấm thi`) mất liên lạc nên không phân công phần việc (`PR #3`, `584d85c`):
 
-### Dựng nền biên dịch cho cả ba hệ điều hành
+| Mã | Thành viên | Vai trò và phần việc phụ trách |
+| :--- | :--- | :--- |
+| `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | Trưởng nhóm: soạn `ADR-0001`, cố định 18 tệp `.h`, `CMake`, `CI`, `Dashboard`, `AppController`, `main.cpp`, duyệt `PR` và demo. |
+| `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | Quản trị kho: tạo repo `26fe0e4`, quản trị cấu hình kho, chạy thử `Windows`/`macOS`, viết `NetworkDevice`, `DeviceManager`, `AppState`, viết kiểm thử chéo cho `TV3`. |
+| `TV3` | Lê Văn Đức | Viết `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` và viết kiểm thử chéo cho `TV4`. |
+| `TV4` | Nguyễn Thu Hà (`@ntha152300`) | Viết `AlertRecord`, `AlertManager`, `LANScanner`, `PortScanner` và viết kiểm thử chéo cho `TV5`. |
+| `TV5` | Trần Quốc Đăng | Viết `StorageService`, `StatisticsManager`, bổ sung dữ liệu mẫu `data/devices.csv`, viết kiểm thử chéo cho `TV2` và tổng hợp báo cáo. |
 
-Trưởng nhóm cấu hình `CMakePresets.json`, `.clang-format`, `.clang-tidy` và quy trình `GitHub Actions` chạy kiểm tra biên dịch trên `Linux`, `macOS` và `Windows`.
+Bốn thành viên `TV2`–`TV5` viết kiểm thử chéo xoay vòng trong `tests/` để người viết mã nguồn không tự viết `unit test` cho phần mình làm.
 
-Cùng lượt đó, Trưởng nhóm đưa khung thư mục `include/`, `src/`, `tests/` cùng ba tài liệu nền (`docs/architecture.md`, `docs/adr/0001-architecture-and-conventions.md`, `CONTRIBUTING.md`) lên `main`. Cả nhóm từ đó dùng chung một chuẩn mã.
+## Các mốc chính
 
-### Quyết định bỏ Boost và quét UDP
+### 06/11: Duyệt đề tài
 
-Bản nháp đầu tiên dự kiến dùng `Boost.Asio` cho kết nối mạng và thêm cả tính năng quét cổng `UDP`. Hướng đó quá nặng cho đồ án.
+Nguyễn Huy Hoàng (`TV2`) khởi tạo kho `Network-monitoring` ở commit `26fe0e4`. Khi nhóm đề xuất đề tài, giảng viên yêu cầu chương trình phải gửi `Ping` thật và quét thiết bị thật trong cùng lớp mạng thay vì chỉ mô phỏng. Nhóm chấp nhận điều kiện này nên đưa phần gọi trực tiếp `API` mạng của hệ điều hành và quét trên luồng nền vào danh sách tính năng bắt buộc (nhóm tiêu chí nghiệp vụ `25%`).
 
-Cài `Boost` trên Windows cùng Visual Studio rất hay vướng lỗi môi trường, dễ khiến các em mất hàng giờ sửa cấu hình thay vì tập trung viết mã nghiệp vụ cho đồ án. Với cổng `UDP`, gói tin không có trạng thái kết nối nên khó phân biệt cổng đang mở im lặng với cổng bị tường lửa chặn.
+### 10/11: Thống nhất kiến trúc C++17
 
-Nhóm cắt bỏ hẳn `Boost` lẫn `UDP` tại commit `a372e14`. Theo `ADR-0001`, mã nguồn chuyển sang gọi trực tiếp socket hệ điều hành (`WinSock2` và `iphlpapi` trên Windows, `POSIX socket` trên macOS và Linux), còn `FTXUI` và `GoogleTest` do `CMake` tự tải qua `FetchContent`.
+Lê Minh Hồng Đức (`TV1`) đẩy trực tiếp 16 commit (`a4b520d`–`09af89e`) lên `main` trong giai đoạn khởi tạo để dựng hệ thống biên dịch và quy ước mã nguồn trước khi vào phần nghiệp vụ:
 
-Máy cài đủ trình biên dịch là chạy được.
+- Thiết lập `CMakePresets.json`, `.clang-format`, `.clang-tidy`, quy trình `GitHub Actions` cho `Linux`, `macOS`, `Windows`, cùng `ADR-0001` và `CONTRIBUTING.md`. Ở commit `09af89e`, `TV1` chỉnh lại hệ điều hành chạy thử của `TV2` sang `Windows` và `macOS`.
+- Cắt bỏ `Boost.Asio` và quét cổng `UDP` khỏi thiết kế ban đầu trong `ADR-0001` và `docs/architecture.md` (khởi tạo ở `48b6cd2`, tinh giản tại `9464242` và `a372e14`). Trên `Windows` dùng `Visual Studio`, việc cài `Boost` dễ vướng lỗi đường dẫn. Riêng `UDP` không có cơ chế bắt tay nên khó phân biệt cổng đang mở nhưng không phản hồi với cổng bị tường lửa chặn. Nhóm chuyển sang dùng `WinSock2`/`iphlpapi` (`Windows`) và `POSIX socket` (`macOS`/`Linux`), còn `CMake` tự tải `FTXUI` và `GoogleTest` qua `FetchContent`.
+- Áp dụng chuẩn `OOP` (`25%`): mọi thực thể đều viết bằng `class` (bỏ `struct`), giữ biến thành viên ở `private`/`protected`, kế thừa lớp trừu tượng `NetworkMonitor` và xử lý dữ liệu bằng `STL` và `std::ifstream`/`std::ofstream`.
 
-### Quy ước hướng đối tượng và vòng kiểm thử chéo
+### 19/11: Pull Request đầu tiên
 
-Nhóm thống nhất viết toàn bộ lớp dữ liệu và dịch vụ bằng `class`, bỏ `struct`, đồng thời đặt mọi thuộc tính ở phạm vi `private` hoặc `protected`. Tầng đo mạng kế thừa đa hình từ lớp trừu tượng `NetworkMonitor` gồm `PingMonitor`, `TcpPortMonitor` và `SimulationMonitor`, còn dữ liệu bộ nhớ dùng `std::vector`, `std::map`, `<algorithm>` cùng `std::ifstream` và `std::ofstream`.
+Nguyễn Thu Hà (`TV4`, tài khoản `@ntha152300`, hiện trên bảng thành viên `README.md` vẫn để `<@github>` chờ cập nhật cùng đợt nộp chính) mở sớm `PR #1` trên nhánh `feature/k26dtcn280` với `AlertRecord` (`2eccb30`) và `AlertManager` (`07ec496`). Mã nguồn đã có hai trạng thái `Active`/`Resolved`, bộ đếm lỗi `failureCounts_`, `hasActiveAlert()` và `recordRecovery()`. Do `PR #1` mở trước khi có `CMakeLists.txt` (`PR #4`) và đặt `AlertManager.h` trong `src/core/` thay vì `include/`, nhóm tạm giữ `PR #1` ở trạng thái mở để `TV4` chỉnh lại cho khớp với bộ tệp `.h` mới.
 
-Để tránh thói quen tự viết mã rồi tự viết bài kiểm tra theo đúng giả định cũ, nhóm áp dụng vòng kiểm thử chéo (`8b9e89b`). Mỗi em cài đặt một phân hệ riêng và viết bộ `unit test` bằng `GoogleTest` cho phân hệ của một bạn khác trong nhóm.
+### 28/11: Dựng khung mã nguồn
 
-Trong ngày, nhóm cũng cập nhật lại nền tảng thử nghiệm trên `README.md` sang Windows và macOS (`09af89e`) cho đúng máy các em đang dùng.
+Trong ngày 28/11, `TV1` mở và tự gộp các `Pull Request` từ `#2` đến `#6` để dựng xong khung mã nguồn cho nhóm (các thành viên `TV2`, `TV3`, `TV5` hiện chưa có commit nghiệp vụ hoặc kiểm thử trên `main`):
 
-## Ngày 19/11/2026: Tiếp nhận Pull Request đầu tiên về cảnh báo
+- Gộp `PR #2` (`7df9034`, gộp `97fa4d3`) để thêm banner vào `README.md` và `PR #3` (`2b8c412`, gộp `584d85c`) để phân công lại `TV5` theo đúng danh sách lớp.
+- Trong `PR #4` (`616f64f`, sửa định dạng `999542a`, gộp `2d70767`), `TV1` cố định `18` tệp `.h` trong `include/` để tránh lệch chữ ký hàm khi ghép mã nguồn cuối kỳ. Để tương thích với chữ ký cũ từ `PR #1`, `TV1` chuyển `AlertManager.h` lên `include/` và đặt `hasActiveAlert()` ở phạm vi `public`. Ngoài ra, `TV1` thêm tham số mặc định cho hàm khởi tạo, `processProbeResult()` với ngưỡng trễ `200,0 ms` cùng các hàm truy vấn và nạp lại dữ liệu. Trên nhánh này, `TV1` hoàn thiện phần điều phối và giao diện (`Dashboard.cpp`, `AppController.cpp`, `main.cpp`), `2` dòng mẫu khởi đầu của `data/devices.csv`, `4` bài kiểm tra `CompilesAndLinks` và `13` tệp khung `// TODO` cho `TV2`–`TV5`.
+- Qua `PR #5` (`1352cf2`, gộp `2a057e4`), một commit dọn tệp đẩy trực tiếp trên `main` (`3955bf3`) và `PR #6` (`8cf4c63`..`1dc6798`, gộp `38201ce`), trưởng nhóm hoàn tất `4` tệp PDF hướng dẫn (`TV2`–`TV5`) trong `docs/guides/`. Quy ước mới yêu cầu nộp 2 đợt (`feat/...` trước rồi tới `test/...`) để tránh lỗi `CI`. Toàn bộ `PR #2`–`#6` đều gộp bằng `Create a merge commit` nên lịch sử từng commit vẫn còn nguyên trên `main`.
 
-Em phụ trách phân hệ quét mạng và cảnh báo nộp `Pull Request #1` sớm nhất nhóm với hai lớp `AlertRecord` (`2eccb30`) và `AlertManager` (`07ec496`). Mốc này mở đầu phần mã nghiệp vụ.
+## Lỗi kỹ thuật đã xử lý
 
-Phần cài đặt đã có `AlertStatus` gồm hai trạng thái `Active` và `Resolved`, bộ đếm lỗi liên tiếp `failureCounts_`, hàm chống trùng cảnh báo `hasActiveAlert()` và hàm ghi nhận khôi phục `recordRecovery()`. Hai điểm cần chỉnh trước khi ghép vào khung chung là chuyển `AlertManager.h` từ `src/core/` lên `include/` và thêm hàm nhận trực tiếp `ProbeResult` cho `AppController`.
+### Treo luồng trong AppController
 
-Trưởng nhóm ghi lại hai điểm chỉnh này để xử lý gọn lúc cố định bộ tệp tiêu đề dùng chung, giữ nguyên công sức em đã làm.
+Khi kiểm tra hàm `AppController::startProbeCycle()` ở `616f64f`, `TV1` phát hiện lỗi treo luồng (`deadlock`) khi chạy cờ `--smoke` trên cả `GCC` và `MSVC`. Hàm giữ `std::lock_guard<std::mutex>` trên `controllerMutex_` nhưng lại gọi `notifyUi()`, trong khi chính `notifyUi()` cũng chiếm lại `mutex` đó để sao chép `onStateChanged_`. `TV1` thu gọn khối khóa quanh phần cập nhật kết quả, cảnh báo và trạng thái, thoát khối để nhả khóa rồi mới gọi `notifyUi()`. Cờ `--smoke` trên `main` hiện chưa thể chạy qua hết lượt kiểm tra vì `13` tệp nghiệp vụ của `TV2`–`TV5` vẫn là khung `// TODO`.
 
-## Ngày 28/11/2026: Rà soát danh sách lớp, cố định khung lõi và sửa lỗi treo luồng
+### Lỗi clang-format trên CI
 
-### Cập nhật trang giới thiệu và danh sách thành viên
+Khi mở `PR #4`, cả 3 bước biên dịch `Linux`, `Windows` và `macOS` đều đạt, nhưng `Format Check` báo lỗi ngay bước đọc cấu hình. Nguyên nhân là `clang-format 21.1.8` trên `ubuntu-latest` không nhận tùy chọn `RefQualifierAlignment: Left` đang khai báo trong `.clang-format`. `TV1` đẩy commit sửa `999542a` xóa tùy chọn này và định dạng lại 4 tệp `.cpp`. Tất cả 4 bước `CI` đều đạt trước khi gộp vào `main`.
 
-Buổi trưa, nhóm thay ảnh tĩnh đầu `README.md` bằng banner terminal động cho hai giao diện tối và sáng qua `Pull Request #2` (`97fa4d3`). Nối tiếp đó, nhóm rà soát lại danh sách thành viên trên `README.md` và `CONTRIBUTING.md` ở `Pull Request #3` (`584d85c`).
+## Hiện trạng theo khung điểm
 
-Khi rà soát lại danh sách lớp cho kỳ chấm điểm, nhóm ghi nhận đủ 6 thành viên đăng ký trên `README.md`. Trong đó có 5 thành viên tham gia thực hiện và 1 thành viên chưa liên hệ được nên chưa phân công mô-đun.
+Tính đến `28/11/2026` (commit `38201ce` trên `main`), mức hoàn thành theo 5 tiêu chí như sau:
 
-### Cố định 18 tệp tiêu đề và giữ tương thích với Pull Request #1
-
-Nếu để từng em tự khai báo tệp tiêu đề riêng rồi mới ghép vào tuần cuối, lỗi lệch tên hàm và kiểu dữ liệu rất khó tránh. Trưởng nhóm cố định trước đủ `18` tệp tiêu đề trong `include/`.
-
-Danh sách gồm `Types.h`, `Target.h`, `ProbeResult.h`, `NetworkDevice.h`, `DeviceManager.h`, `NetworkMonitor.h`, `PingMonitor.h`, `TcpPortMonitor.h`, `SimulationMonitor.h`, `LANScanner.h`, `PortScanner.h`, `AlertRecord.h`, `AlertManager.h`, `StatisticsManager.h`, `StorageService.h`, `AppState.h`, `AppController.h` và `Dashboard.h`.
-
-Đi kèm bộ tiêu đề là `CMakeLists.txt`, giao diện `FTXUI` (`Dashboard`), bộ điều phối `AppController`, `src/main.cpp` và phần khung tạm cho bốn phân hệ còn lại. Với `AlertRecord` và `AlertManager`, bộ tiêu đề giữ nguyên mọi hàm dựng và phương thức từ `Pull Request #1`, chuyển `AlertManager.h` lên `include/` và bổ sung `processProbeResult()` cùng ngưỡng độ trễ cao `200.0 ms`.
-
-Phần mã em đã nộp vẫn ghép khớp hoàn toàn.
-
-### Xử lý lỗi treo luồng trong AppController khi chạy kiểm tra nhanh
-
-Để kiểm tra luồng điều phối mà không cần mở màn hình tương tác, `src/main.cpp` có thêm cờ `--smoke` chạy `3` vòng đo liên tiếp bằng `SimulationMonitor`. Lần chạy đầu lập tức gặp lỗi.
-
-Chương trình dừng treo ngay ở vòng đo đầu tiên trên cả `GCC 16` lẫn `MSVC`. Truy vết luồng nền trong `AppController::startProbeCycle()` cho thấy đoạn mã đang giữ `std::lock_guard<std::mutex>` trên `controllerMutex_` nhưng lại gọi ngay `notifyUi()`, trong khi chính `notifyUi()` cũng xin giữ `controllerMutex_` một lần nữa để sao chép `onStateChanged_`.
-
-Vì `std::mutex` không cho cùng một luồng chiếm lại khóa đang giữ, tiến trình treo cứng do lỗi `deadlock`.
-
-Cách sửa lỗi thực tế khá gọn. Trưởng nhóm thu gọn khối `{ std::lock_guard<std::mutex> lock(controllerMutex_); ... }` quanh phần cập nhật `latestResults_`, `alertManager_.processProbeResult()` và `syncStateLocked()`, thoát khỏi khối để nhả khóa xong mới gọi `notifyUi()`.
-
-Lệnh `--smoke` chạy lại trên `GCC 16` và `MSVC`. Cả hai bản biên dịch đều báo đạt.
-
-### Thử nghiệm đo mạng thực tế trên mạng nội bộ
-
-Trưởng nhóm thử đo thật trên mạng nội bộ.
-
-Cổng mạng `192.168.1.1` phản hồi `ICMP Ping` ở mức `2.0 ms`, còn địa chỉ cục bộ `127.0.0.1` phản hồi ở mức `0.5 ms`. Kết quả xác nhận socket hệ điều hành chạy ổn.
-
-## Chia duyệt Pull Request làm hai đợt và tài liệu phân việc
-
-Thứ tự gộp nhánh quyết định trực tiếp trạng thái của `CI`. Nếu nhánh kiểm thử chéo (`test/...`) gộp vào `main` trước khi mã nguồn đích (`feat/...`) kịp lên, `GitHub Actions` sẽ báo đỏ ngay dù bài kiểm thử không hề sai.
-
-Nhóm tách quy trình nộp bài thành hai đợt:
-
-- **Đợt 1 (`feat/...`)**: Các em hoàn thiện phần cài đặt phân hệ của mình, tự biên dịch cùng kiểm thử tại máy rồi mở `Pull Request` về `main`. Trưởng nhóm rà soát và gộp hết Đợt 1 trước để nhánh chính có đủ mã nguồn chạy thật.
-- **Đợt 2 (`test/...`)**: Khi mã nguồn của bạn cùng nhóm đã vào `main`, từng em kéo bản mới về, hoàn thiện bài kiểm thử chéo và mở `Pull Request` thứ hai. Lúc này `CI` trên cả ba hệ điều hành sẽ kiểm chứng trực tiếp.
-
-Trưởng nhóm cũng soạn sẵn bộ hướng dẫn phân việc cho từng vai trò trong `docs/guides/` để các em tự cài công cụ và thao tác Git đúng quy trình.
-
-## Việc cần hoàn thành tiếp theo
-
-- Duyệt và gộp đủ các nhánh cài đặt Đợt 1 (`feat/...`) vào `main`, bảo đảm sạch cảnh báo biên dịch trên `GCC`, `Clang` và `MSVC`.
-- Hoàn thiện Đợt 2 cho bốn tệp kiểm thử chéo trong `tests/` và xác nhận toàn bộ `ctest` đều xanh trên `GitHub Actions`.
-- Chạy thử các ca lỗi thực tế trên mạng nội bộ gồm nhập sai `IPv4`, rút dây mạng giữa lượt quét và tắt máy đích để kiểm tra cảnh báo.
-- Tổng hợp số liệu đo thực tế, ảnh chụp màn hình `FTXUI` rồi hoàn thiện báo cáo và bản trình bày cuối kỳ.
+| Tiêu chí | Đã có trên `main` | Việc cần làm tiếp để đạt 10/10 |
+| :--- | :--- | :--- |
+| Chạy ổn định (25%) | Đã tách phạm vi `mutex` trong `AppController.cpp`, đạt 4 bài kiểm tra `CompilesAndLinks` trên 3 hệ điều hành. | Gộp mã nguồn để chạy hết 3 lượt `--smoke` và kiểm thử đủ các tình huống lỗi `IPv4`, dừng quét, mất mạng. |
+| Nghiệp vụ (25%) | Hoàn chỉnh 3 tệp điều phối/giao diện (`Dashboard.cpp`, `AppController.cpp`, `main.cpp`), còn `13` tệp `.cpp` nghiệp vụ là khung `// TODO` (`0/7` nghiệp vụ thật đã chạy). | `TV2`–`TV5` gộp đủ mã nguồn (`Ping` thật, quét `/24`, `TCP`, cảnh báo, `CSV`) vào `main`. |
+| Kiến trúc `OOP` (25%) | Cố định `18` tệp `.h` trong `include/` (chỉ dùng `class`, `enum class`), tách `NetworkMonitor` trừu tượng. | Cài đặt đầy đủ các lớp trong `src/`, dùng `STL`, đọc/ghi `CSV` và xử lý ngoại lệ. |
+| Quy trình Git (15%) | `TV2` tạo kho `26fe0e4`, `TV4` mở `PR #1`, `TV1` mở và gộp `PR #2`–`#6` (nhưng từng đẩy trực tiếp `16` commit ngày `10/11` và `3955bf3` lên `main`). | Bật khóa bảo vệ nhánh `main`, xử lý `PR #1`, `TV2`–`TV5` đẩy đủ nhánh `feat/...` và `test/...` bằng tài khoản riêng. |
+| Báo cáo và demo (10%) | Đủ `README.md`, `ADR-0001`, `dev-diary.md` và `4` tệp PDF hướng dẫn (`TV2`–`TV5`) trong `docs/guides/`. | Chạy thử bản hoàn chỉnh trên `main`, chụp màn hình thực tế, hoàn thiện báo cáo và tập trình bày demo 5 phút. |
