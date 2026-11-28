@@ -18,10 +18,11 @@
 # /src/monitoring/          @tv3
 # /tests/scan_alert_cases*  @tv3 @ducle2502
 
-# TV4 - Nguyễn Thu Hà
-# /src/scanning/             @tv4
-# /src/core/AlertManager*    @tv4
-# /tests/storage_stats_cases* @tv4 @ducle2502
+# TV4 - Nguyễn Thu Hà (@ntha152300)
+/src/scanning/              @ntha152300
+/src/core/AlertRecord*      @ntha152300
+/src/core/AlertManager*     @ntha152300
+/tests/storage_stats_cases* @ntha152300 @ducle2502
 
 # TV5 - Trần Quốc Đăng
 # /src/storage/                @tv5
