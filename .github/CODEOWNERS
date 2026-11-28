@@ -23,7 +23,7 @@
 # /src/core/AlertManager*    @tv4
 # /tests/storage_stats_cases* @tv4 @ducle2502
 
-# TV5 - Ngô Viết Hoài
+# TV5 - Trần Quốc Đăng
 # /src/storage/                @tv5
 # /src/core/StatisticsManager* @tv5
 # /data/                       @tv5
