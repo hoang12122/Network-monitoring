@@ -48,15 +48,16 @@ In VS Code, open the project folder, install the recommended extensions from `.v
 
 ## 4. Team Assignments
 
-Each member implements two C++ modules, writes unit tests for another member's code, and handles one project task:
+Each active member (`TV1`–`TV5`, out of 6 on the class roster) implements two C++ modules, writes unit tests for another member's code, and handles one project task:
 
-| ID | Member | Code (`src/`) | Unit Tests (`tests/`) | Project Task |
+| ID | Member | Code (`src/`) | Unit Tests (`tests/`) | Project Task / Notes |
 |---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, CI | Issue tracking, PR review, demo |
 | `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` (tests `TV3`) | Branch rules, integration checks |
 | `TV3` | Lê Văn Đức | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` (tests `TV4`) | LAN Ping & TCP test runs |
 | `TV4` | Nguyễn Thu Hà | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` (tests `TV5`) | Fault/offline test runs & log |
-| `TV5` | Ngô Viết Hoài | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (tests `TV2`) | `data/devices.csv`, report & slides |
+| `TV5` | Trần Quốc Đăng | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (tests `TV2`) | `data/devices.csv`, report & slides |
+| `—` | Ngô Viết Hoài | *Unassigned* | *Unassigned* | Unreachable (`VKP` sessions 1–3, marked `Cấm thi` on class roster) |
 
 ## 5. Git Workflow
 

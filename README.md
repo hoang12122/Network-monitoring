@@ -128,15 +128,16 @@ Xem thêm sơ đồ lớp tại [docs/architecture.md](./docs/architecture.md), 
 
 ## Thành viên nhóm
 
-Dự án do **Nhóm 2** thực hiện. Mỗi thành viên phụ trách code một phân hệ riêng và viết bài kiểm thử (`unit test`) cho phân hệ của thành viên khác:
+Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 thành viên tham gia phát triển `TV1`–`TV5`, 1 thành viên không liên hệ được). Mỗi thành viên `TV1`–`TV5` phụ trách code một phân hệ riêng và viết bài kiểm thử (`unit test`) cho phân hệ của thành viên khác:
 
-| Mã | Họ và tên | Mã SV | GitHub | Phân hệ code (`src/`) | Kiểm thử chéo (`tests/`) | Công việc chung |
+| Mã | Họ và tên | Mã SV | GitHub | Phân hệ code (`src/`) | Kiểm thử chéo (`tests/`) | Công việc chung / Ghi chú |
 |---|---|---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Chia việc, duyệt `pull request`, phụ trách demo |
 | `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
 | `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
-| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
+| `TV5` | Trần Quốc Đăng | `K25DTVT063` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
+| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Chưa phân công* | *Chưa phân công* | Không liên hệ được (vắng `VKP` buổi 1–3, trạng thái `Cấm thi` trên danh sách lớp) |
 
 <details>
 <summary><b>Hướng dẫn tạo nhánh, commit và gộp nhánh (TV1 đến TV5)</b></summary>
@@ -283,15 +284,16 @@ See [docs/architecture.md](./docs/architecture.md), [ADR-0001](./docs/adr/0001-a
 
 ## Team
 
-Developed by **Group 2**. Each member implements their assigned modules and writes unit tests for another member's code:
+Developed by **Group 2** (6 members on the class roster: 5 active contributors `TV1`–`TV5`, 1 unreachable member). Each active member (`TV1`–`TV5`) implements their assigned modules and writes unit tests for another member's code:
 
-| ID | Full Name | Student ID | GitHub | Code (`src/`) | Unit Tests (`tests/`) | Project Tasks |
+| ID | Full Name | Student ID | GitHub | Code (`src/`) | Unit Tests (`tests/`) | Project Tasks / Notes |
 |---|---|---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Issue tracking, PR review, live demo |
 | `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(tests `TV3`)* | GitHub repo settings, Windows/Linux test runs |
 | `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* | Live LAN Ping and TCP port test runs |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |
-| `TV5` | Ngô Viết Hoài | `K26DTCN262` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
+| `TV5` | Trần Quốc Đăng | `K25DTVT063` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
+| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Unassigned* | *Unassigned* | Unreachable (`VKP` sessions 1–3, marked `Cấm thi` / barred on class roster) |
 
 <details>
 <summary><b>Git branch, commit, and pull request commands (TV1 to TV5)</b></summary>

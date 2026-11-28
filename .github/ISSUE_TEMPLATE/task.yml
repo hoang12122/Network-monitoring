@@ -12,7 +12,7 @@ body:
         - TV2 - Nguyễn Huy Hoàng
         - TV3 - Lê Văn Đức
         - TV4 - Nguyễn Thu Hà
-        - TV5 - Ngô Viết Hoài
+        - TV5 - Trần Quốc Đăng
     validations:
       required: true
   - type: dropdown
