@@ -64,9 +64,10 @@ std::vector<std::uint16_t> parsePorts(const std::string& raw) {
         if (trimmed.empty()) {
             continue;
         }
-        const int value = std::stoi(trimmed);
-        if (value < 1 || value > 65535) {
-            throw std::invalid_argument("Port out of range (1-65535): " + trimmed);
+        std::size_t parsedLen = 0;
+        const int value = std::stoi(trimmed, &parsedLen);
+        if (parsedLen != trimmed.size() || value < 1 || value > 65535) {
+            throw std::invalid_argument("Invalid port (1-65535): " + trimmed);
         }
         result.push_back(static_cast<std::uint16_t>(value));
     }
