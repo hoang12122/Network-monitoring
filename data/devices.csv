@@ -1,0 +1,2 @@
+id,name,ipv4,ports,enabled,notes
+1,Loopback Test,127.0.0.1,80;443,1,Local loopback diagnostic host
