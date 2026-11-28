@@ -53,8 +53,8 @@ int runSmokeCheck(const std::string& dataDir) {
 
     std::cout << "Smoke check " << (ok ? "PASSED" : "FAILED")
               << ": devices=" << stats.getTotalDevices() << ", online=" << stats.getOnlineCount()
-              << ", offline=" << stats.getOfflineCount()
-              << ", alerts=" << snap.getAlerts().size() << "\n";
+              << ", offline=" << stats.getOfflineCount() << ", alerts=" << snap.getAlerts().size()
+              << "\n";
     return ok ? 0 : 1;
 }
 

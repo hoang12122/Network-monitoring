@@ -110,9 +110,8 @@ bool AppController::loadInitialData() {
 
             alertManager_.loadRecords(events);
 
-            std::string message =
-                "Loaded " + std::to_string(deviceManager_.count()) + " device(s) from " +
-                storageService_.getDataDir();
+            std::string message = "Loaded " + std::to_string(deviceManager_.count()) +
+                                  " device(s) from " + storageService_.getDataDir();
             if (skipped > 0) {
                 message += " (" + std::to_string(skipped) + " invalid row(s) skipped)";
             }
@@ -287,10 +286,9 @@ bool AppController::startProbeCycle() {
             }
 
             std::lock_guard<std::mutex> lock(controllerMutex_);
-            const std::string summary =
-                (cancelRequested_.load() ? "Probe cycle cancelled after "
-                                         : "Probe cycle complete: ") +
-                std::to_string(checkedCount) + " device(s) checked.";
+            const std::string summary = (cancelRequested_.load() ? "Probe cycle cancelled after "
+                                                                 : "Probe cycle complete: ") +
+                                        std::to_string(checkedCount) + " device(s) checked.";
             syncStateLocked(summary);
         } catch (const std::exception& ex) {
             appState_.setStatusMessage(std::string("Probe error: ") + ex.what());

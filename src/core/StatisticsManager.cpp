@@ -1,8 +1,8 @@
 #include "StatisticsManager.h"
 
-NetworkStats StatisticsManager::compute(
-    const std::vector<NetworkDevice>& devices,
-    const std::map<std::string, ProbeResult>& latestResults) const {
+NetworkStats
+StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
+                           const std::map<std::string, ProbeResult>& latestResults) const {
     // TODO(TV5): Compute total/online/offline counts, response rate, and mean/min/max RTT.
     static_cast<void>(devices);
     static_cast<void>(latestResults);

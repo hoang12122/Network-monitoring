@@ -94,9 +94,7 @@ Dashboard::Dashboard(AppController& controller) : controller_(controller) {}
 int Dashboard::run() {
     auto screen = ftxui::ScreenInteractive::Fullscreen();
 
-    controller_.setOnStateChanged([&screen]() {
-        screen.PostEvent(ftxui::Event::Custom);
-    });
+    controller_.setOnStateChanged([&screen]() { screen.PostEvent(ftxui::Event::Custom); });
 
     bool showDeviceModal = false;
     bool showStorageModal = false;
@@ -206,9 +204,7 @@ int Dashboard::run() {
         showDeviceModal = false;
     });
 
-    auto btnCloseDevice = ftxui::Button("Close", [&]() {
-        showDeviceModal = false;
-    });
+    auto btnCloseDevice = ftxui::Button("Close", [&]() { showDeviceModal = false; });
 
     auto deviceActionRow1 = ftxui::Container::Horizontal({btnAdd, btnUpdate, btnDelete});
     auto deviceActionRow2 =
@@ -236,10 +232,9 @@ int Dashboard::run() {
                    ftxui::separator(),
                    deviceActionRow1->Render() | ftxui::center,
                    deviceActionRow2->Render() | ftxui::center,
-                   modalFeedback.empty()
-                       ? ftxui::text("Esc to close") | ftxui::dim | ftxui::center
-                       : ftxui::text(modalFeedback) | ftxui::color(ftxui::Color::Yellow) |
-                             ftxui::center,
+                   modalFeedback.empty() ? ftxui::text("Esc to close") | ftxui::dim | ftxui::center
+                                         : ftxui::text(modalFeedback) |
+                                               ftxui::color(ftxui::Color::Yellow) | ftxui::center,
                }) |
                ftxui::border | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 68) | ftxui::clear_under |
                ftxui::center;
@@ -255,12 +250,9 @@ int Dashboard::run() {
         showStorageModal = false;
     });
 
-    auto btnCloseStorage = ftxui::Button("Close", [&]() {
-        showStorageModal = false;
-    });
+    auto btnCloseStorage = ftxui::Button("Close", [&]() { showStorageModal = false; });
 
-    auto storageControls =
-        ftxui::Container::Horizontal({btnSaveCsv, btnLoadCsv, btnCloseStorage});
+    auto storageControls = ftxui::Container::Horizontal({btnSaveCsv, btnLoadCsv, btnCloseStorage});
 
     auto storageModalRenderer = ftxui::Renderer(storageControls, [&]() {
         return ftxui::vbox({
@@ -403,22 +395,20 @@ int Dashboard::run() {
             }
         }
 
-        auto rightPane =
-            ftxui::vbox({
-                ftxui::window(ftxui::text(" Alerts & Events ") | ftxui::bold,
-                              ftxui::vbox(std::move(alertRows))) |
-                    ftxui::flex,
-                ftxui::window(ftxui::text(" Recent Probes ") | ftxui::bold,
-                              ftxui::vbox(std::move(probeLogRows))) |
-                    ftxui::flex,
-            }) |
-            ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 38);
+        auto rightPane = ftxui::vbox({
+                             ftxui::window(ftxui::text(" Alerts & Events ") | ftxui::bold,
+                                           ftxui::vbox(std::move(alertRows))) |
+                                 ftxui::flex,
+                             ftxui::window(ftxui::text(" Recent Probes ") | ftxui::bold,
+                                           ftxui::vbox(std::move(probeLogRows))) |
+                                 ftxui::flex,
+                         }) |
+                         ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 38);
 
         auto footer = ftxui::vbox({
             ftxui::text(" Status: " + snap.getStatusMessage()),
-            ftxui::text(
-                " [D] Discover /24  [S] Scan  [C] Cancel  [R] Refresh  [A] Devices/Search  "
-                "[H] CSV  [j/k] Move  [Q] Quit") |
+            ftxui::text(" [D] Discover /24  [S] Scan  [C] Cancel  [R] Refresh  [A] Devices/Search  "
+                        "[H] CSV  [j/k] Move  [Q] Quit") |
                 ftxui::dim,
         });
 

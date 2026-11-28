@@ -15,7 +15,6 @@ BreakBeforeBraces: Attach
 IndentCaseLabels: true
 NamespaceIndentation: None
 PointerAlignment: Left
-RefQualifierAlignment: Left
 SortIncludes: CaseSensitive
 SpaceBeforeParens: ControlStatements
 SpacesInParentheses: false
