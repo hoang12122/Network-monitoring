@@ -275,9 +275,9 @@ bool AppController::startProbeCycle() {
 
                     {
                         std::lock_guard<std::mutex> lock(controllerMutex_);
+                        // Route only ICMP to AlertManager; keep TCP probes in history only.
                         for (const ProbeResult& tcpResult : tcpResults) {
                             appendProbeHistoryLocked(tcpResult);
-                            alertManager_.processProbeResult(tcpResult);
                         }
                         syncStateLocked("");
                     }
