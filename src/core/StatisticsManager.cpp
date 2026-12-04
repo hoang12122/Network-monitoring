@@ -1,6 +1,17 @@
 #include "StatisticsManager.h"
 
 #include <algorithm>
+#include <cmath>
+
+namespace {
+
+// Only responding probes with a real RTT value count for min/max/mean.
+bool hasValidRtt(const ProbeResult& result) {
+    double rtt = result.getRttMs();
+    return result.getStatus() == ProbeStatus::Responding && std::isfinite(rtt) && rtt >= 0;
+}
+
+} // namespace
 
 NetworkStats
 StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
@@ -21,10 +32,10 @@ StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
     double minRtt = -1.0;
     double maxRtt = -1.0;
     for (const ProbeResult& result : results) {
-        double rtt = result.getRttMs();
-        if (result.getStatus() != ProbeStatus::Responding || rtt < 0) {
+        if (!hasValidRtt(result)) {
             continue;
         }
+        double rtt = result.getRttMs();
         if (minRtt < 0 || rtt < minRtt) {
             minRtt = rtt;
         }
@@ -41,7 +52,7 @@ double StatisticsManager::computeMeanRtt(const std::vector<ProbeResult>& results
     double total = 0.0;
     int count = 0;
     for (const ProbeResult& result : results) {
-        if (result.getStatus() == ProbeStatus::Responding && result.getRttMs() >= 0) {
+        if (hasValidRtt(result)) {
             total += result.getRttMs();
             count++;
         }
