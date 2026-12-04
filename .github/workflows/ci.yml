@@ -66,11 +66,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build
       - name: Configure, Build & Test
-        if: hashFiles('CMakeLists.txt') != ''
         run: |
           cmake --preset debug
           cmake --build --preset debug
-          ctest --preset debug
+          ctest --preset debug --no-tests=error
 
   macos:
     name: macOS (Clang/Ninja)
@@ -80,20 +79,22 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
       - name: Configure, Build & Test
-        if: hashFiles('CMakeLists.txt') != ''
         run: |
           cmake --preset debug
           cmake --build --preset debug
-          ctest --preset debug
+          ctest --preset debug --no-tests=error
 
   windows:
-    name: Windows (MSVC 2022)
+    name: Windows (MSVC)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure, Build & Test
-        if: hashFiles('CMakeLists.txt') != ''
-        run: |
-          cmake --preset msvc
-          cmake --build --preset msvc-debug
-          ctest --preset msvc-debug
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build/msvc -A x64 -DNETMON_BUILD_TESTS=ON -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON -DCMAKE_CXX_EXTENSIONS=OFF
+      - name: Build
+        shell: pwsh
+        run: cmake --build build/msvc --config Debug --parallel
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir build/msvc -C Debug --output-on-failure --no-tests=error
