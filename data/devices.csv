@@ -1,2 +1,6 @@
 id,name,ipv4,ports,enabled,notes
-1,Loopback Test,127.0.0.1,80;443,1,Local loopback diagnostic host
+1,Gateway Router,192.168.1.1,80;443,1,"Default gateway, web admin over HTTP/HTTPS"
+2,Local DNS,192.168.1.2,53;80,1,Internal DNS resolver
+3,Lab Web Server,192.168.1.10,22;80;443;8080,1,"SSH, web and dev app on 8080"
+4,File Server,192.168.1.20,22;445,1,SMB file share
+5,Loopback Test,127.0.0.1,80;443,1,Always reachable on any machine
