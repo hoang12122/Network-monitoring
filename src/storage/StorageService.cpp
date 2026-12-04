@@ -2,11 +2,13 @@
 
 #include "Types.h"
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
 
 namespace {
 
@@ -82,13 +84,15 @@ std::vector<std::vector<std::string>> readRows(const std::string& path) {
 // Write to a .tmp file first, then rename it, so a failed save keeps the old file.
 bool writeRows(const std::string& dir, const std::string& fileName, const std::string& header,
                const std::vector<std::vector<std::string>>& rows) {
+    std::string path = dir + "/" + fileName;
+    std::string tempPath = path + ".tmp";
+    std::error_code ec;
     try {
         std::filesystem::create_directories(dir);
-        std::string path = dir + "/" + fileName;
-        std::string tempPath = path + ".tmp";
 
         std::ofstream file(tempPath, std::ios::binary);
         if (!file) {
+            std::filesystem::remove(tempPath, ec);
             return false;
         }
         file << header << '\n';
@@ -103,12 +107,14 @@ bool writeRows(const std::string& dir, const std::string& fileName, const std::s
         }
         file.close();
         if (!file) {
+            std::filesystem::remove(tempPath, ec);
             return false;
         }
 
         std::filesystem::rename(tempPath, path);
         return true;
     } catch (const std::exception&) {
+        std::filesystem::remove(tempPath, ec);
         return false;
     }
 }
@@ -214,7 +220,13 @@ std::vector<ProbeResult> StorageService::loadProbes() const {
             if (port < 0 || port > 65535) {
                 throw std::invalid_argument("invalid port");
             }
-            double rtt = row[4] == "N/A" ? -1.0 : std::stod(row[4]);
+            double rtt = -1.0;
+            if (row[4] != "N/A") {
+                rtt = std::stod(row[4]);
+                if (!std::isfinite(rtt) || rtt < 0.0) {
+                    throw std::invalid_argument("invalid rtt");
+                }
+            }
             std::string error = row.size() > 6 ? row[6] : "";
             probes.emplace_back(row[0], static_cast<std::uint16_t>(port), stringToProtocol(row[2]),
                                 stringToProbeStatus(row[3]), rtt, row[5], error);
