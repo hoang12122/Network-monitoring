@@ -8,9 +8,7 @@ AlertRecord::AlertRecord(const std::string& ipAddress, const std::string& messag
 
 AlertRecord::AlertRecord(const std::string& ipAddress, const std::string& message,
                          const std::string& timestamp, AlertStatus status)
-    : ipAddress_(ipAddress), message_(message), timestamp_(timestamp), status_(status) {
-    // TODO(TV4): Add validation or formatting if required by alert specification.
-}
+    : ipAddress_(ipAddress), message_(message), timestamp_(timestamp), status_(status) {}
 
 const std::string& AlertRecord::getIpAddress() const {
     return ipAddress_;
