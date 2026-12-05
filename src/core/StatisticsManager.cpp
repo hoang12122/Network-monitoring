@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace {
 
@@ -16,16 +17,26 @@ bool hasValidRtt(const ProbeResult& result) {
 NetworkStats
 StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
                            const std::map<std::string, ProbeResult>& latestResults) const {
+    std::set<std::string> seenIps;
     std::vector<ProbeResult> results;
     std::size_t online = 0;
+    std::size_t offline = 0;
     for (const NetworkDevice& device : devices) {
+        if (!seenIps.insert(device.getIpv4()).second) {
+            continue; // same IPv4 listed twice: count it once
+        }
+        if (!device.isEnabled()) {
+            continue; // disabled devices only count in the total
+        }
         auto it = latestResults.find(device.getIpv4());
         if (it == latestResults.end()) {
-            continue;
+            continue; // not probed yet: neither online nor offline
         }
         results.push_back(it->second);
         if (it->second.getStatus() == ProbeStatus::Responding) {
             online++;
+        } else {
+            offline++;
         }
     }
 
@@ -44,7 +55,7 @@ StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
         }
     }
 
-    return NetworkStats(devices.size(), online, devices.size() - online, results.size(), online,
+    return NetworkStats(seenIps.size(), online, offline, results.size(), online,
                         computeResponseRate(results), computeMeanRtt(results), minRtt, maxRtt);
 }
 
