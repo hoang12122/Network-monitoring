@@ -2,18 +2,23 @@
 
 ## 1. Prerequisites
 
-`FTXUI` and `GoogleTest` are downloaded automatically by CMake (`FetchContent`). You only need a C++17 compiler, CMake 3.21+, Ninja, and `clang-format`:
+`FTXUI` and `GoogleTest` are downloaded automatically by CMake (`FetchContent`). You need `Git`, a C++17 compiler, CMake 3.21+, `clang-format`, and either `Ninja` or Visual Studio (on Windows):
 
 **Windows (PowerShell)**
 ```powershell
-winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.Ninja LLVM.LLVM
+winget install Microsoft.VisualStudio.2022.BuildTools
+winget install Kitware.CMake
+winget install Ninja-build.Ninja
+winget install LLVM.LLVM
 ```
+*(If using `Microsoft.VisualStudio.2022.BuildTools`, enable the `Desktop development with C++` workload in Visual Studio Installer.)*
 
 **macOS (Homebrew)**
 ```bash
 xcode-select --install
 brew install cmake ninja llvm
 ```
+*(Homebrew `llvm` is keg-only; add `/opt/homebrew/opt/llvm/bin` or `/usr/local/opt/llvm/bin` to `PATH` before running `clang-format`.)*
 
 **Linux (Ubuntu / Debian)**
 ```bash
@@ -23,28 +28,33 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 
 ## 2. Build and Test
 
-### Linux and macOS
+### Linux, macOS (or Windows with Ninja)
+*(On Windows with Ninja, open Developer PowerShell for VS so `cl.exe` is on `PATH`.)*
 ```bash
 cmake --preset debug
 cmake --build --preset debug
-ctest --preset debug
+ctest --preset debug --no-tests=error
+./build/debug/netmonitor --help
 ```
 
 ### Windows (MSVC)
+`cmake --preset msvc` auto-detects the installed Visual Studio x64 generator (no hardcoded Visual Studio 2022 requirement).
 ```powershell
 cmake --preset msvc
 cmake --build --preset msvc-debug
-ctest --preset msvc-debug
+ctest --preset msvc-debug --no-tests=error
+.\build\msvc\Debug\netmonitor.exe --help
 ```
 
-In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, select a CMake preset in the bottom bar, and press `Ctrl+Shift+B` (`Cmd+Shift+B` on macOS) to build.
+Supported CLI flags are `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `--smoke`.
+In VS Code, open the project folder, install `.vscode/extensions.json`, run `CMake: Configure` first, and press `Ctrl+Shift+B` (`Cmd+Shift+B` on macOS) to run `CMake: Build (Debug)`.
 
 ## 3. Code Rules
 
 - **Classes only**: Use `class` for all project types (no `struct`). Keep member variables `private` or `protected`.
 - **Inheritance & STL**: Derive all probes (`PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`) from `NetworkMonitor`. Use `std::vector`, `std::map`, `std::string`, `<algorithm>`, and `std::ifstream` / `std::ofstream`.
 - **No compiler warnings**: Fix all `-Wall -Wextra -Wpedantic` (GCC/Clang) and `/W4` (MSVC) warnings before opening a pull request.
-- **OS headers**: Keep `<winsock2.h>`, `<windows.h>`, and `<sys/socket.h>` inside `src/monitoring/`. Define `WIN32_LEAN_AND_MEAN` and `NOMINMAX` before Windows headers.
+- **OS headers**: Keep `<winsock2.h>`, `<iphlpapi.h>`, `<windows.h>`, and `<sys/socket.h>` inside `src/monitoring/`. Define `WIN32_LEAN_AND_MEAN` and `NOMINMAX` before Windows headers.
 
 ## 4. Team Assignments
 
@@ -53,14 +63,14 @@ Each active member (`TV1`–`TV5`, out of 6 on the class roster) implements two 
 | ID | Member | Code (`src/`) | Unit Tests (`tests/`) | Project Task / Notes |
 |---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, CI | Issue tracking, PR review, demo |
-| `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` (tests `TV3`) | Branch rules, integration checks |
-| `TV3` | Lê Văn Đức | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` (tests `TV4`) | LAN Ping & TCP test runs |
-| `TV4` | Nguyễn Thu Hà | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` (tests `TV5`) | Fault/offline test runs & log |
-| `TV5` | Trần Quốc Đăng | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (tests `TV2`) | `data/devices.csv`, report & slides |
-| `—` | Ngô Viết Hoài | *Unassigned* | *Unassigned* | Unreachable (`VKP` sessions 1–3, marked `Cấm thi` on class roster) |
+| `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` (tests `TV3`) | Repo administration, Windows/macOS test runs |
+| `TV3` | Lê Văn Đức (`@LeVanDuc68`) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` (tests `TV4`) | LAN Ping & TCP test runs |
+| `TV4` | Nguyễn Thu Hà (`@ntha152300`) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` (tests `TV5`) | Fault/offline test runs & log |
+| `TV5` | Trần Quốc Đăng (`@mi2-dangtq`) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (tests `TV2`) | `data/devices.csv`, report & slides |
+| `—` | Ngô Viết Hoài | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
 
 ## 5. Git Workflow
 
-1. Do not push directly to `main`. Create a branch for your task (`feat/tv2-devices`, `test/tv2-monitors`, `fix/...`).
-2. Format code with `clang-format` and verify `ctest` passes locally.
+1. Do not push directly to `main`. Create a branch for your task (`feat/tv2-device-manager`, `test/tv2-monitor-cases`, `fix/...`).
+2. Format code with `clang-format --dry-run --Werror`, verify zero `struct` definitions, and ensure `ctest --no-tests=error` passes locally.
 3. Open a pull request to `main` and merge with **Create a merge commit** so everyone's commits stay in the repository history.

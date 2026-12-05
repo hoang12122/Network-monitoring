@@ -14,9 +14,9 @@
 /src/core/AppState*      @hoang12122
 /tests/monitor_cases.cpp @hoang12122 @ducle2502
 
-# TV3 - Lê Văn Đức
-# /src/monitoring/          @tv3
-# /tests/scan_alert_cases*  @tv3 @ducle2502
+# TV3 - Lê Văn Đức (@LeVanDuc68)
+/src/monitoring/          @LeVanDuc68
+/tests/scan_alert_cases*  @LeVanDuc68 @ducle2502
 
 # TV4 - Nguyễn Thu Hà (@ntha152300)
 /src/scanning/              @ntha152300
@@ -24,8 +24,8 @@
 /src/core/AlertManager*     @ntha152300
 /tests/storage_stats_cases* @ntha152300 @ducle2502
 
-# TV5 - Trần Quốc Đăng
-# /src/storage/                @tv5
-# /src/core/StatisticsManager* @tv5
-# /data/                       @tv5
-# /tests/device_cases.cpp      @tv5 @ducle2502
+# TV5 - Trần Quốc Đăng (@mi2-dangtq)
+/src/storage/                @mi2-dangtq
+/src/core/StatisticsManager* @mi2-dangtq
+/data/                       @mi2-dangtq
+/tests/device_cases.cpp      @mi2-dangtq @ducle2502

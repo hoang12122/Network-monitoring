@@ -26,17 +26,18 @@
 
 | # | Chức năng | Các lớp (`class`) | Chi tiết kỹ thuật C++17 |
 |---|---|---|---|
-| `1` | Quản lý thiết bị (`Thêm`, `Sửa`, `Xóa`, `Tìm kiếm`) | `NetworkDevice`, `DeviceManager` | Đóng gói `private`, kiểm tra chuỗi `IPv4`, `std::vector`, `std::map`, `std::find_if`, `std::remove_if` |
+| `1` | Quản lý thiết bị (`Thêm`, `Sửa`, `Xóa`, `Tìm kiếm`) | `NetworkDevice`, `DeviceManager` | Đóng gói `private`, kiểm tra chuỗi `IPv4`, `std::vector`, `std::find_if`, `std::remove_if` |
 | `2` | Đo `ICMP Ping` và kiểm tra cổng `TCP` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Kế thừa lớp trừu tượng `NetworkMonitor`, đa hình qua `virtual check()`, socket hệ điều hành |
-| `3` | Quét các máy đang mở trong dải `/24` nội bộ | `LANScanner`, `PortScanner` | Chia lô bằng `<future>` và `<thread>`, đặt giới hạn thời gian chờ và dừng lượt quét |
-| `4` | Cảnh báo mất kết nối và ghi nhận khôi phục | `AlertRecord`, `AlertManager` | Báo lỗi khi mất phản hồi liên tiếp, gom cảnh báo trùng và ghi trạng thái `RECOVERED` |
+| `3` | Quét các máy đang mở trong dải `/24` nội bộ | `LANScanner`, `PortScanner` | Chạy song song bằng `<thread>` và `<atomic>`, đặt giới hạn thời gian chờ và dừng lượt quét |
+| `4` | Cảnh báo mất kết nối và ghi nhận khôi phục | `AlertRecord`, `AlertManager` | Báo lỗi khi mất phản hồi liên tiếp, gom cảnh báo trùng và ghi trạng thái `Resolved` |
 | `5` | Thống kê số lượng và độ trễ trung bình | `StatisticsManager` | Đếm máy `Online` / `Offline`, tính tỷ lệ phản hồi và `Mean RTT` (bỏ qua mẫu `N/A`) |
 | `6` | Đọc và xuất lịch sử `CSV` | `StorageService` | Lưu `devices.csv`, `probes.csv`, `events.csv` (`UTF-8`) bằng `std::ifstream` và `std::ofstream` |
 | `7` | Giao diện bảng điều khiển trên terminal | `Dashboard`, `AppController`, `AppState` | Hiển thị bằng `FTXUI`, điều khiển qua phím tắt, đồng bộ dữ liệu bằng `std::mutex` |
 
 ## Cài đặt và chạy thử
 
-Máy chỉ cần trình biên dịch `C++17` (`GCC 11+`, `Clang 14+` hoặc `MSVC 2022`), `CMake 3.21+` và `Ninja` (hoặc Visual Studio 2022 trên Windows). `CMake` sẽ tự tải `FTXUI` và `GoogleTest` ở bước cấu hình.
+Máy chỉ cần `Git`, trình biên dịch `C++17` (`GCC 11+`, `Clang 14+` hoặc `MSVC`),
+`CMake 3.21+` và `Ninja` (hoặc Visual Studio trên Windows). `CMake` tự tải `FTXUI` và `GoogleTest` qua mạng ở bước cấu hình.
 
 ```bash
 git clone https://github.com/hoang12122/Network-monitoring.git
@@ -50,14 +51,19 @@ cd Network-monitoring
 
 **Windows (PowerShell)**
 ```powershell
-winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.Ninja LLVM.LLVM
+winget install Microsoft.VisualStudio.2022.BuildTools
+winget install Kitware.CMake
+winget install Ninja-build.Ninja
+winget install LLVM.LLVM
 ```
+*(Nếu dùng `Microsoft.VisualStudio.2022.BuildTools`, cần chọn thêm gói công cụ `Desktop development with C++` trong Visual Studio Installer.)*
 
 **macOS (Homebrew)**
 ```bash
 xcode-select --install
 brew install cmake ninja llvm
 ```
+*(Trên macOS, Homebrew `llvm` không tự thêm vào `PATH`; cần thêm `/opt/homebrew/opt/llvm/bin` hoặc `/usr/local/opt/llvm/bin` nếu chạy `clang-format`.)*
 
 **Ubuntu / Debian**
 ```bash
@@ -67,23 +73,32 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 
 </details>
 
-### Linux và macOS
+### Linux, macOS (hoặc Windows với Ninja)
+
+*(Trên Windows dùng preset `debug`, mở từ Developer PowerShell for VS để `cl.exe` có sẵn trong `PATH`.)*
 
 ```bash
 cmake --preset debug
 cmake --build --preset debug
-ctest --preset debug
+ctest --preset debug --no-tests=error
+./build/debug/netmonitor --help
 ```
 
-### Windows (PowerShell / Visual Studio 2022)
+### Windows (PowerShell / Visual Studio)
+
+Preset `msvc` tự nhận diện bản Visual Studio x64 đang cài trên máy (không ép riêng Visual Studio 2022).
 
 ```powershell
 cmake --preset msvc
 cmake --build --preset msvc-debug
-ctest --preset msvc-debug
+ctest --preset msvc-debug --no-tests=error
+.\build\msvc\Debug\netmonitor.exe --help
 ```
 
-Nếu dùng **VS Code**, mở thư mục dự án, cài các tiện ích gợi ý trong `.vscode/extensions.json`, chọn preset `CMake` ở thanh dưới đáy rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để biên dịch.
+Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir <đường-dẫn>`, `--smoke`.
+Trên `main`, phần `TV1` và `TV4` đã cài đặt, còn `TV2`/`TV3`/`TV5` đang ở dạng khung `// TODO` nên `--smoke` cần đủ các module đó mới chạy xong chu kỳ.
+
+Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
 
 ### Phím tắt
 
@@ -106,14 +121,17 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài các tiện ích gợi �
   <img alt="Sơ đồ cấu trúc Network Monitor" src="./assets/architecture-dark.svg" width="100%">
 </picture>
 
-Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và phần đọc/ghi `CSV` đều viết bằng `class` trong `C++17` (thuộc tính `private`/`protected`, không dùng `struct`) và kế thừa từ lớp cơ sở `NetworkMonitor`. Khi chạy `ctest`, chương trình dùng `SimulationMonitor` để kiểm thử tự động; khi chạy thực tế, chương trình gọi socket của hệ điều hành.
+Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và phần đọc/ghi `CSV` đều viết bằng `class` trong `C++17`
+(thuộc tính `private`/`protected`, không dùng `struct`); các bộ kiểm tra `PingMonitor`, `TcpPortMonitor` và
+`SimulationMonitor` kế thừa lớp trừu tượng `NetworkMonitor`. Khi chạy `ctest`, chương trình dùng `SimulationMonitor`
+để kiểm thử tự động; khi chạy thực tế, chương trình gọi socket của hệ điều hành.
 
 ```text
 .
-├── CMakePresets.json     # Cấu hình build và test cho Ninja / MSVC 2022
+├── CMakePresets.json     # Cấu hình build và test cho Ninja / Visual Studio (MSVC)
 ├── include/              # File header (.h) dùng chung cho cả nhóm
 ├── src/
-│   ├── core/             # AppController, AppState, AlertManager, StatisticsManager
+│   ├── core/             # AppController, AppState, AlertRecord, AlertManager, StatisticsManager
 │   ├── devices/          # NetworkDevice, DeviceManager
 │   ├── monitoring/       # NetworkMonitor, PingMonitor, TcpPortMonitor, SimulationMonitor
 │   ├── scanning/         # LANScanner (/24), PortScanner (TCP)
@@ -134,28 +152,17 @@ Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 t
 |---|---|---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Chia việc, duyệt `pull request`, phụ trách demo |
 | `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
-| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
-| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
-| `TV5` | Trần Quốc Đăng | `K25DTVT063` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
-| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Chưa phân công* | *Chưa phân công* | Không liên hệ được (vắng `VKP` buổi 1–3, trạng thái `Cấm thi` trên danh sách lớp) |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
+| `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
+| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Chưa phân công* | *Chưa phân công* | Chưa liên hệ được từ đầu học phần (chưa tham gia phân công nhóm) |
 
 <details>
 <summary><b>Hướng dẫn tạo nhánh, commit và gộp nhánh (TV1 đến TV5)</b></summary>
 
 <br>
 
-**1. Điền tài khoản GitHub vào `README.md` (dành cho `TV3`, `TV4`, `TV5`)**
-
-```bash
-git checkout main && git pull origin main
-git checkout -b docs/github-tv3          # Đổi tv3 thành tv4 hoặc tv5 theo mã của bạn
-# Thay `<@github>` ở dòng của bạn trong README.md bằng tài khoản GitHub thật
-git add README.md
-git commit -m "docs(team): add GitHub handle for TV3"
-git push -u origin docs/github-tv3
-```
-
-**2. Tạo nhánh làm việc và đẩy code / bài kiểm thử (`TV1` đến `TV5`)**
+**1. Tạo nhánh làm việc và đẩy code / bài kiểm thử (`TV1` đến `TV5`)**
 
 | Mã | Nhánh code (`src/`) | Nhánh viết test (`tests/`) | Mẫu `git commit -m` |
 |---|---|---|---|
@@ -168,13 +175,13 @@ git push -u origin docs/github-tv3
 ```bash
 git checkout main && git pull origin main
 git checkout -b <tên-nhánh-theo-bảng-trên>
-# Viết code hoặc viết test, sau đó build và chạy ctest tại máy
-git add .
+# Viết code hoặc test, chạy clang-format, kiểm tra không khai báo struct, rồi build và chạy ctest
+git add <các-tệp-đã-sửa>
 git commit -m "<thông-điệp-commit-theo-bảng-trên>"
 git push -u origin <tên-nhánh-theo-bảng-trên>
 ```
 
-**3. Mở `pull request` về nhánh `main`**
+**2. Mở `pull request` về nhánh `main`**
 
 Mở `pull request` trên GitHub về nhánh `main`, chờ `GitHub Actions CI` chạy xong và gộp bằng tùy chọn `Create a merge commit` để giữ nguyên lịch sử đóng góp của từng người.
 
@@ -192,23 +199,26 @@ Dự án phát hành theo giấy phép [GNU General Public License v3.0](./LICEN
 
 </div>
 
-**Network Monitor** (`netmonitor`) is a `C++17` terminal application for managing devices on a local IPv4 network, scanning active hosts across a `/24` subnet, measuring ICMP Ping latency, and checking TCP ports. It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), standard OS sockets, and UTF-8 CSV files with no external library installs required.
+**Network Monitor** (`netmonitor`) is a `C++17` terminal application for managing devices on a local IPv4 network,
+scanning active hosts across a `/24` subnet, measuring ICMP Ping latency, and checking TCP ports.
+It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), native OS sockets, and UTF-8 CSV files with no pre-installed C++ libraries required.
 
 ## Features
 
 | # | Feature | Classes (`class`) | C++17 details |
 |---|---|---|---|
-| `1` | Device management (`Add`, `Edit`, `Remove`, `Search`) | `NetworkDevice`, `DeviceManager` | `private` fields, IPv4 validation, `std::vector`, `std::map`, `std::find_if`, `std::remove_if` |
+| `1` | Device management (`Add`, `Edit`, `Remove`, `Search`) | `NetworkDevice`, `DeviceManager` | `private` fields, IPv4 validation, `std::vector`, `std::find_if`, `std::remove_if` |
 | `2` | `ICMP Ping` and `TCP` port checks | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Abstract `NetworkMonitor` base class, `virtual check()` polymorphism, native OS sockets |
-| `3` | Local `/24` subnet scan | `LANScanner`, `PortScanner` | Batched `<future>` and `<thread>` workers with timeouts and cancellation |
-| `4` | Offline alerts and recovery logs | `AlertRecord`, `AlertManager` | Consecutive failure threshold, duplicate suppression, and `RECOVERED` events |
+| `3` | Local `/24` subnet scan | `LANScanner`, `PortScanner` | Worker pool with `<thread>` and `<atomic>`, timeouts, and cancellation |
+| `4` | Offline alerts and recovery logs | `AlertRecord`, `AlertManager` | Consecutive failure threshold, duplicate suppression, and `Resolved` events |
 | `5` | Summary counts and average latency | `StatisticsManager` | `Online` / `Offline` counts, response rate, and `Mean RTT` (ignoring `N/A` timeouts) |
 | `6` | CSV import and export | `StorageService` | UTF-8 `devices.csv`, `probes.csv`, and `events.csv` via `std::ifstream` and `std::ofstream` |
 | `7` | Terminal dashboard | `Dashboard`, `AppController`, `AppState` | `FTXUI` layout, keyboard shortcuts, and `std::mutex` state updates |
 
 ## Build and run
 
-Requires a `C++17` compiler (`GCC 11+`, `Clang 14+`, or `MSVC 2022`), `CMake 3.21+`, and `Ninja` (or Visual Studio 2022 on Windows). CMake downloads `FTXUI` and `GoogleTest` during configure.
+Requires `Git`, a `C++17` compiler (`GCC 11+`, `Clang 14+`, or `MSVC`),
+`CMake 3.21+`, and `Ninja` (or Visual Studio on Windows). CMake downloads `FTXUI` and `GoogleTest` over the network during configure.
 
 ```bash
 git clone https://github.com/hoang12122/Network-monitoring.git
@@ -222,14 +232,19 @@ cd Network-monitoring
 
 **Windows (PowerShell)**
 ```powershell
-winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake Ninja-build.Ninja LLVM.LLVM
+winget install Microsoft.VisualStudio.2022.BuildTools
+winget install Kitware.CMake
+winget install Ninja-build.Ninja
+winget install LLVM.LLVM
 ```
+*(If using `Microsoft.VisualStudio.2022.BuildTools`, include the `Desktop development with C++` workload in Visual Studio Installer.)*
 
 **macOS (Homebrew)**
 ```bash
 xcode-select --install
 brew install cmake ninja llvm
 ```
+*(Homebrew `llvm` is keg-only on macOS; add `/opt/homebrew/opt/llvm/bin` or `/usr/local/opt/llvm/bin` to `PATH` before running `clang-format`.)*
 
 **Ubuntu / Debian**
 ```bash
@@ -239,23 +254,32 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 
 </details>
 
-### Linux and macOS
+### Linux, macOS (or Windows with Ninja)
+
+*(For the `debug` Ninja preset on Windows, run from Developer PowerShell for VS so `cl.exe` is on `PATH`.)*
 
 ```bash
 cmake --preset debug
 cmake --build --preset debug
-ctest --preset debug
+ctest --preset debug --no-tests=error
+./build/debug/netmonitor --help
 ```
 
-### Windows (PowerShell / Visual Studio 2022)
+### Windows (PowerShell / Visual Studio)
+
+The `msvc` preset auto-detects the installed Visual Studio x64 generator (no hardcoded Visual Studio 2022 requirement).
 
 ```powershell
 cmake --preset msvc
 cmake --build --preset msvc-debug
-ctest --preset msvc-debug
+ctest --preset msvc-debug --no-tests=error
+.\build\msvc\Debug\netmonitor.exe --help
 ```
 
-In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, pick a CMake preset in the status bar, and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to build.
+Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `--smoke`.
+On `main`, `TV1` and `TV4` are implemented while `TV2`/`TV3`/`TV5` remain `// TODO` stubs, so `--smoke` requires those remaining modules to complete a full cycle.
+
+In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, run `CMake: Configure` first, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to run `CMake: Build (Debug)`.
 
 ### Keyboard shortcuts
 
@@ -274,7 +298,7 @@ In VS Code, open the project folder, install the recommended extensions from `.v
 
 All data models, monitors, scanners, and file services are `C++17` classes with `private` or `protected` fields (no `struct` types) and polymorphic dispatch through `NetworkMonitor`. `SimulationMonitor` is used in `ctest` unit tests while the application runs live socket checks.
 
-- `include/` and `src/core/`: shared headers, `AppState`, `AppController`, `AlertManager`, `StatisticsManager`.
+- `include/` and `src/core/`: shared headers, `AppState`, `AppController`, `AlertRecord`, `AlertManager`, `StatisticsManager`.
 - `src/devices/`: `NetworkDevice` and `DeviceManager`.
 - `src/monitoring/`: `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`.
 - `src/scanning/`: `LANScanner` and `PortScanner`.
@@ -289,29 +313,18 @@ Developed by **Group 2** (6 members on the class roster: 5 active contributors `
 | ID | Full Name | Student ID | GitHub | Code (`src/`) | Unit Tests (`tests/`) | Project Tasks / Notes |
 |---|---|---|---|---|---|---|
 | `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Issue tracking, PR review, live demo |
-| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(tests `TV3`)* | GitHub repo settings, Windows/Linux test runs |
-| `TV3` | Lê Văn Đức | `K26DTCN261` | `<@github>` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* | Live LAN Ping and TCP port test runs |
-| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | `<@github>` | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |
-| `TV5` | Trần Quốc Đăng | `K25DTVT063` | `<@github>` | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
-| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Unassigned* | *Unassigned* | Unreachable (`VKP` sessions 1–3, marked `Cấm thi` / barred on class roster) |
+| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(tests `TV3`)* | GitHub repo settings, Windows/macOS test runs |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* | Live LAN Ping and TCP port test runs |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |
+| `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
+| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
 
 <details>
 <summary><b>Git branch, commit, and pull request commands (TV1 to TV5)</b></summary>
 
 <br>
 
-**1. Add your GitHub handle to `README.md` (`TV3`, `TV4`, `TV5`)**
-
-```bash
-git checkout main && git pull origin main
-git checkout -b docs/github-tv3          # Change tv3 to tv4 or tv5 for your ID
-# Replace `<@github>` on your row in README.md with your GitHub handle
-git add README.md
-git commit -m "docs(team): add GitHub handle for TV3"
-git push -u origin docs/github-tv3
-```
-
-**2. Create your branch and push commits (`TV1` to `TV5`)**
+**1. Create your branch and push commits (`TV1` to `TV5`)**
 
 | ID | Code Branch (`src/`) | Test Branch (`tests/`) | Sample `git commit -m` |
 |---|---|---|---|
@@ -324,13 +337,13 @@ git push -u origin docs/github-tv3
 ```bash
 git checkout main && git pull origin main
 git checkout -b <your-branch-from-table>
-# Write your code or unit tests, then build and run ctest locally
-git add .
+# Write your code or unit tests, run clang-format, verify no struct types, then build and run ctest
+git add <changed-files>
 git commit -m "<commit-message-from-table>"
 git push -u origin <your-branch-from-table>
 ```
 
-**3. Open a pull request to `main`**
+**2. Open a pull request to `main`**
 
 Open a pull request on GitHub targeting `main`, wait for `GitHub Actions CI` to pass, and merge with `Create a merge commit` to keep individual commit history.
 
