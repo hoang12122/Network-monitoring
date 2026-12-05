@@ -7,6 +7,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(NETMON_BUILD_TESTS "Build unit tests" ON)
+option(NETMON_WARNINGS_AS_ERRORS "Treat compiler warnings as errors on project targets" OFF)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(FetchContent)
 find_package(Threads REQUIRED)
@@ -23,6 +26,20 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(ftxui)
+
+function(netmon_apply_warnings target_name)
+    if(MSVC)
+        target_compile_options(${target_name} PRIVATE /W4 /utf-8 /EHsc)
+        if(NETMON_WARNINGS_AS_ERRORS)
+            target_compile_options(${target_name} PRIVATE /WX)
+        endif()
+    else()
+        target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic)
+        if(NETMON_WARNINGS_AS_ERRORS)
+            target_compile_options(${target_name} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
 
 add_library(netmonitor_core STATIC
     src/devices/NetworkDevice.cpp
@@ -56,11 +73,7 @@ if(WIN32)
     target_link_libraries(netmonitor_core PRIVATE ws2_32 iphlpapi)
 endif()
 
-if(MSVC)
-    target_compile_options(netmonitor_core PRIVATE /W4 /utf-8 /EHsc)
-else()
-    target_compile_options(netmonitor_core PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+netmon_apply_warnings(netmonitor_core)
 
 add_executable(netmonitor
     src/main.cpp
@@ -74,16 +87,13 @@ target_link_libraries(netmonitor PRIVATE
     ftxui::component
 )
 
-if(MSVC)
-    target_compile_options(netmonitor PRIVATE /W4 /utf-8 /EHsc)
-else()
-    target_compile_options(netmonitor PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+netmon_apply_warnings(netmonitor)
 
 if(NETMON_BUILD_TESTS)
     if(WIN32)
         set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     endif()
+    set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 
     FetchContent_Declare(
@@ -109,11 +119,7 @@ if(NETMON_BUILD_TESTS)
         GTest::gtest_main
     )
 
-    if(MSVC)
-        target_compile_options(netmonitor_tests PRIVATE /W4 /utf-8 /EHsc)
-    else()
-        target_compile_options(netmonitor_tests PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    netmon_apply_warnings(netmonitor_tests)
 
-    gtest_discover_tests(netmonitor_tests)
+    gtest_discover_tests(netmonitor_tests DISCOVERY_TIMEOUT 30)
 endif()

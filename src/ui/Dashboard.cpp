@@ -8,9 +8,11 @@
 #include <cstdint>
 #include <exception>
 #include <iomanip>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <ftxui/component/component.hpp>
@@ -20,6 +22,65 @@
 #include <ftxui/screen/color.hpp>
 
 namespace {
+
+class ControllerUiGuard {
+private:
+    AppController& controller_;
+
+public:
+    explicit ControllerUiGuard(AppController& controller) : controller_(controller) {}
+
+    ~ControllerUiGuard() {
+        try {
+            controller_.setOnStateChanged(nullptr);
+            controller_.cancelActiveOperation();
+            controller_.waitForBackgroundTask();
+        } catch (...) {
+            // Destructor must not throw.
+        }
+    }
+
+    ControllerUiGuard(const ControllerUiGuard&) = delete;
+    ControllerUiGuard& operator=(const ControllerUiGuard&) = delete;
+    ControllerUiGuard(ControllerUiGuard&&) = delete;
+    ControllerUiGuard& operator=(ControllerUiGuard&&) = delete;
+};
+
+std::string toLowerAscii(const std::string& text) {
+    std::string out = text;
+    std::transform(out.begin(), out.end(), out.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return out;
+}
+
+std::vector<NetworkDevice> filterDevices(const std::vector<NetworkDevice>& devices,
+                                         const std::string& filter) {
+    if (filter.empty()) {
+        return devices;
+    }
+    const std::string needle = toLowerAscii(filter);
+    std::vector<NetworkDevice> filtered;
+    for (const NetworkDevice& dev : devices) {
+        if (toLowerAscii(dev.getName()).find(needle) != std::string::npos ||
+            toLowerAscii(dev.getIpv4()).find(needle) != std::string::npos ||
+            toLowerAscii(dev.getNotes()).find(needle) != std::string::npos) {
+            filtered.push_back(dev);
+        }
+    }
+    return filtered;
+}
+
+std::string trimAscii(const std::string& text) {
+    std::size_t start = 0;
+    while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start]))) {
+        ++start;
+    }
+    std::size_t end = text.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1]))) {
+        --end;
+    }
+    return text.substr(start, end - start);
+}
 
 std::string formatRtt(double rttMs) {
     if (rttMs < 0.0) {
@@ -51,25 +112,40 @@ std::string formatPorts(const std::vector<std::uint16_t>& ports) {
 }
 
 std::vector<std::uint16_t> parsePorts(const std::string& raw) {
+    const std::string whole = trimAscii(raw);
+    if (whole.empty()) {
+        return {};
+    }
     std::vector<std::uint16_t> result;
-    std::stringstream ss(raw);
-    std::string token;
-    while (std::getline(ss, token, ',')) {
-        std::string trimmed;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t comma = whole.find(',', start);
+        const std::string token = trimAscii(
+            comma == std::string::npos ? whole.substr(start) : whole.substr(start, comma - start));
+        if (token.empty()) {
+            throw std::invalid_argument("Invalid empty port entry.");
+        }
+        int value = 0;
         for (char ch : token) {
-            if (!std::isspace(static_cast<unsigned char>(ch))) {
-                trimmed.push_back(ch);
+            if (!std::isdigit(static_cast<unsigned char>(ch))) {
+                throw std::invalid_argument("Invalid port (1-65535): " + token);
+            }
+            value = value * 10 + (ch - '0');
+            if (value > 65535) {
+                throw std::invalid_argument("Invalid port (1-65535): " + token);
             }
         }
-        if (trimmed.empty()) {
-            continue;
+        if (value < 1) {
+            throw std::invalid_argument("Invalid port (1-65535): " + token);
         }
-        std::size_t parsedLen = 0;
-        const int value = std::stoi(trimmed, &parsedLen);
-        if (parsedLen != trimmed.size() || value < 1 || value > 65535) {
-            throw std::invalid_argument("Invalid port (1-65535): " + trimmed);
+        const auto port = static_cast<std::uint16_t>(value);
+        if (std::find(result.begin(), result.end(), port) == result.end()) {
+            result.push_back(port);
         }
-        result.push_back(static_cast<std::uint16_t>(value));
+        if (comma == std::string::npos) {
+            break;
+        }
+        start = comma + 1;
     }
     return result;
 }
@@ -94,6 +170,7 @@ Dashboard::Dashboard(AppController& controller) : controller_(controller) {}
 
 int Dashboard::run() {
     auto screen = ftxui::ScreenInteractive::Fullscreen();
+    ControllerUiGuard uiGuard(controller_);
 
     controller_.setOnStateChanged([&screen]() { screen.PostEvent(ftxui::Event::Custom); });
 
@@ -101,27 +178,45 @@ int Dashboard::run() {
     bool showStorageModal = false;
     std::string activeFilter;
     std::string modalFeedback;
+    std::string storageFeedback;
+    std::size_t visibleSelectedIndex = 0;
+    std::optional<int> selectedDeviceId;
+    std::optional<int> editingDeviceId;
+
+    auto resolveSelectedIndex = [&](const std::vector<NetworkDevice>& visible) -> std::size_t {
+        if (visible.empty()) {
+            visibleSelectedIndex = 0;
+            selectedDeviceId.reset();
+            return 0;
+        }
+        if (selectedDeviceId.has_value()) {
+            for (std::size_t i = 0; i < visible.size(); ++i) {
+                if (visible[i].getId() == *selectedDeviceId) {
+                    visibleSelectedIndex = i;
+                    return i;
+                }
+            }
+        }
+        visibleSelectedIndex = std::min(visibleSelectedIndex, visible.size() - 1);
+        selectedDeviceId = visible[visibleSelectedIndex].getId();
+        return visibleSelectedIndex;
+    };
 
     std::string nameInput;
     std::string ipInput;
     std::string portsInput;
     std::string notesInput;
     std::string searchInput;
-
-    auto getVisibleDevices = [&](const AppSnapshot& snap) -> std::vector<NetworkDevice> {
-        if (activeFilter.empty()) {
-            return snap.getDevices();
-        }
-        return controller_.searchDevices(activeFilter);
-    };
+    bool enabledInput = true;
 
     auto populateModalFromSelection = [&]() {
         const AppSnapshot snap = controller_.getSnapshot();
-        const std::vector<NetworkDevice> visible = getVisibleDevices(snap);
+        const std::vector<NetworkDevice> visible = filterDevices(snap.getDevices(), activeFilter);
         modalFeedback.clear();
         if (!visible.empty()) {
-            const std::size_t idx = std::min(snap.getSelectedIndex(), visible.size() - 1);
+            const std::size_t idx = resolveSelectedIndex(visible);
             const NetworkDevice& dev = visible[idx];
+            editingDeviceId = dev.getId();
             nameInput = dev.getName();
             ipInput = dev.getIpv4();
             portsInput = formatPorts(dev.getPorts());
@@ -129,11 +224,14 @@ int Dashboard::run() {
                 portsInput.clear();
             }
             notesInput = dev.getNotes();
+            enabledInput = dev.isEnabled();
         } else {
+            editingDeviceId.reset();
             nameInput.clear();
             ipInput.clear();
             portsInput.clear();
             notesInput.clear();
+            enabledInput = true;
         }
         searchInput = activeFilter;
     };
@@ -142,13 +240,17 @@ int Dashboard::run() {
     auto inputIp = ftxui::Input(&ipInput, "e.g. 192.168.1.1");
     auto inputPorts = ftxui::Input(&portsInput, "e.g. 22,80,443");
     auto inputNotes = ftxui::Input(&notesInput, "Optional notes");
+    auto checkboxEnabled = ftxui::Checkbox("Enabled for probing", &enabledInput);
     auto inputSearch = ftxui::Input(&searchInput, "Filter by name, IP, or note");
 
     auto btnAdd = ftxui::Button("Add", [&]() {
         try {
             const auto ports = parsePorts(portsInput);
-            controller_.addDevice(nameInput, ipInput, ports, true, notesInput);
-            modalFeedback = "Added device " + nameInput + ".";
+            const NetworkDevice created =
+                controller_.addDevice(nameInput, ipInput, ports, enabledInput, notesInput);
+            selectedDeviceId = created.getId();
+            modalFeedback.clear();
+            editingDeviceId.reset();
             showDeviceModal = false;
         } catch (const std::exception& ex) {
             modalFeedback = std::string("Error: ") + ex.what();
@@ -157,17 +259,15 @@ int Dashboard::run() {
 
     auto btnUpdate = ftxui::Button("Update Selected", [&]() {
         try {
-            const AppSnapshot snap = controller_.getSnapshot();
-            const std::vector<NetworkDevice> visible = getVisibleDevices(snap);
-            if (visible.empty()) {
+            if (!editingDeviceId.has_value()) {
                 modalFeedback = "No device selected.";
                 return;
             }
-            const std::size_t idx = std::min(snap.getSelectedIndex(), visible.size() - 1);
             const auto ports = parsePorts(portsInput);
-            if (controller_.updateDevice(visible[idx].getId(), nameInput, ipInput, ports,
-                                         visible[idx].isEnabled(), notesInput)) {
-                modalFeedback = "Updated device.";
+            if (controller_.updateDevice(*editingDeviceId, nameInput, ipInput, ports, enabledInput,
+                                         notesInput)) {
+                selectedDeviceId = *editingDeviceId;
+                modalFeedback.clear();
                 showDeviceModal = false;
             } else {
                 modalFeedback = "Device update failed.";
@@ -178,14 +278,22 @@ int Dashboard::run() {
     });
 
     auto btnDelete = ftxui::Button("Delete Selected", [&]() {
-        const AppSnapshot snap = controller_.getSnapshot();
-        const std::vector<NetworkDevice> visible = getVisibleDevices(snap);
-        if (visible.empty()) {
+        if (!editingDeviceId.has_value()) {
             modalFeedback = "No device selected.";
             return;
         }
-        const std::size_t idx = std::min(snap.getSelectedIndex(), visible.size() - 1);
-        if (controller_.removeDevice(visible[idx].getId())) {
+        if (controller_.removeDevice(*editingDeviceId)) {
+            editingDeviceId.reset();
+            selectedDeviceId.reset();
+            const std::vector<NetworkDevice> remaining =
+                filterDevices(controller_.getSnapshot().getDevices(), activeFilter);
+            if (remaining.empty()) {
+                visibleSelectedIndex = 0;
+            } else {
+                visibleSelectedIndex = std::min(visibleSelectedIndex, remaining.size() - 1);
+                selectedDeviceId = remaining[visibleSelectedIndex].getId();
+            }
+            controller_.setSelectedIndex(visibleSelectedIndex);
             showDeviceModal = false;
         } else {
             modalFeedback = "Unable to delete device.";
@@ -194,6 +302,8 @@ int Dashboard::run() {
 
     auto btnSearch = ftxui::Button("Apply Search", [&]() {
         activeFilter = searchInput;
+        visibleSelectedIndex = 0;
+        selectedDeviceId.reset();
         controller_.setSelectedIndex(0);
         showDeviceModal = false;
     });
@@ -201,6 +311,8 @@ int Dashboard::run() {
     auto btnClearSearch = ftxui::Button("Clear Search", [&]() {
         activeFilter.clear();
         searchInput.clear();
+        visibleSelectedIndex = 0;
+        selectedDeviceId.reset();
         controller_.setSelectedIndex(0);
         showDeviceModal = false;
     });
@@ -215,6 +327,7 @@ int Dashboard::run() {
         inputIp,
         inputPorts,
         inputNotes,
+        checkboxEnabled,
         inputSearch,
         deviceActionRow1,
         deviceActionRow2,
@@ -228,6 +341,7 @@ int Dashboard::run() {
                    ftxui::hbox({ftxui::text("IPv4   : "), inputIp->Render() | ftxui::flex}),
                    ftxui::hbox({ftxui::text("Ports  : "), inputPorts->Render() | ftxui::flex}),
                    ftxui::hbox({ftxui::text("Notes  : "), inputNotes->Render() | ftxui::flex}),
+                   checkboxEnabled->Render(),
                    ftxui::separator(),
                    ftxui::hbox({ftxui::text("Search : "), inputSearch->Render() | ftxui::flex}),
                    ftxui::separator(),
@@ -242,16 +356,30 @@ int Dashboard::run() {
     });
 
     auto btnSaveCsv = ftxui::Button("Save CSV", [&]() {
-        controller_.saveAllData();
-        showStorageModal = false;
+        if (controller_.saveAllData()) {
+            storageFeedback.clear();
+            showStorageModal = false;
+        } else {
+            storageFeedback = controller_.getSnapshot().getStatusMessage();
+        }
     });
 
     auto btnLoadCsv = ftxui::Button("Load CSV", [&]() {
-        controller_.loadInitialData();
-        showStorageModal = false;
+        if (controller_.loadInitialData()) {
+            storageFeedback.clear();
+            visibleSelectedIndex = 0;
+            selectedDeviceId.reset();
+            controller_.setSelectedIndex(0);
+            showStorageModal = false;
+        } else {
+            storageFeedback = controller_.getSnapshot().getStatusMessage();
+        }
     });
 
-    auto btnCloseStorage = ftxui::Button("Close", [&]() { showStorageModal = false; });
+    auto btnCloseStorage = ftxui::Button("Close", [&]() {
+        storageFeedback.clear();
+        showStorageModal = false;
+    });
 
     auto storageControls = ftxui::Container::Horizontal({btnSaveCsv, btnLoadCsv, btnCloseStorage});
 
@@ -263,17 +391,20 @@ int Dashboard::run() {
                    ftxui::text("Files: devices.csv, probes.csv, events.csv") | ftxui::dim,
                    ftxui::separator(),
                    storageControls->Render() | ftxui::center,
+                   storageFeedback.empty()
+                       ? ftxui::text("Esc to close") | ftxui::dim | ftxui::center
+                       : ftxui::text(storageFeedback) | ftxui::color(ftxui::Color::Yellow) |
+                             ftxui::center,
                }) |
-               ftxui::border | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 54) | ftxui::clear_under |
+               ftxui::border | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 58) | ftxui::clear_under |
                ftxui::center;
     });
 
     auto mainRenderer = ftxui::Renderer([&]() {
         const AppSnapshot snap = controller_.getSnapshot();
         const NetworkStats& stats = snap.getStats();
-        const std::vector<NetworkDevice> visible = getVisibleDevices(snap);
-        const std::size_t selected =
-            visible.empty() ? 0 : std::min(snap.getSelectedIndex(), visible.size() - 1);
+        const std::vector<NetworkDevice> visible = filterDevices(snap.getDevices(), activeFilter);
+        const std::size_t selected = resolveSelectedIndex(visible);
 
         auto header = ftxui::vbox({
             ftxui::hbox({
@@ -297,19 +428,19 @@ int Dashboard::run() {
             }),
         });
 
-        ftxui::Elements deviceRows;
-        deviceRows.push_back(
+        auto deviceHeader =
             ftxui::hbox({
-                ftxui::text("ID") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
-                ftxui::text("Name") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 18),
-                ftxui::text("IPv4") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 16),
-                ftxui::text("Ports") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 14),
-                ftxui::text("Status") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
+                ftxui::text("ID ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
+                ftxui::text("Name ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 16),
+                ftxui::text("IPv4 ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 16),
+                ftxui::text("En ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
+                ftxui::text("Ports ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
+                ftxui::text("Status ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
                 ftxui::text("RTT") | ftxui::flex,
             }) |
-            ftxui::bold);
-        deviceRows.push_back(ftxui::separator());
+            ftxui::bold;
 
+        ftxui::Elements deviceRows;
         if (visible.empty()) {
             deviceRows.push_back(
                 ftxui::text("No devices found. Press D to discover LAN or A to add a device.") |
@@ -330,17 +461,21 @@ int Dashboard::run() {
                 auto row = ftxui::hbox({
                     ftxui::text(std::to_string(dev.getId())) |
                         ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
-                    ftxui::text(dev.getName()) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 18),
+                    ftxui::text(dev.getName()) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 16),
                     ftxui::text(dev.getIpv4()) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 16),
+                    ftxui::text(dev.isEnabled() ? "ON" : "OFF") |
+                        ftxui::color(dev.isEnabled() ? ftxui::Color::Green
+                                                     : ftxui::Color::GrayDark) |
+                        ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
                     ftxui::text(formatPorts(dev.getPorts())) |
-                        ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 14),
+                        ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
                     ftxui::text(statusText) | ftxui::color(rowStatusColor) |
                         ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
                     ftxui::text(rttText) | ftxui::flex,
                 });
 
                 if (i == selected) {
-                    row = row | ftxui::inverted;
+                    row = row | ftxui::inverted | ftxui::focus;
                 }
                 deviceRows.push_back(row);
             }
@@ -350,9 +485,15 @@ int Dashboard::run() {
         if (!activeFilter.empty()) {
             devicePaneTitle += "(filter: " + activeFilter + ") ";
         }
-        auto devicePane = ftxui::window(ftxui::text(devicePaneTitle) | ftxui::bold,
-                                        ftxui::vbox(std::move(deviceRows))) |
-                          ftxui::flex;
+        auto devicePane =
+            ftxui::window(ftxui::text(devicePaneTitle) | ftxui::bold,
+                          ftxui::vbox({
+                              deviceHeader,
+                              ftxui::separator(),
+                              ftxui::vbox(std::move(deviceRows)) | ftxui::vscroll_indicator |
+                                  ftxui::yframe | ftxui::flex,
+                          })) |
+            ftxui::flex;
 
         ftxui::Elements alertRows;
         const std::vector<AlertRecord>& alerts = snap.getAlerts();
@@ -396,15 +537,16 @@ int Dashboard::run() {
             }
         }
 
-        auto rightPane = ftxui::vbox({
-                             ftxui::window(ftxui::text(" Alerts & Events ") | ftxui::bold,
-                                           ftxui::vbox(std::move(alertRows))) |
-                                 ftxui::flex,
-                             ftxui::window(ftxui::text(" Recent Probes ") | ftxui::bold,
-                                           ftxui::vbox(std::move(probeLogRows))) |
-                                 ftxui::flex,
-                         }) |
-                         ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 38);
+        auto rightPane =
+            ftxui::vbox({
+                ftxui::window(ftxui::text(" Alerts & Events ") | ftxui::bold,
+                              ftxui::vbox(std::move(alertRows)) | ftxui::yframe | ftxui::flex) |
+                    ftxui::flex,
+                ftxui::window(ftxui::text(" Recent Probes ") | ftxui::bold,
+                              ftxui::vbox(std::move(probeLogRows)) | ftxui::yframe | ftxui::flex) |
+                    ftxui::flex,
+            }) |
+            ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 38);
 
         auto footer = ftxui::vbox({
             ftxui::text(" Status: " + snap.getStatusMessage()),
@@ -461,23 +603,42 @@ int Dashboard::run() {
             return true;
         }
         if (event == ftxui::Event::Character('h') || event == ftxui::Event::Character('H')) {
+            storageFeedback.clear();
             showStorageModal = true;
             return true;
         }
+        auto moveVisibleSelection = [&](int delta) {
+            const std::vector<NetworkDevice> visible =
+                filterDevices(controller_.getSnapshot().getDevices(), activeFilter);
+            if (visible.empty()) {
+                visibleSelectedIndex = 0;
+                selectedDeviceId.reset();
+            } else {
+                const std::size_t current = resolveSelectedIndex(visible);
+                const std::size_t maxIdx = visible.size() - 1;
+                if (delta > 0) {
+                    const std::size_t step = static_cast<std::size_t>(delta);
+                    visibleSelectedIndex = (maxIdx - current) < step ? maxIdx : (current + step);
+                } else if (delta < 0) {
+                    const std::size_t step = static_cast<std::size_t>(-delta);
+                    visibleSelectedIndex = current > step ? (current - step) : 0;
+                }
+                selectedDeviceId = visible[visibleSelectedIndex].getId();
+            }
+            controller_.setSelectedIndex(visibleSelectedIndex);
+        };
+
         if (event == ftxui::Event::Character('j') || event == ftxui::Event::ArrowDown) {
-            controller_.moveSelection(1);
+            moveVisibleSelection(1);
             return true;
         }
         if (event == ftxui::Event::Character('k') || event == ftxui::Event::ArrowUp) {
-            controller_.moveSelection(-1);
+            moveVisibleSelection(-1);
             return true;
         }
         return false;
     });
 
     screen.Loop(root);
-    controller_.setOnStateChanged(nullptr);
-    controller_.cancelActiveOperation();
-    controller_.waitForBackgroundTask();
     return 0;
 }

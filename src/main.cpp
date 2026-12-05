@@ -4,11 +4,52 @@
 #include "Types.h"
 
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <system_error>
+#include <utility>
 
 namespace {
+
+std::string findDataDirFromBase(const std::filesystem::path& startDir) {
+    std::error_code ec;
+    std::filesystem::path current = startDir;
+    for (int depth = 0; depth < 6 && !current.empty(); ++depth) {
+        const std::filesystem::path candidate = current / "data";
+        if (std::filesystem::is_regular_file(candidate / "devices.csv", ec)) {
+            return candidate.string();
+        }
+        const std::filesystem::path parent = current.parent_path();
+        if (parent == current) {
+            break;
+        }
+        current = parent;
+    }
+    return {};
+}
+
+std::string resolveDefaultDataDir(const char* argv0) {
+    std::error_code ec;
+    const std::string fromCwd = findDataDirFromBase(std::filesystem::current_path(ec));
+    if (!fromCwd.empty()) {
+        return fromCwd;
+    }
+    if (argv0 != nullptr && argv0[0] != '\0') {
+        const std::filesystem::path argPath(argv0);
+        if (argPath.has_parent_path()) {
+            const std::filesystem::path exePath = std::filesystem::weakly_canonical(argPath, ec);
+            if (!ec && exePath.has_parent_path()) {
+                const std::string fromExe = findDataDirFromBase(exePath.parent_path());
+                if (!fromExe.empty()) {
+                    return fromExe;
+                }
+            }
+        }
+    }
+    return "data";
+}
 
 void printUsage() {
     std::cout << "Network Monitor (netmonitor) 1.0.0\n"
@@ -61,7 +102,8 @@ int runSmokeCheck(const std::string& dataDir) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    std::string dataDir = "data";
+    std::string dataDir;
+    bool customDataDir = false;
     bool smokeMode = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -78,13 +120,23 @@ int main(int argc, char* argv[]) {
             smokeMode = true;
             continue;
         }
-        if (arg == "--data-dir" && i + 1 < argc) {
+        if (arg == "--data-dir") {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0' || argv[i + 1][0] == '-') {
+                std::cerr << "Missing value for --data-dir\n";
+                printUsage();
+                return 1;
+            }
             dataDir = argv[++i];
+            customDataDir = true;
             continue;
         }
         std::cerr << "Unknown option: " << arg << "\n";
         printUsage();
         return 1;
+    }
+
+    if (!customDataDir) {
+        dataDir = resolveDefaultDataDir(argc > 0 ? argv[0] : nullptr);
     }
 
     try {

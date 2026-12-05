@@ -44,7 +44,12 @@
       "type": "shell",
       "command": "find include src tests -type f \\( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \\) -exec clang-format --dry-run --Werror {} +",
       "windows": {
-        "command": "Get-ChildItem -Path include,src,tests -Recurse -Include *.h,*.hpp,*.cpp | ForEach-Object { clang-format --dry-run --Werror $_.FullName }"
+        "command": "$files = @(Get-ChildItem -Path include,src,tests -Recurse -Include *.h,*.hpp,*.cpp | Select-Object -ExpandProperty FullName); if ($files.Count -gt 0) { Get-Command clang-format -ErrorAction Stop | Out-Null; & clang-format --dry-run --Werror @files; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }",
+        "options": {
+          "shell": {
+            "executable": "powershell.exe"
+          }
+        }
       },
       "problemMatcher": []
     },
@@ -53,7 +58,12 @@
       "type": "shell",
       "command": "find src -type f -name '*.cpp' -exec clang-tidy -p build/debug {} +",
       "windows": {
-        "command": "Get-ChildItem -Path src -Recurse -Filter *.cpp | ForEach-Object { clang-tidy -p build/debug $_.FullName }"
+        "command": "Get-Command clang-tidy -ErrorAction Stop | Out-Null; $db = if (Test-Path build/compile_commands.json) { 'build' } elseif (Test-Path build/debug/compile_commands.json) { 'build/debug' } else { Write-Error 'compile_commands.json not found. Run cmake --preset debug (Ninja) first.'; exit 1 }; $failed = $false; Get-ChildItem -Path src -Recurse -Filter *.cpp | ForEach-Object { & clang-tidy -p $db $_.FullName; if (-not $? -or $LASTEXITCODE -ne 0) { $failed = $true } }; if ($failed) { exit 1 }",
+        "options": {
+          "shell": {
+            "executable": "powershell.exe"
+          }
+        }
       },
       "problemMatcher": []
     }
