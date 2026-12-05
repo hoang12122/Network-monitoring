@@ -296,8 +296,8 @@ bool AppController::startLanDiscovery(const std::string& subnetPrefix, int start
                             const std::string summary =
                                 (cancelRequested_.load() ? "Discovery cancelled: "
                                                          : "Discovery complete: ") +
-                                std::to_string(activeHosts) + " active host(s) on " +
-                                targetSubnet + ".0/24";
+                                std::to_string(activeHosts) + " active host(s) on " + targetSubnet +
+                                ".0/24";
                             syncStateLocked(summary);
                             scanGuard.resetLocked();
                         } catch (const std::exception& ex) {
@@ -362,103 +362,100 @@ bool AppController::startProbeCycle() {
                 }
 
                 try {
-                    workerThread_ =
-                        std::thread([this, enabledDevices = std::move(enabledDevices)]() {
-                            {
-                                ScanningResetGuard scanGuard(appState_, controllerMutex_);
-                                try {
-                                    std::size_t checkedCount = 0;
-                                    for (const NetworkDevice& device : enabledDevices) {
-                                        if (cancelRequested_.load()) {
-                                            break;
+                    workerThread_ = std::thread([this,
+                                                 enabledDevices = std::move(enabledDevices)]() {
+                        {
+                            ScanningResetGuard scanGuard(appState_, controllerMutex_);
+                            try {
+                                std::size_t checkedCount = 0;
+                                for (const NetworkDevice& device : enabledDevices) {
+                                    if (cancelRequested_.load()) {
+                                        break;
+                                    }
+
+                                    {
+                                        std::lock_guard<std::mutex> lock(controllerMutex_);
+                                        const auto current =
+                                            deviceManager_.findById(device.getId());
+                                        if (!current.has_value() || !current->isEnabled() ||
+                                            current->getIpv4() != device.getIpv4()) {
+                                            continue;
                                         }
+                                    }
 
-                                        {
-                                            std::lock_guard<std::mutex> lock(controllerMutex_);
-                                            const auto current =
-                                                deviceManager_.findById(device.getId());
-                                            if (!current.has_value() || !current->isEnabled() ||
-                                                current->getIpv4() != device.getIpv4()) {
-                                                continue;
-                                            }
+                                    const Target pingTarget(device.getIpv4(), 0, Protocol::Icmp,
+                                                            1000);
+                                    const ProbeResult pingResult = pingMonitor_->check(pingTarget);
+
+                                    std::vector<std::uint16_t> portsToScan;
+                                    bool deviceStillValid = false;
+                                    {
+                                        std::lock_guard<std::mutex> lock(controllerMutex_);
+                                        const auto current =
+                                            deviceManager_.findById(device.getId());
+                                        if (current.has_value() && current->isEnabled() &&
+                                            current->getIpv4() == device.getIpv4()) {
+                                            deviceStillValid = true;
+                                            ++checkedCount;
+                                            latestResults_[device.getIpv4()] = pingResult;
+                                            appendProbeHistoryLocked(pingResult);
+                                            alertManager_.processProbeResult(pingResult);
+                                            portsToScan = current->getPorts();
+                                            syncStateLocked("");
                                         }
+                                    }
+                                    if (deviceStillValid) {
+                                        notifyUi();
+                                    }
 
-                                        const Target pingTarget(device.getIpv4(), 0, Protocol::Icmp,
-                                                                1000);
-                                        const ProbeResult pingResult =
-                                            pingMonitor_->check(pingTarget);
+                                    if (deviceStillValid && !cancelRequested_.load() &&
+                                        !portsToScan.empty()) {
+                                        const std::vector<ProbeResult> tcpResults =
+                                            portScanner_->scanPorts(device.getIpv4(), portsToScan);
 
-                                        std::vector<std::uint16_t> portsToScan;
-                                        bool deviceStillValid = false;
+                                        bool committedTcp = false;
                                         {
                                             std::lock_guard<std::mutex> lock(controllerMutex_);
                                             const auto current =
                                                 deviceManager_.findById(device.getId());
                                             if (current.has_value() && current->isEnabled() &&
                                                 current->getIpv4() == device.getIpv4()) {
-                                                deviceStillValid = true;
-                                                ++checkedCount;
-                                                latestResults_[device.getIpv4()] = pingResult;
-                                                appendProbeHistoryLocked(pingResult);
-                                                alertManager_.processProbeResult(pingResult);
-                                                portsToScan = current->getPorts();
+                                                committedTcp = true;
+                                                // Route only ICMP to AlertManager; keep TCP
+                                                // probes in history only.
+                                                for (const ProbeResult& tcpResult : tcpResults) {
+                                                    appendProbeHistoryLocked(tcpResult);
+                                                }
                                                 syncStateLocked("");
                                             }
                                         }
-                                        if (deviceStillValid) {
+                                        if (committedTcp) {
                                             notifyUi();
                                         }
-
-                                        if (deviceStillValid && !cancelRequested_.load() &&
-                                            !portsToScan.empty()) {
-                                            const std::vector<ProbeResult> tcpResults =
-                                                portScanner_->scanPorts(device.getIpv4(),
-                                                                        portsToScan);
-
-                                            bool committedTcp = false;
-                                            {
-                                                std::lock_guard<std::mutex> lock(controllerMutex_);
-                                                const auto current =
-                                                    deviceManager_.findById(device.getId());
-                                                if (current.has_value() && current->isEnabled() &&
-                                                    current->getIpv4() == device.getIpv4()) {
-                                                    committedTcp = true;
-                                                    // Route only ICMP to AlertManager; keep TCP
-                                                    // probes in history only.
-                                                    for (const ProbeResult& tcpResult :
-                                                         tcpResults) {
-                                                        appendProbeHistoryLocked(tcpResult);
-                                                    }
-                                                    syncStateLocked("");
-                                                }
-                                            }
-                                            if (committedTcp) {
-                                                notifyUi();
-                                            }
-                                        }
                                     }
-
-                                    std::lock_guard<std::mutex> lock(controllerMutex_);
-                                    const std::string summary =
-                                        (cancelRequested_.load() ? "Probe cycle cancelled after "
-                                                                 : "Probe cycle complete: ") +
-                                        std::to_string(checkedCount) + " device(s) checked.";
-                                    syncStateLocked(summary);
-                                    scanGuard.resetLocked();
-                                } catch (const std::exception& ex) {
-                                    std::lock_guard<std::mutex> lock(controllerMutex_);
-                                    appState_.setStatusMessage(std::string("Probe error: ") +
-                                                               ex.what());
-                                    scanGuard.resetLocked();
-                                } catch (...) {
-                                    std::lock_guard<std::mutex> lock(controllerMutex_);
-                                    appState_.setStatusMessage("Probe error: unknown exception.");
-                                    scanGuard.resetLocked();
                                 }
-                            }
 
-                            notifyUi();
-                        });
+                                std::lock_guard<std::mutex> lock(controllerMutex_);
+                                const std::string summary =
+                                    (cancelRequested_.load() ? "Probe cycle cancelled after "
+                                                             : "Probe cycle complete: ") +
+                                    std::to_string(checkedCount) + " device(s) checked.";
+                                syncStateLocked(summary);
+                                scanGuard.resetLocked();
+                            } catch (const std::exception& ex) {
+                                std::lock_guard<std::mutex> lock(controllerMutex_);
+                                appState_.setStatusMessage(std::string("Probe error: ") +
+                                                           ex.what());
+                                scanGuard.resetLocked();
+                            } catch (...) {
+                                std::lock_guard<std::mutex> lock(controllerMutex_);
+                                appState_.setStatusMessage("Probe error: unknown exception.");
+                                scanGuard.resetLocked();
+                            }
+                        }
+
+                        notifyUi();
+                    });
                     started = true;
                 } catch (const std::exception& ex) {
                     std::lock_guard<std::mutex> lock(controllerMutex_);
