@@ -1,22 +1,85 @@
 #include "StatisticsManager.h"
 
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace {
+
+// Only responding probes with a real RTT value count for min/max/mean.
+bool hasValidRtt(const ProbeResult& result) {
+    double rtt = result.getRttMs();
+    return result.getStatus() == ProbeStatus::Responding && std::isfinite(rtt) && rtt >= 0;
+}
+
+} // namespace
+
 NetworkStats
 StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
                            const std::map<std::string, ProbeResult>& latestResults) const {
-    // TODO(TV5): Compute total/online/offline counts, response rate, and mean/min/max RTT.
-    static_cast<void>(devices);
-    static_cast<void>(latestResults);
-    return NetworkStats{};
+    std::set<std::string> seenIps;
+    std::vector<ProbeResult> results;
+    std::size_t online = 0;
+    std::size_t offline = 0;
+    for (const NetworkDevice& device : devices) {
+        if (!seenIps.insert(device.getIpv4()).second) {
+            continue; // same IPv4 listed twice: count it once
+        }
+        if (!device.isEnabled()) {
+            continue; // disabled devices only count in the total
+        }
+        auto it = latestResults.find(device.getIpv4());
+        if (it == latestResults.end()) {
+            continue; // not probed yet: neither online nor offline
+        }
+        results.push_back(it->second);
+        if (it->second.getStatus() == ProbeStatus::Responding) {
+            online++;
+        } else {
+            offline++;
+        }
+    }
+
+    double minRtt = -1.0;
+    double maxRtt = -1.0;
+    for (const ProbeResult& result : results) {
+        if (!hasValidRtt(result)) {
+            continue;
+        }
+        double rtt = result.getRttMs();
+        if (minRtt < 0 || rtt < minRtt) {
+            minRtt = rtt;
+        }
+        if (rtt > maxRtt) {
+            maxRtt = rtt;
+        }
+    }
+
+    return NetworkStats(seenIps.size(), online, offline, results.size(), online,
+                        computeResponseRate(results), computeMeanRtt(results), minRtt, maxRtt);
 }
 
 double StatisticsManager::computeMeanRtt(const std::vector<ProbeResult>& results) const {
-    // TODO(TV5): Compute average RTT over responding samples with rttMs >= 0.0; -1.0 if none.
-    static_cast<void>(results);
-    return -1.0;
+    double total = 0.0;
+    int count = 0;
+    for (const ProbeResult& result : results) {
+        if (hasValidRtt(result)) {
+            total += result.getRttMs();
+            count++;
+        }
+    }
+    if (count == 0) {
+        return -1.0;
+    }
+    return total / count;
 }
 
 double StatisticsManager::computeResponseRate(const std::vector<ProbeResult>& results) const {
-    // TODO(TV5): Compute percentage (0.0-100.0) of responding probes; 0.0 if empty.
-    static_cast<void>(results);
-    return 0.0;
+    if (results.empty()) {
+        return 0.0;
+    }
+    auto responding = std::count_if(results.begin(), results.end(), [](const ProbeResult& r) {
+        return r.getStatus() == ProbeStatus::Responding;
+    });
+    return 100.0 * static_cast<double>(responding) / static_cast<double>(results.size());
 }
