@@ -8,10 +8,10 @@
 #include <vector>
 
 #if defined(_WIN32)
+#include <icmpapi.h>
+#include <iphlpapi.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
-#include <iphlpapi.h>
-#include <icmpapi.h>
 #pragma comment(lib, "iphlpapi.lib")
 #pragma comment(lib, "ws2_32.lib")
 #else
