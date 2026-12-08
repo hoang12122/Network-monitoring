@@ -8,10 +8,16 @@
 #include <vector>
 
 #if defined(_WIN32)
-#include <icmpapi.h>
-#include <iphlpapi.h>
+// clang-format off
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
+#include <icmpapi.h>
+// clang-format on
 #pragma comment(lib, "iphlpapi.lib")
 #pragma comment(lib, "ws2_32.lib")
 #else
@@ -24,7 +30,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
-
 // Gui goi tin ICMP Echo that bang ham he dieu hanh:
 //   - Windows: IcmpSendEcho (Iphlpapi), khong can quyen quan tri.
 //   - Linux / macOS: raw ICMP socket (SOCK_RAW), can quyen root hoac
