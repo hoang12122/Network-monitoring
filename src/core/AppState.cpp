@@ -57,58 +57,84 @@ AppSnapshot AppState::snapshot() const {
 }
 
 void AppState::setDevices(const std::vector<NetworkDevice>& devices) {
-    // TODO(TV2): Lock mutex_, update devices_, and clamp selectedIndex_.
-    static_cast<void>(devices);
+    std::lock_guard<std::mutex> lock(mutex_);
+    devices_ = devices;
+    if (devices_.empty()) {
+        selectedIndex_ = 0;
+    } else if (selectedIndex_ >= devices_.size()) {
+        selectedIndex_ = devices_.size() - 1;
+    }
 }
 
 void AppState::updateProbeResult(const ProbeResult& result) {
-    // TODO(TV2): Lock mutex_, update latestProbes_, and append to recentProbes_.
-    static_cast<void>(result);
+    std::lock_guard<std::mutex> lock(mutex_);
+    latestProbes_[result.getIpAddress()] = result;
+    recentProbes_.push_back(result);
 }
 
 void AppState::setLatestProbes(const std::map<std::string, ProbeResult>& probes) {
-    // TODO(TV2): Lock mutex_ and replace latestProbes_.
-    static_cast<void>(probes);
+    std::lock_guard<std::mutex> lock(mutex_);
+    latestProbes_ = probes;
 }
 
 void AppState::setRecentProbes(const std::vector<ProbeResult>& probes) {
-    // TODO(TV2): Lock mutex_ and replace recentProbes_.
-    static_cast<void>(probes);
+    std::lock_guard<std::mutex> lock(mutex_);
+    recentProbes_ = probes;
 }
 
 void AppState::setAlerts(const std::vector<AlertRecord>& alerts) {
-    // TODO(TV2): Lock mutex_ and replace alerts_.
-    static_cast<void>(alerts);
+    std::lock_guard<std::mutex> lock(mutex_);
+    alerts_ = alerts;
 }
 
 void AppState::setStats(const NetworkStats& stats) {
-    // TODO(TV2): Lock mutex_ and replace stats_.
-    static_cast<void>(stats);
+    std::lock_guard<std::mutex> lock(mutex_);
+    stats_ = stats;
 }
 
 void AppState::setScanning(bool scanning) {
-    // TODO(TV2): Lock mutex_ and update scanning_.
-    static_cast<void>(scanning);
+    std::lock_guard<std::mutex> lock(mutex_);
+    scanning_ = scanning;
 }
 
 void AppState::setStatusMessage(const std::string& message) {
-    // TODO(TV2): Lock mutex_ and update statusMessage_.
-    static_cast<void>(message);
+    std::lock_guard<std::mutex> lock(mutex_);
+    statusMessage_ = message;
 }
 
 void AppState::setActiveSubnet(const std::string& subnet) {
-    // TODO(TV2): Lock mutex_ and update activeSubnet_.
-    static_cast<void>(subnet);
+    std::lock_guard<std::mutex> lock(mutex_);
+    activeSubnet_ = subnet;
 }
 
 void AppState::setSelectedIndex(std::size_t index) {
-    // TODO(TV2): Lock mutex_ and clamp selectedIndex_ to valid device bounds.
-    static_cast<void>(index);
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (devices_.empty()) {
+        selectedIndex_ = 0;
+    } else if (index >= devices_.size()) {
+        selectedIndex_ = devices_.size() - 1;
+    } else {
+        selectedIndex_ = index;
+    }
 }
 
 void AppState::moveSelection(int delta) {
-    // TODO(TV2): Lock mutex_ and move selectedIndex_ safely within [0, devices_.size() - 1].
-    static_cast<void>(delta);
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (devices_.empty()) {
+        selectedIndex_ = 0;
+        return;
+    }
+    const std::size_t maxIdx = devices_.size() - 1;
+    if (selectedIndex_ > maxIdx) {
+        selectedIndex_ = maxIdx;
+    }
+    if (delta > 0) {
+        const auto step = static_cast<std::size_t>(delta);
+        selectedIndex_ = (maxIdx - selectedIndex_ < step) ? maxIdx : (selectedIndex_ + step);
+    } else if (delta < 0) {
+        const std::size_t step = static_cast<std::size_t>(-(delta + 1)) + 1U;
+        selectedIndex_ = (selectedIndex_ > step) ? (selectedIndex_ - step) : 0U;
+    }
 }
 
 bool AppState::isScanning() const {
