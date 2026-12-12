@@ -1,64 +1,123 @@
 #include "DeviceManager.h"
 
+#include <algorithm>
+#include <cctype>
+#include <stdexcept>
+#include <utility>
+
+namespace {
+
+bool isBlankText(const std::string& text) {
+    return std::all_of(text.begin(), text.end(),
+                       [](unsigned char ch) { return std::isspace(ch) != 0; });
+}
+
+std::string toLowerAscii(const std::string& text) {
+    std::string lowered = text;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return lowered;
+}
+
+} // namespace
+
 NetworkDevice DeviceManager::addDevice(const std::string& name, const std::string& ipv4,
                                        const std::vector<std::uint16_t>& ports, bool enabled,
                                        const std::string& notes) {
-    // TODO(TV2): Assign nextId_, prevent duplicate IPv4, store device, and return it.
-    static_cast<void>(name);
-    static_cast<void>(ipv4);
-    static_cast<void>(ports);
-    static_cast<void>(enabled);
-    static_cast<void>(notes);
-    return NetworkDevice{};
+    NetworkDevice device(nextId_, name, ipv4, ports, enabled, notes);
+    if (findByIp(ipv4).has_value()) {
+        throw std::invalid_argument("Duplicate IPv4 address: " + ipv4);
+    }
+    ++nextId_;
+    devices_.push_back(device);
+    return device;
 }
 
 bool DeviceManager::addExistingDevice(const NetworkDevice& device) {
-    // TODO(TV2): Insert loaded device if ID and IPv4 are unique; advance nextId_.
-    static_cast<void>(device);
-    return false;
+    if (device.getId() <= 0 || isBlankText(device.getName()) ||
+        !NetworkDevice::isValidIPv4(device.getIpv4())) {
+        return false;
+    }
+    if (findById(device.getId()).has_value() || findByIp(device.getIpv4()).has_value()) {
+        return false;
+    }
+    devices_.push_back(device);
+    if (device.getId() >= nextId_) {
+        nextId_ = device.getId() + 1;
+    }
+    return true;
 }
 
 bool DeviceManager::updateDevice(int id, const std::string& name, const std::string& ipv4,
                                  const std::vector<std::uint16_t>& ports, bool enabled,
                                  const std::string& notes) {
-    // TODO(TV2): Update matching device by ID while validating name and unique IPv4.
-    static_cast<void>(id);
-    static_cast<void>(name);
-    static_cast<void>(ipv4);
-    static_cast<void>(ports);
-    static_cast<void>(enabled);
-    static_cast<void>(notes);
-    return false;
+    const auto it = std::find_if(devices_.begin(), devices_.end(),
+                                 [id](const NetworkDevice& d) { return d.getId() == id; });
+    if (it == devices_.end()) {
+        return false;
+    }
+    NetworkDevice updated(id, name, ipv4, ports, enabled, notes);
+    for (const NetworkDevice& existing : devices_) {
+        if (existing.getId() != id && existing.getIpv4() == ipv4) {
+            throw std::invalid_argument("Duplicate IPv4 address: " + ipv4);
+        }
+    }
+    *it = std::move(updated);
+    return true;
 }
 
 bool DeviceManager::removeDevice(int id) {
-    // TODO(TV2): Remove device with matching ID and return true if found.
-    static_cast<void>(id);
-    return false;
+    const auto it = std::find_if(devices_.begin(), devices_.end(),
+                                 [id](const NetworkDevice& d) { return d.getId() == id; });
+    if (it == devices_.end()) {
+        return false;
+    }
+    devices_.erase(it);
+    return true;
 }
 
 bool DeviceManager::removeByIp(const std::string& ipv4) {
-    // TODO(TV2): Remove device with matching IPv4 and return true if found.
-    static_cast<void>(ipv4);
-    return false;
+    const auto it = std::find_if(devices_.begin(), devices_.end(),
+                                 [&ipv4](const NetworkDevice& d) { return d.getIpv4() == ipv4; });
+    if (it == devices_.end()) {
+        return false;
+    }
+    devices_.erase(it);
+    return true;
 }
 
 std::optional<NetworkDevice> DeviceManager::findById(int id) const {
-    // TODO(TV2): Return matching NetworkDevice or std::nullopt.
-    static_cast<void>(id);
-    return std::nullopt;
+    const auto it = std::find_if(devices_.begin(), devices_.end(),
+                                 [id](const NetworkDevice& d) { return d.getId() == id; });
+    if (it == devices_.end()) {
+        return std::nullopt;
+    }
+    return *it;
 }
 
 std::optional<NetworkDevice> DeviceManager::findByIp(const std::string& ipv4) const {
-    // TODO(TV2): Return matching NetworkDevice or std::nullopt.
-    static_cast<void>(ipv4);
-    return std::nullopt;
+    const auto it = std::find_if(devices_.begin(), devices_.end(),
+                                 [&ipv4](const NetworkDevice& d) { return d.getIpv4() == ipv4; });
+    if (it == devices_.end()) {
+        return std::nullopt;
+    }
+    return *it;
 }
 
 std::vector<NetworkDevice> DeviceManager::search(const std::string& query) const {
-    // TODO(TV2): Case-insensitive substring search across name, ipv4, and notes.
-    static_cast<void>(query);
-    return {};
+    if (query.empty()) {
+        return devices_;
+    }
+    const std::string needle = toLowerAscii(query);
+    std::vector<NetworkDevice> matches;
+    for (const NetworkDevice& dev : devices_) {
+        if (toLowerAscii(dev.getName()).find(needle) != std::string::npos ||
+            toLowerAscii(dev.getIpv4()).find(needle) != std::string::npos ||
+            toLowerAscii(dev.getNotes()).find(needle) != std::string::npos) {
+            matches.push_back(dev);
+        }
+    }
+    return matches;
 }
 
 std::vector<NetworkDevice> DeviceManager::listAll() const {
@@ -66,8 +125,13 @@ std::vector<NetworkDevice> DeviceManager::listAll() const {
 }
 
 std::vector<NetworkDevice> DeviceManager::listEnabled() const {
-    // TODO(TV2): Return only devices where isEnabled() is true.
-    return {};
+    std::vector<NetworkDevice> enabled;
+    for (const NetworkDevice& dev : devices_) {
+        if (dev.isEnabled()) {
+            enabled.push_back(dev);
+        }
+    }
+    return enabled;
 }
 
 std::size_t DeviceManager::count() const {

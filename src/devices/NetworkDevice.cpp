@@ -1,18 +1,65 @@
 #include "NetworkDevice.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstddef>
+#include <stdexcept>
+
+namespace {
+
+bool isBlankText(const std::string& text) {
+    return std::all_of(text.begin(), text.end(),
+                       [](unsigned char ch) { return std::isspace(ch) != 0; });
+}
+
+} // namespace
+
 NetworkDevice::NetworkDevice() = default;
 
 NetworkDevice::NetworkDevice(int id, const std::string& name, const std::string& ipv4,
                              const std::vector<std::uint16_t>& ports, bool enabled,
                              const std::string& notes)
-    : id_(id), name_(name), ipv4_(ipv4), ports_(ports), enabled_(enabled), notes_(notes) {
-    // TODO(TV2): Validate non-empty name and IPv4 format; throw std::invalid_argument on error.
+    : id_(id), ports_(ports), enabled_(enabled), notes_(notes) {
+    setName(name);
+    setIpv4(ipv4);
 }
 
 bool NetworkDevice::isValidIPv4(const std::string& ip) {
-    // TODO(TV2): Validate 4 decimal octets (0-255) without leading zeros or invalid characters.
-    static_cast<void>(ip);
-    return false;
+    if (ip.empty()) {
+        return false;
+    }
+    int octets = 0;
+    std::size_t start = 0;
+    while (start <= ip.size()) {
+        const std::size_t dot = ip.find('.', start);
+        const std::size_t len = (dot == std::string::npos) ? (ip.size() - start) : (dot - start);
+        if (len == 0 || len > 3) {
+            return false;
+        }
+        if (len > 1 && ip[start] == '0') {
+            return false;
+        }
+        int value = 0;
+        for (std::size_t i = 0; i < len; ++i) {
+            const char ch = ip[start + i];
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+            value = value * 10 + (ch - '0');
+        }
+        if (value > 255) {
+            return false;
+        }
+        ++octets;
+        if (octets > 4) {
+            return false;
+        }
+        if (dot == std::string::npos) {
+            break;
+        }
+        start = dot + 1;
+    }
+    return octets == 4;
 }
 
 int NetworkDevice::getId() const {
@@ -44,12 +91,16 @@ void NetworkDevice::setId(int id) {
 }
 
 void NetworkDevice::setName(const std::string& name) {
-    // TODO(TV2): Reject empty or whitespace-only names with std::invalid_argument.
+    if (isBlankText(name)) {
+        throw std::invalid_argument("Device name must not be empty or whitespace.");
+    }
     name_ = name;
 }
 
 void NetworkDevice::setIpv4(const std::string& ipv4) {
-    // TODO(TV2): Validate IPv4 via isValidIPv4() and throw std::invalid_argument if invalid.
+    if (!isValidIPv4(ipv4)) {
+        throw std::invalid_argument("Invalid IPv4 address: " + ipv4);
+    }
     ipv4_ = ipv4;
 }
 
