@@ -9,7 +9,9 @@
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#if defined(_MSC_VER)
 #pragma comment(lib, "ws2_32.lib")
+#endif
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -170,15 +172,36 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
                     : ("Loi khi ket noi TCP, ma loi " + std::to_string(connectError)));
     }
 
+#if !defined(_WIN32)
+    // FD_SET ghi vao mang bit co kich thuoc co dinh FD_SETSIZE; truyen fd
+    // >= FD_SETSIZE vao FD_SET la hanh vi khong xac dinh (co the ghi tran
+    // bo nho). Chi can kiem tra tren POSIX vi Winsock's fd_set la mang
+    // SOCKET dong, khong bi gioi han nay.
+    if (sock >= FD_SETSIZE) {
+        closeSocket(sock);
+        return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
+                           currentIsoTimestamp(),
+                           "File descriptor vuot qua FD_SETSIZE, khong the dung select()");
+    }
+#endif
+
     fd_set writeSet;
     FD_ZERO(&writeSet);
     FD_SET(sock, &writeSet);
+
+    // Tren Windows, mot ket noi khong dong bo that bai (vd bi tu choi)
+    // duoc bao qua exceptfds thay vi writefds - neu khong truyen exceptSet
+    // vao select(), no se khong bao gio bao san sang va select() se cho
+    // het toan bo timeoutMs roi tra nham Timeout thay vi Refused.
+    fd_set exceptSet;
+    FD_ZERO(&exceptSet);
+    FD_SET(sock, &exceptSet);
 
     timeval tv{};
     tv.tv_sec = timeoutMs / 1000;
     tv.tv_usec = (timeoutMs % 1000) * 1000;
 
-    const int selectResult = select(selectNfds(sock), nullptr, &writeSet, nullptr, &tv);
+    const int selectResult = select(selectNfds(sock), nullptr, &writeSet, &exceptSet, &tv);
 
     if (selectResult == 0) {
         closeSocket(sock);
@@ -197,11 +220,18 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
 
     int socketError = 0;
     socklen_t errorLen = sizeof(socketError);
-    getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&socketError), &errorLen);
+    const int getsockoptResult =
+        getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&socketError), &errorLen);
 
     const double elapsedMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     closeSocket(sock);
+
+    if (getsockoptResult != 0) {
+        return ProbeResult(
+            ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0, currentIsoTimestamp(),
+            "getsockopt(SO_ERROR) that bai, ma loi " + std::to_string(lastSocketError()));
+    }
 
     if (socketError == 0) {
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Responding, elapsedMs,

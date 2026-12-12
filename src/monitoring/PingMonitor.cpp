@@ -18,8 +18,10 @@
 #include <iphlpapi.h>
 #include <icmpapi.h>
 // clang-format on
+#if defined(_MSC_VER)
 #pragma comment(lib, "iphlpapi.lib")
 #pragma comment(lib, "ws2_32.lib")
+#endif
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -29,6 +31,9 @@
 #include <netinet/ip_icmp.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#include <atomic>
+#include <system_error>
 #endif
 // Gui goi tin ICMP Echo that bang ham he dieu hanh:
 //   - Windows: IcmpSendEcho (Iphlpapi), khong can quyen quan tri.
@@ -107,10 +112,16 @@ ProbeResult PingMonitor::check(const Target& target) {
         }
     } else {
         const DWORD err = GetLastError();
-        if (err == IP_REQ_TIMED_OUT) {
+        // IP_REQ_TIMED_OUT va cac ma "khong toi duoc dich/trung gian" (host
+        // unreachable, net unreachable, TTL het han giua duong) deu la bieu
+        // hien cua "khong co phan hoi", KHONG phai loi noi bo cua chuong
+        // trinh - nen xep chung vao NoReply thay vi Error.
+        if (err == IP_REQ_TIMED_OUT || err == IP_DEST_HOST_UNREACHABLE ||
+            err == IP_DEST_NET_UNREACHABLE || err == IP_TTL_EXPIRED_TRANSIT) {
             result = ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::NoReply,
                                  -1.0, currentIsoTimestamp(),
-                                 "Khong nhan duoc phan hoi trong thoi gian cho (timeout)");
+                                 "Khong nhan duoc phan hoi hoac muc tieu khong the toi (ma: " +
+                                     std::to_string(err) + ")");
         } else {
             result = ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::Error,
                                  -1.0, currentIsoTimestamp(),
@@ -204,6 +215,22 @@ unsigned short icmpChecksum(const void* data, int length) {
     return static_cast<unsigned short>(~sum);
 }
 
+std::string posixSocketErrorMessage(int errnoValue) {
+    // std::strerror khong dam bao an toan da luong (tra ve con tro vao
+    // buffer tinh dung chung) - voi LANScanner chay toi 32 luong goi
+    // check() song song, dung std::error_code de lay thong diep loi an
+    // toan hon.
+    return std::error_code(errnoValue, std::generic_category()).message();
+}
+
+std::uint16_t nextEchoSequence() {
+    // Dung bo dem nguyen tu rieng cho moi lan goi check(), thay vi hang so
+    // co dinh = 1, de phan biet duoc cac lan ping khac nhau khi nhieu
+    // luong cung gui di dong thoi.
+    static std::atomic<std::uint16_t> counter{0};
+    return counter.fetch_add(1, std::memory_order_relaxed);
+}
+
 } // namespace
 
 ProbeResult PingMonitor::check(const Target& target) {
@@ -222,24 +249,18 @@ ProbeResult PingMonitor::check(const Target& target) {
         // Thieu quyen root / CAP_NET_RAW. Ghi ro de nhom biet can cap quyen
         // he thong (xem docs/architecture.md), KHONG tu fallback sang gia
         // lap ket qua o day.
-        return ProbeResult(
-            ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::Error, -1.0,
-            currentIsoTimestamp(),
-            std::string("Khong the tao raw ICMP socket (can quyen root / CAP_NET_RAW): ") +
-                std::strerror(errno));
+        return ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::Error, -1.0,
+                           currentIsoTimestamp(),
+                           "Khong the tao raw ICMP socket (can quyen root / CAP_NET_RAW): " +
+                               posixSocketErrorMessage(errno));
     }
-
-    timeval tv{};
-    tv.tv_sec = timeoutMs / 1000;
-    tv.tv_usec = (timeoutMs % 1000) * 1000;
-    setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
     unsigned char packet[kIcmpPacketSize] = {};
     packet[0] = static_cast<unsigned char>(ICMP_ECHO); // type
     packet[1] = 0;                                     // code
 
     const std::uint16_t echoId = static_cast<std::uint16_t>(getpid() & 0xFFFF);
-    const std::uint16_t echoSeq = 1;
+    const std::uint16_t echoSeq = nextEchoSequence();
     std::memcpy(packet + 4, &echoId, sizeof(echoId));
     std::memcpy(packet + 6, &echoSeq, sizeof(echoSeq));
     std::memcpy(packet + kIcmpHeaderSize, "lanmon-ping-payload", 20);
@@ -248,12 +269,12 @@ ProbeResult PingMonitor::check(const Target& target) {
     std::memcpy(packet + 2, &checksum, sizeof(checksum));
 
     const auto start = std::chrono::steady_clock::now();
+    const auto deadline = start + std::chrono::milliseconds(timeoutMs);
 
     const ssize_t sent = sendto(sockfd, packet, kIcmpPacketSize, 0,
                                 reinterpret_cast<sockaddr*>(&destAddr), sizeof(destAddr));
     if (sent < 0) {
-        const std::string detail =
-            std::string("Gui goi tin ICMP that bai: ") + std::strerror(errno);
+        const std::string detail = "Gui goi tin ICMP that bai: " + posixSocketErrorMessage(errno);
         close(sockfd);
         return ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::Error, -1.0,
                            currentIsoTimestamp(), detail);
@@ -264,17 +285,39 @@ ProbeResult PingMonitor::check(const Target& target) {
     socklen_t fromLen = sizeof(fromAddr);
 
     while (true) {
+        // Kiem tra han chot tong the bang steady_clock truoc moi lan doc,
+        // vi SO_RCVTIMEO chi gioi han tung lan goi recvfrom() rieng le -
+        // neu lien tuc nhan duoc goi tin ICMP "khong phai cua minh" (rat de
+        // xay ra khi nhieu luong cung mo raw socket), vong lap co the chay
+        // vuot qua timeoutMs ma khong bao gio thoat neu khong co kiem tra
+        // nay.
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            close(sockfd);
+            return ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::NoReply,
+                               -1.0, currentIsoTimestamp(),
+                               "Khong nhan duoc phan hoi trong thoi gian cho (timeout)");
+        }
+
+        const auto remainingMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        timeval remainingTv{};
+        remainingTv.tv_sec = static_cast<long>(remainingMs / 1000);
+        remainingTv.tv_usec = static_cast<long>((remainingMs % 1000) * 1000);
+        setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &remainingTv, sizeof(remainingTv));
+
         const ssize_t received = recvfrom(sockfd, buffer, sizeof(buffer), 0,
                                           reinterpret_cast<sockaddr*>(&fromAddr), &fromLen);
         if (received < 0) {
             const bool timedOut = (errno == EWOULDBLOCK || errno == EAGAIN);
+            if (timedOut) {
+                continue; // Quay lai dau vong lap de kiem tra deadline o tren.
+            }
             const std::string detail =
-                timedOut ? "Khong nhan duoc phan hoi trong thoi gian cho (timeout)"
-                         : (std::string("Loi khi nhan phan hoi ICMP: ") + std::strerror(errno));
+                "Loi khi nhan phan hoi ICMP: " + posixSocketErrorMessage(errno);
             close(sockfd);
-            return ProbeResult(ipAddress, target.getPort(), Protocol::Icmp,
-                               timedOut ? ProbeStatus::NoReply : ProbeStatus::Error, -1.0,
-                               currentIsoTimestamp(), detail);
+            return ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::Error,
+                               -1.0, currentIsoTimestamp(), detail);
         }
 
         // Socket SOCK_RAW + IPPROTO_ICMP tra ve ca IP header phia truoc
@@ -284,17 +327,30 @@ ProbeResult PingMonitor::check(const Target& target) {
             continue;
         }
         const int ipHeaderLen = (buffer[0] & 0x0F) * 4;
+        if (ipHeaderLen < 20) {
+            continue; // IP header ngan hon toi thieu hop le (RFC 791) - bo qua.
+        }
         if (static_cast<std::size_t>(received) <
             static_cast<std::size_t>(ipHeaderLen) + kIcmpHeaderSize) {
             continue; // Goi tin qua ngan de la ICMP hop le, cho goi tiep theo.
         }
 
+        // Raw ICMP socket nhan TAT CA goi ICMP den may (khong loc theo
+        // dich), nen khi nhieu luong (LANScanner toi 32 luong) cung dang do
+        // dong thoi, phai khop dia chi nguon voi dung muc tieu dang do -
+        // neu khong se de nhan nham phan hoi danh cho muc tieu khac.
+        if (fromAddr.sin_addr.s_addr != destAddr.sin_addr.s_addr) {
+            continue;
+        }
+
         const unsigned char* icmpReply = buffer + ipHeaderLen;
         const unsigned char replyType = icmpReply[0];
         std::uint16_t replyId = 0;
+        std::uint16_t replySeq = 0;
         std::memcpy(&replyId, icmpReply + 4, sizeof(replyId));
+        std::memcpy(&replySeq, icmpReply + 6, sizeof(replySeq));
 
-        if (replyType == ICMP_ECHOREPLY && replyId == echoId) {
+        if (replyType == ICMP_ECHOREPLY && replyId == echoId && replySeq == echoSeq) {
             const double elapsedMs =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                     .count();
@@ -302,8 +358,7 @@ ProbeResult PingMonitor::check(const Target& target) {
             return ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::Responding,
                                elapsedMs, currentIsoTimestamp(), "Phan hoi ICMP hop le");
         }
-        // Khong phai goi tin cua minh (vd ICMP tu tien trinh khac tren may) ->
-        // doc tiep cho den khi het timeout cua socket.
+        // Khong phai goi tin cua minh -> doc tiep cho den khi het deadline.
     }
 }
 
@@ -326,8 +381,10 @@ std::string PingMonitor::detectLocalSubnetPrefix() {
         }
 
         const auto* sockAddr = reinterpret_cast<sockaddr_in*>(ifa->ifa_addr);
-        char ipStr[INET_ADDRSTRLEN];
-        inet_ntop(AF_INET, &sockAddr->sin_addr, ipStr, sizeof(ipStr));
+        char ipStr[INET_ADDRSTRLEN] = {};
+        if (inet_ntop(AF_INET, &sockAddr->sin_addr, ipStr, sizeof(ipStr)) == nullptr) {
+            continue;
+        }
 
         const std::string ipText(ipStr);
         const auto lastDot = ipText.find_last_of('.');
