@@ -55,7 +55,7 @@
   <text x="532" y="50" class="mono" font-size="10.5" font-weight="600" fill="#58A6FF">DEVICES · src/devices/</text>
   <text x="532" y="72" class="mono" font-size="13.5" font-weight="600" fill="#F0F6FC">DeviceManager</text>
   <text x="532" y="92" class="mono" font-size="10.5" fill="#9EA7B3">NetworkDevice CRUD</text>
-  <text x="532" y="110" class="mono" font-size="10.5" fill="#3FB950">IPv4 &amp; allowlist guard</text>
+  <text x="532" y="110" class="mono" font-size="10.5" fill="#3FB950">IPv4 &amp; duplicate guard</text>
 
   <rect x="516" y="148" width="188" height="112" rx="8" fill="#121822" stroke="#2B3547" stroke-width="1"/>
   <text x="532" y="170" class="mono" font-size="10.5" font-weight="600" fill="#58A6FF">SCANNING · src/scanning/</text>

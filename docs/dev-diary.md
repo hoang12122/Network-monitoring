@@ -2,7 +2,7 @@
 
 Học phần: Lập trình C++ (`INT1339`, 3 tín chỉ) | Nhóm 2 | Kho lưu trữ: `hoang12122/Network-monitoring`
 
-Cập nhật: 05/12/2026 tại commit `dcfe14b` trên nhánh `main` (73 tệp đang theo dõi).
+Cập nhật: 13/12/2026 trên nhánh phát triển cuối kỳ (73 tệp đang theo dõi, đủ cả 5 phân hệ và 46 ca kiểm thử GoogleTest).
 
 ## Phạm vi và tiêu chí chấm điểm
 
@@ -79,25 +79,30 @@ bỏ điều kiện `hashFiles`, tách các bước `pwsh`, tạm bỏ `--preset
 Cùng ngày, `TV4` (`@ntha152300`) hoàn thiện và gộp PR #14 (`ea4858d`, gồm `0deb539`) cho 4 tệp
 `AlertRecord`, `AlertManager`, `LANScanner` và `PortScanner` (0 `// TODO` còn lại ở phân hệ `TV4`).
 Sau đó `TV1` gộp PR #18 (`c6992ad`, gồm `7a2a2c8`) để chỉ định tuyến kết quả `ICMP` vào
-`AlertManager`, giữ kết quả quét cổng `TCP` trong lịch sử probe nhằm tránh cảnh báo sai.
+`AlertManager`, giữ kết quả quét cổng `TCP` trong lịch sử đo nhằm tránh cảnh báo sai.
 
-Khi rà mã nguồn `TV4` trên `main` (`dcfe14b`), `TV1` ghi nhận ba nhóm điểm cần trao đổi với
-`TV4` (`@ntha152300`) và `TV3`: nguy cơ `std::terminate()` nếu tạo luồng ném ngoại lệ trong
-`LANScanner` / `PortScanner`, kiểm tra IPv4 có số `0` ở đầu, cổng `0` và thống nhất quy ước
-đầu vào không hợp lệ trước khi `TV3` viết `tests/scan_alert_cases.cpp`, cùng việc sửa tự chèn
-key IP với giá trị `0` khi phục hồi, làm rõ quy ước `timestamp_` và thêm hàm dọn theo IP ở `AlertManager`.
+Khi kiểm tra mã nguồn `TV4` trên `main` (`dcfe14b`), `TV1` ghi nhận ba nhóm điểm cần trao đổi với `TV4` (`@ntha152300`) và `TV3`:
+- Ghép luồng an toàn trong `LANScanner` và `PortScanner` để tránh `std::terminate()` nếu tạo luồng ném ngoại lệ.
+- Kiểm tra IPv4 có số `0` ở đầu và cổng `0`, đồng thời thống nhất quy ước đầu vào sai trước khi `TV3` viết `tests/scan_alert_cases.cpp`.
+- Trong `AlertManager`, tránh tự chèn khóa IP giá trị `0` khi phục hồi, làm rõ quy ước `timestamp_` và thêm hàm dọn cảnh báo theo IP.
 
 Với phân hệ `TV5`, `@mi2-dangtq` mở PR #15 (`feat/tv5-storage-stats`) cài đặt `StorageService`,
 `StatisticsManager` và `data/devices.csv`. `TV1` đã duyệt và trả trạng thái `CHANGES_REQUESTED`
-tại commit `e3de362` trên nhánh PR #15; tác giả đã đẩy bản sửa `3448177`, đang chờ kiểm tra lại.
+tại commit `e3de362` trên nhánh PR #15. Tác giả đã đẩy bản sửa `3448177` để kiểm tra lại.
 
 ### 05/12: Gia cố `AppController` / `Dashboard` và đồng bộ cấu hình biên dịch / CI (PR #19)
 
-`TV1` gộp PR #19 (`dcfe14b`, gồm `f2e1ab2`, `b7602a1`, `6bdf9d3`, `cd6a274`): thu hẹp cờ cảnh báo
-`/W4` và `-Wall -Wextra -Wpedantic` vào mục tiêu dự án trong `CMakeLists.txt` (thêm
-`NETMON_WARNINGS_AS_ERRORS`), bỏ generator cố định khỏi `CMakePresets.json` để khôi phục
-`--preset msvc` trên Windows CI, mở rộng kiểm tra cấm `struct` sang `tests/`, gia cố luồng
-nền trong `AppController.cpp`, sửa TOCTOU/cuộn ở `Dashboard.cpp`, sửa `--data-dir` và định dạng lại mã.
+`TV1` gộp PR #19 (`dcfe14b`, gồm `f2e1ab2`, `b7602a1`, `6bdf9d3`, `cd6a274`) để đồng bộ cấu hình biên dịch và sửa lỗi điều phối.
+Tệp `CMakeLists.txt` thu hẹp cờ cảnh báo `/W4` và `-Wall -Wextra -Wpedantic` vào các mục tiêu dự án cùng tùy chọn `NETMON_WARNINGS_AS_ERRORS`.
+Tệp `CMakePresets.json` bỏ generator cố định để khôi phục `--preset msvc` trên Windows CI.
+Bước kiểm tra cấm `struct` cũng mở rộng sang `tests/`, còn `AppController.cpp`, `Dashboard.cpp` và `src/main.cpp` được sửa lỗi đồng bộ luồng và `--data-dir`.
+
+### 13/12: Hoàn thiện `TV2`, `TV3`, kiểm thử chéo 4 phân hệ và rà soát đa nền tảng
+
+- `TV2`–`TV5` hoàn thiện và gộp mã nguồn cùng các tệp kiểm thử ban đầu của từng phân hệ (`NetworkDevice`, `DeviceManager`, `AppState`, `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, `StorageService`, `StatisticsManager` và `tests/storage_stats_cases.cpp`) lên `main` qua các PR riêng.
+- Trên nhánh hoàn thiện nộp bài, nhóm xử lý nốt các lỗi trong Issue `#10` và `#11` cùng lượt dọn mã nguồn. Cụ thể, `LANScanner` và `PortScanner` ghép luồng bằng vòng lặp `try/catch` kèm giới hạn luồng, `AlertManager` xóa `failureCounts_` khi phục hồi và bổ sung `removeByIp()`, còn `StorageService::loadProbes()` kiểm tra nghiêm ngặt `toDouble()`, dòng trắng đầu CSV và cổng TCP `0`.
+- Hoàn thiện khả năng chạy trên Windows, macOS và Linux. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`) và bỏ qua giao diện mạng ảo/VPN khi dò dải `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 4 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`, `192.168.1.1`).
+- Hoàn tất toàn bộ 4 tệp kiểm thử chéo trong `tests/` với `46` ca kiểm thử GoogleTest (11 ca trong `device_cases.cpp`, 8 ca trong `monitor_cases.cpp`, 7 ca trong `scan_alert_cases.cpp`, 20 ca trong `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI.
 
 ## Các lỗi đã xử lý
 
@@ -126,26 +131,15 @@ Trình biên dịch C++ không tự chặn `struct`. PR #13 (`3b1ca1a`) thêm b�
 `include/` và `src/` vào tác vụ `Format Check` của `.github/workflows/ci.yml`, sau đó PR #19 (`f2e1ab2`) mở rộng
 phạm vi quét sang cả `tests/`.
 
-## Hiện trạng tại commit dcfe14b
+## Kết quả hiện tại (13/12/2026)
 
-- Đã có cài đặt: Phân hệ `TV1` (`src/main.cpp`, `src/core/AppController.cpp`, `src/ui/Dashboard.cpp`, `18` tệp `.h`
-  trong `include/`) và phân hệ `TV4` (`src/core/AlertRecord.cpp`, `src/core/AlertManager.cpp`,
-  `src/scanning/LANScanner.cpp`, `src/scanning/PortScanner.cpp` từ PR #14). Vì `TV2`, `TV3`, `TV5` chưa gộp vào
-  `main`, luồng nghiệp vụ đầy đủ chưa chạy trọn vẹn và `--smoke` vẫn phụ thuộc các hàm khung `// TODO` của
-  `TV2`, `TV3` và `TV5` (`DeviceManager`, `AppState`, `SimulationMonitor`, `StatisticsManager`).
-- Biên dịch và CI: Tại `dcfe14b`, cả 4 tác vụ CI (`Format Check`, `Linux (GCC/Ninja)`, `macOS (Clang/Ninja)` và
-  `Windows (MSVC)` chạy `cmake --preset msvc -DNETMON_WARNINGS_AS_ERRORS=ON`) đều đạt với `--no-tests=error`.
-  Bốn tệp trong `tests/` hiện mới chạy bốn ca `CompilesAndLinks`, chưa kiểm tra xử lý đầu vào sai hay nghiệp vụ thật.
-- Chưa hoàn thiện hoặc chưa bật: Còn 9 tệp khung `.cpp` của `TV2`, `TV3`, `TV5` (tổng 46 ghi chú `// TODO` trong
-  `src/` và 4 ghi chú `// TODO` trong `tests/`, gồm 5 hàm khung trong `src/monitoring/NetworkMonitor.cpp`, nơi
-  `currentIsoTimestamp()` vẫn trả mốc giả). PR #15 của `TV5` (`@mi2-dangtq`) đang chờ kiểm tra lại sau khi
-  tác giả đẩy bản sửa `3448177` cho yêu cầu chỉnh ở `e3de362`. `data/devices.csv` trên `main` mới có tiêu đề
-  và một dòng `127.0.0.1`; bảo vệ nhánh `main` chưa bật trên GitHub. Tài khoản GitHub của `TV1`–`TV5` đã được
-  cập nhật đầy đủ trong `README.md`, `CONTRIBUTING.md` và `.github/CODEOWNERS`.
+- Cài đặt xong cả 5 phân hệ `TV1`–`TV5` và không còn tệp khung `// TODO`. Chương trình có đủ giao diện `FTXUI`, đo Ping/TCP bằng socket thật, quét `/24` song song, cảnh báo 3 lần lỗi liên tiếp, thống kê và đọc ghi CSV UTF-8.
+- Biên dịch và CI: biên dịch sạch không cảnh báo (`-Wall -Wextra -Wpedantic -Werror` trên GCC/Clang, `/W4 /WX` trên MSVC), đạt kiểm tra `clang-format` và bước Python cấm `struct` trên toàn bộ `include/`, `src/`, `tests/`.
+- Kiểm thử: `46/46` ca kiểm thử GoogleTest (`ctest`) và `netmonitor --smoke` đạt ở cả cấu hình Debug và Release.
 
-## Phụ lục: Danh mục 73 tệp trên nhánh main
+## Phụ lục: Danh mục 73 tệp trong dự án
 
-Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files` tại commit `dcfe14b`.
+Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files`.
 
 <details>
 <summary>Nhóm A: Mã nguồn, tiêu đề, dữ liệu và kiểm thử (39 tệp)</summary>
@@ -160,37 +154,37 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files` tại com
 | `include/DeviceManager.h` | Lớp quản lý thêm, sửa, xóa, tìm thiết bị. | Đã cố định |
 | `include/AppState.h` | Lớp `AppSnapshot` và `AppState` dùng mutex. | Đã cố định |
 | `include/NetworkMonitor.h` | Lớp cơ sở trừu tượng có `check()`, `name()`. | Trục đa hình chính |
-| `include/PingMonitor.h` | Khai báo lớp đo ICMP thật và tìm dải `/24`. | Chờ cài đặt `TV3` |
-| `include/TcpPortMonitor.h` | Khai báo lớp mở kết nối TCP có ngưỡng chờ. | Chờ cài đặt `TV3` |
-| `include/SimulationMonitor.h` | Khai báo lớp trả kết quả đặt trước. | Chờ cài đặt `TV3` |
-| `include/LANScanner.h` | Khai báo lớp quét `/24` đa luồng, hủy ngang. | Đã dùng ở PR #14 |
-| `include/PortScanner.h` | Khai báo lớp quét nhiều cổng TCP giới hạn luồng. | Đã dùng ở PR #14 |
-| `include/AlertManager.h` | Khai báo đếm lỗi, ngưỡng 200 ms, phục hồi. | Đã dùng ở PR #14 |
-| `include/StorageService.h` | Khai báo dịch vụ đọc ghi ba tệp CSV. | Chờ cài đặt `TV5` |
-| `include/StatisticsManager.h` | Khai báo `NetworkStats`, tỷ lệ, Mean RTT. | Chờ cài đặt `TV5` |
+| `include/PingMonitor.h` | Khai báo lớp đo ICMP thật và tìm dải `/24`. | Đã hoàn thiện (`IcmpSendEcho` / `SOCK_RAW` + `SOCK_DGRAM`) |
+| `include/TcpPortMonitor.h` | Khai báo lớp mở kết nối TCP có ngưỡng chờ. | Đã hoàn thiện |
+| `include/SimulationMonitor.h` | Khai báo lớp trả kết quả đặt trước. | Dùng cho `ctest` và `--smoke` |
+| `include/LANScanner.h` | Khai báo lớp quét `/24` đa luồng, hủy ngang. | Đã hoàn thiện |
+| `include/PortScanner.h` | Khai báo lớp quét nhiều cổng TCP giới hạn luồng. | Đã hoàn thiện |
+| `include/AlertManager.h` | Khai báo đếm lỗi, ngưỡng 200 ms, phục hồi, `removeByIp()`. | Đã hoàn thiện |
+| `include/StorageService.h` | Khai báo dịch vụ đọc ghi ba tệp CSV. | Đã hoàn thiện |
+| `include/StatisticsManager.h` | Khai báo `NetworkStats`, tỷ lệ, Mean RTT. | Đã hoàn thiện |
 | `include/AppController.h` | Khai báo bộ điều phối luồng nền và phân hệ. | Đã cố định |
 | `include/Dashboard.h` | Khai báo giao diện FTXUI nhận `AppController&`. | Đã cố định |
-| `src/main.cpp` | Tùy chọn dòng lệnh, `--smoke` và chạy TUI. | Cập nhật ở PR #19 |
-| `src/core/AppController.cpp` | Điều phối luồng nền, mutex và các phân hệ. | Cập nhật ở PR #19 |
-| `src/ui/Dashboard.cpp` | Giao diện FTXUI, hộp thoại, `parsePorts()`. | Cập nhật ở PR #19 |
-| `src/devices/NetworkDevice.cpp` | Cài đặt thiết bị và `isValidIPv4`. | Khung `// TODO` (`TV2`) |
-| `src/devices/DeviceManager.cpp` | Định nghĩa tạm cho danh sách `std::vector`. | Khung `// TODO` (`TV2`) |
-| `src/core/AppState.cpp` | Định nghĩa tạm cho bản sao trạng thái mutex. | Khung `// TODO` (`TV2`) |
-| `src/monitoring/NetworkMonitor.cpp` | Khung 5 hàm tiện ích từ `Types.h`. | 5 `// TODO` (`TV3`) |
-| `src/monitoring/PingMonitor.cpp` | Định nghĩa tạm cho ICMP Ping hệ điều hành. | Khung `// TODO` (`TV3`) |
-| `src/monitoring/TcpPortMonitor.cpp` | Định nghĩa tạm cho socket TCP có ngưỡng chờ. | Khung `// TODO` (`TV3`) |
-| `src/monitoring/SimulationMonitor.cpp` | Định nghĩa tạm cho bộ đo giả lập IP, cổng. | Khung `// TODO` (`TV3`) |
-| `src/core/AlertRecord.cpp` | Định nghĩa ba hàm tạo, trạng thái cảnh báo. | Đã cài đặt ở PR #14 (`TV4`) |
-| `src/core/AlertManager.cpp` | Cài đặt đếm lỗi, phục hồi, tải lại cảnh báo. | Đã cài đặt ở PR #14 (`TV4`) |
-| `src/scanning/LANScanner.cpp` | Cài đặt quét `/24` và danh sách IP đa luồng. | Đã cài đặt ở PR #14 (`TV4`) |
-| `src/scanning/PortScanner.cpp` | Cài đặt quét nhiều cổng TCP giới hạn luồng. | Đã cài đặt ở PR #14 (`TV4`) |
-| `src/storage/StorageService.cpp` | Định nghĩa tạm đọc ghi hai chiều CSV. | Khung `// TODO` (`TV5`) |
-| `src/core/StatisticsManager.cpp` | Định nghĩa tạm `NetworkStats` (9 chỉ số) và thống kê. | Khung `// TODO` (`TV5`) |
-| `data/devices.csv` | Dữ liệu mẫu ban đầu: 6 cột, `127.0.0.1`. | 2 dòng, `TV5` thêm sau |
-| `tests/device_cases.cpp` | Kiểm thử chéo phần `TV2` do `TV5` viết. | Mới có `CompilesAndLinks` |
-| `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` viết. | Mới có `CompilesAndLinks` |
-| `tests/scan_alert_cases.cpp` | Kiểm thử chéo phần `TV4` do `TV3` viết. | Mới có `CompilesAndLinks` |
-| `tests/storage_stats_cases.cpp` | Kiểm thử chéo phần `TV5` do `TV4` viết. | Mới có `CompilesAndLinks` |
+| `src/main.cpp` | Tùy chọn dòng lệnh, `--smoke` và chạy TUI. | Kiểm tra kết quả nạp CSV |
+| `src/core/AppController.cpp` | Điều phối luồng nền, mutex và các phân hệ. | Xóa cảnh báo theo IP khi sửa/xóa |
+| `src/ui/Dashboard.cpp` | Giao diện FTXUI, hộp thoại, `parsePorts()`. | Đã hoàn thiện |
+| `src/devices/NetworkDevice.cpp` | Cài đặt thiết bị và `isValidIPv4`. | Đã hoàn thiện (`TV2`) |
+| `src/devices/DeviceManager.cpp` | Quản lý danh sách thiết bị `std::vector`. | Đã hoàn thiện (`TV2`) |
+| `src/core/AppState.cpp` | Đồng bộ trạng thái qua `std::mutex` và `AppSnapshot`. | Đã hoàn thiện (`TV2`) |
+| `src/monitoring/NetworkMonitor.cpp` | 5 hàm tiện ích từ `Types.h` và `currentIsoTimestamp()`. | Đã hoàn thiện (`TV3`) |
+| `src/monitoring/PingMonitor.cpp` | ICMP Ping thật trên Windows, macOS và Linux. | Đã hoàn thiện (`TV3`) |
+| `src/monitoring/TcpPortMonitor.cpp` | Socket TCP non-blocking có ngưỡng chờ `select()`. | Đã hoàn thiện (`TV3`) |
+| `src/monitoring/SimulationMonitor.cpp` | Bộ đo giả lập theo IP, port và hàng đợi. | Đã hoàn thiện (`TV3`) |
+| `src/core/AlertRecord.cpp` | Định nghĩa ba hàm tạo, trạng thái cảnh báo. | Đã hoàn thiện (`TV4`) |
+| `src/core/AlertManager.cpp` | Đếm lỗi, phục hồi, khử trùng, `removeByIp()`. | Đã hoàn thiện (`TV4`) |
+| `src/scanning/LANScanner.cpp` | Quét `/24` và danh sách IP đa luồng, ghép luồng `try/catch`. | Đã hoàn thiện (`TV4`) |
+| `src/scanning/PortScanner.cpp` | Quét nhiều cổng TCP giới hạn luồng, ghép luồng `try/catch`. | Đã hoàn thiện (`TV4`) |
+| `src/storage/StorageService.cpp` | Đọc ghi ba tệp CSV, kiểm tra lỗi số và cổng TCP `0`. | Đã hoàn thiện (`TV5`) |
+| `src/core/StatisticsManager.cpp` | Tính `NetworkStats` (9 chỉ số) và thống kê RTT. | Đã hoàn thiện (`TV5`) |
+| `data/devices.csv` | Dữ liệu mẫu gồm máy cục bộ (`127.0.0.1`), DNS công cộng (`1.1.1.1`, `8.8.8.8`) và `192.168.1.1`. | 4 thiết bị mẫu |
+| `tests/device_cases.cpp` | Kiểm thử chéo phần `TV2` do `TV5` viết. | 11 ca GoogleTest (`TV5`) |
+| `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` viết. | 8 ca GoogleTest (`TV2`) |
+| `tests/scan_alert_cases.cpp` | Kiểm thử chéo phần `TV4` do `TV3` viết. | 7 ca GoogleTest (`TV3`) |
+| `tests/storage_stats_cases.cpp` | Kiểm thử chéo phần `TV5` do `TV4` viết. | 20 ca GoogleTest (`TV4`) |
 
 </details>
 
@@ -199,17 +193,17 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files` tại com
 
 | Tệp | Vai trò trong dự án | Trạng thái / Ghi chú |
 | :--- | :--- | :--- |
-| `CMakeLists.txt` | Cấu hình `netmonitor_core`, app, `FetchContent`. | Tải `FTXUI`, `GoogleTest` |
-| `CMakePresets.json` | Bộ cấu hình C++17 cho Ninja, MSVC. | Dùng chung ở máy và CI |
+| `CMakeLists.txt` | Cấu hình `netmonitor_core`, app, `FetchContent`, `/MT`. | Tải `FTXUI`, `GoogleTest` |
+| `CMakePresets.json` | Bộ thiết lập biên dịch C++17 cho Ninja, MSVC. | Dùng chung ở máy và CI |
 | `.clang-format` | Thụt 4 dấu cách, tối đa 100 cột LLVM. | CI kiểm ở `Format Check` |
 | `.clang-tidy` | Phân tích tĩnh dùng trong VS Code. | Bỏ khỏi CI từ `9464242` |
 | `.editorconfig` | Quy ước UTF-8, LF, tab 4 chỗ. | Áp dụng cho trình soạn thảo |
 | `.gitattributes` | LF cho mã C++, CRLF cho lệnh Windows. | Đã cấu hình |
 | `.gitignore` | Loại `build/`, `out/` và tệp nhị phân. | Đã cấu hình |
 | `.vscode/extensions.json` | Gợi ý 4 tiện ích C++ và CMake. | Tùy chọn VS Code |
-| `.vscode/settings.json` | Cấu hình C++17, định dạng, `clang-tidy`. | Dùng ở máy thành viên |
+| `.vscode/settings.json` | Thiết lập chuẩn C++17, định dạng, `clang-tidy`. | Dùng ở máy thành viên |
 | `.vscode/tasks.json` | Tác vụ chạy CMake, `clang-tidy`. | Dùng ở máy thành viên |
-| `.github/workflows/ci.yml` | Chạy `Format Check`, cấm `struct`, biên dịch 3 hệ. | Bật ở `main`, `develop` |
+| `.github/workflows/ci.yml` | Chạy `Format Check`, cấm `struct`, biên dịch Debug/Release + `--smoke`. | Bật ở `main`, `develop` |
 | `.github/CODEOWNERS` | Gợi ý người duyệt PR (`TV1`–`TV5`). | Chưa bắt buộc khi chưa bật bảo vệ |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Mẫu PR ghi module, Issue, `ctest`. | Dùng khi mở PR mới |
 | `.github/ISSUE_TEMPLATE/bug.yml` | Biểu mẫu báo lỗi theo module. | Đã cấu hình |
@@ -229,14 +223,14 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files` tại com
 | `LICENSE` | Giấy phép GNU GPL v3 cho repo. | Khởi tạo ở `26fe0e4` |
 | `docs/architecture.md` | Tổng quan kiến trúc, kế thừa lớp, phân công. | Đồng bộ theo `include/*.h` |
 | `docs/adr/0001-architecture-and-conventions.md` | Lựa chọn kỹ thuật và quy ước OOP ban đầu. | Đã bỏ Boost từ `a372e14` |
-| `docs/dev-diary.md` | Nhật ký mốc Git, lỗi và 73 tệp. | Bản hiện tại (`dcfe14b`) |
+| `docs/dev-diary.md` | Nhật ký mốc Git, lỗi và danh mục 73 tệp. | Cập nhật `13/12/2026` |
 | `assets/banner-dark.gif` | Ảnh động `README.md` cho nền tối. | Thêm ở PR #2 |
 | `assets/banner-light.gif` | Ảnh động `README.md` cho nền sáng. | Thêm ở PR #2 |
 | `assets/banner-dark.svg` | Ảnh vector nền tối trước `.gif`. | Bản dự phòng |
 | `assets/banner-light.svg` | Ảnh vector nền sáng trước `.gif`. | Bản dự phòng |
-| `assets/tui-preview.svg` | Phác thảo bố cục giao diện FTXUI. | Ảnh minh họa thiết kế |
-| `assets/architecture-dark.svg` | Sơ đồ 4 cột khối (6 phân hệ), nền tối. | Nhúng trong `README.md` |
-| `assets/architecture-light.svg` | Sơ đồ 4 cột khối (6 phân hệ), nền sáng. | Nhúng trong `README.md` |
+| `assets/tui-preview.svg` | Ảnh chụp giao diện FTXUI thực tế. | Chạy thực tế trên terminal |
+| `assets/architecture-dark.svg` | Sơ đồ khối 6 phân hệ, nền tối. | Nhúng trong `README.md` |
+| `assets/architecture-light.svg` | Sơ đồ khối 6 phân hệ, nền sáng. | Nhúng trong `README.md` |
 | `docs/guides/02_Phan_viec_Nguyen_Huy_Hoang.pdf` | Hướng dẫn phần việc, kiểm thử của `TV2`. | Cập nhật ở PR #6 |
 | `docs/guides/03_Phan_viec_Le_Van_Duc.pdf` | Hướng dẫn phần việc, kiểm thử của `TV3`. | Cập nhật ở PR #6 |
 | `docs/guides/04_Phan_viec_Nguyen_Thu_Ha.pdf` | Hướng dẫn phần việc, kiểm thử của `TV4`. | Cập nhật ở PR #6 |

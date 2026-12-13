@@ -25,8 +25,8 @@ flowchart TD
 classDiagram
     class NetworkMonitor {
         <<abstract>>
-        +check(target: const Target&) ProbeResult*
-        +name() const std::string*
+        +check(target: const Target&) ProbeResult
+        +name() const std::string
     }
     NetworkMonitor <|-- PingMonitor
     NetworkMonitor <|-- TcpPortMonitor
@@ -36,14 +36,24 @@ classDiagram
 ```
 
 - **Classes only (`no struct`)**: Domain data classes (`Target`, `ProbeResult`, `NetworkDevice`, `AlertRecord`,
-  `NetworkStats`, `AppSnapshot`) and controllers/services use `class` with `private` or `protected` fields
-  and validated public methods (`StatisticsManager` holds stateless calculation methods).
+  `NetworkStats`, `AppSnapshot`) and controllers/services use `class` with `private` or `protected` fields.
+  `NetworkDevice`, `AlertManager`, and `StorageService` validate inputs in their public methods, while
+  `StatisticsManager` holds stateless calculation methods.
 - **Polymorphism**: `NetworkMonitor` defines `virtual ProbeResult check(const Target&) = 0` and
-  `virtual std::string name() const = 0`. `PingMonitor` sends OS ICMP echo requests, `TcpPortMonitor` opens
-  timed TCP sockets (`WinSock2` on Windows, POSIX `<sys/socket.h>` + `select()` on macOS and Linux),
-  and `SimulationMonitor` returns preset results during `ctest` runs.
+  `virtual std::string name() const = 0`. `PingMonitor` sends OS ICMP echo requests (`IcmpSendEcho` on
+  Windows; `SOCK_RAW` with automatic unprivileged `SOCK_DGRAM` fallback on macOS and Linux, plus
+  virtual/VPN adapter filtering for local subnet auto-detection), `TcpPortMonitor` opens timed TCP
+  sockets (`WinSock2` on Windows, POSIX `<sys/socket.h>` + `select()` on macOS and Linux), and
+  `SimulationMonitor` returns preset results during `ctest` and `--smoke` runs.
+- **Alerts & cleanup**: `AlertManager` tracks consecutive ICMP/high-RTT failures toward an active
+  alert, records recovery timestamps, deduplicates loaded CSV alerts, and exposes `removeByIp()` so
+  `AppController` clears stale alerts when a device is deleted, disabled, or changes IPv4 address.
 - **STL & file I/O**: Domain services and UI filters use `std::vector`, `std::map`, `std::string`, and
-  `<algorithm>` where appropriate. `StorageService` reads and writes UTF-8 CSV files via `std::ifstream` and `std::ofstream`.
+  `<algorithm>` where appropriate. `StorageService` reads and writes UTF-8 CSV files via `std::ifstream`
+  and `std::ofstream`.
+- **Cross-tested suite & sample data**: `46` GoogleTest unit tests across `tests/device_cases.cpp` (`11`),
+  `tests/monitor_cases.cpp` (`8`), `tests/scan_alert_cases.cpp` (`7`), and `tests/storage_stats_cases.cpp` (`20`).
+  `data/devices.csv` ships with `4` sample devices (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`, `192.168.1.1`).
 
 ## Directory Layout
 
@@ -60,7 +70,7 @@ classDiagram
 │   ├── scanning/       # LANScanner, PortScanner
 │   ├── storage/        # StorageService (devices.csv, probes.csv, events.csv)
 │   └── ui/             # FTXUI Dashboard
-├── data/               # Sample devices.csv
+├── data/               # 4 sample devices in devices.csv
 ├── tests/              # GoogleTest suites
 ├── assets/             # SVG diagrams & animated banners
 └── docs/

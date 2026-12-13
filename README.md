@@ -16,7 +16,7 @@
 
 </div>
 
-**Network Monitor** (`netmonitor`) là ứng dụng terminal viết bằng `C++17` dùng để quản lý thiết bị trong mạng LAN, quét các máy đang hoạt động trên dải `IPv4 /24`, đo độ trễ `ICMP Ping` và kiểm tra cổng `TCP`. Chương trình dùng giao diện [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (tự tải qua `CMake`), gọi trực tiếp socket của hệ điều hành và lưu dữ liệu `CSV` chuẩn `UTF-8`.
+**Network Monitor** (`netmonitor`) là ứng dụng terminal viết bằng C++17 để quản lý thiết bị trong mạng LAN. Chương trình quét các máy đang bật trên dải IPv4 `/24`, đo độ trễ ICMP Ping và kiểm tra cổng TCP. Giao diện dựng bằng [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (tự tải qua `CMake`), gọi trực tiếp socket của hệ điều hành và lưu dữ liệu CSV chuẩn UTF-8.
 
 <p align="center">
   <img alt="Giao diện Network Monitor" src="./assets/tui-preview.svg" width="100%">
@@ -26,10 +26,10 @@
 
 | # | Chức năng | Các lớp (`class`) | Chi tiết kỹ thuật C++17 |
 |---|---|---|---|
-| `1` | Quản lý thiết bị (`Thêm`, `Sửa`, `Xóa`, `Tìm kiếm`) | `NetworkDevice`, `DeviceManager` | Đóng gói `private`, kiểm tra chuỗi `IPv4`, `std::vector`, `std::find_if`, `std::remove_if` |
+| `1` | Quản lý thiết bị (Thêm, Sửa, Xóa, Tìm kiếm) | `NetworkDevice`, `DeviceManager` | Đóng gói `private`, kiểm tra chuỗi IPv4, `std::vector`, `std::find_if`, `erase` |
 | `2` | Đo `ICMP Ping` và kiểm tra cổng `TCP` | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Kế thừa lớp trừu tượng `NetworkMonitor`, đa hình qua `virtual check()`, socket hệ điều hành |
 | `3` | Quét các máy đang mở trong dải `/24` nội bộ | `LANScanner`, `PortScanner` | Chạy song song bằng `<thread>` và `<atomic>`, đặt giới hạn thời gian chờ và dừng lượt quét |
-| `4` | Cảnh báo mất kết nối và ghi nhận khôi phục | `AlertRecord`, `AlertManager` | Báo lỗi khi mất phản hồi liên tiếp, gom cảnh báo trùng và ghi trạng thái `Resolved` |
+| `4` | Cảnh báo mất kết nối và ghi nhận khôi phục | `AlertRecord`, `AlertManager` | Báo lỗi khi mất phản hồi liên tiếp, `std::remove_if` dọn theo IP, trạng thái `Resolved` |
 | `5` | Thống kê số lượng và độ trễ trung bình | `StatisticsManager` | Đếm máy `Online` / `Offline`, tính tỷ lệ phản hồi và `Mean RTT` (bỏ qua mẫu `N/A`) |
 | `6` | Đọc và xuất lịch sử `CSV` | `StorageService` | Lưu `devices.csv`, `probes.csv`, `events.csv` (`UTF-8`) bằng `std::ifstream` và `std::ofstream` |
 | `7` | Giao diện bảng điều khiển trên terminal | `Dashboard`, `AppController`, `AppState` | Hiển thị bằng `FTXUI`, điều khiển qua phím tắt, đồng bộ dữ liệu bằng `std::mutex` |
@@ -63,7 +63,7 @@ winget install LLVM.LLVM
 xcode-select --install
 brew install cmake ninja llvm
 ```
-*(Trên macOS, Homebrew `llvm` không tự thêm vào `PATH`; cần thêm `/opt/homebrew/opt/llvm/bin` hoặc `/usr/local/opt/llvm/bin` nếu chạy `clang-format`.)*
+*(Trên macOS, Homebrew `llvm` không tự thêm vào `PATH`, nên cần thêm `/opt/homebrew/opt/llvm/bin` hoặc `/usr/local/opt/llvm/bin` nếu chạy `clang-format`.)*
 
 **Ubuntu / Debian**
 ```bash
@@ -81,23 +81,31 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug --no-tests=error
-./build/debug/netmonitor --help
+./build/debug/netmonitor --help   # hoặc .\build\debug\netmonitor.exe --help trên Windows
 ```
 
 ### Windows (PowerShell / Visual Studio)
 
-Preset `msvc` tự nhận diện bản Visual Studio x64 đang cài trên máy (không ép riêng Visual Studio 2022).
+Preset `msvc` tự nhận diện bản Visual Studio x64 đang cài trên máy (không ép riêng Visual Studio 2022). Bản `msvc-release` liên kết CRT tĩnh (`/MT`), nên tệp `netmonitor.exe` chỉ dùng các DLL có sẵn của Windows (`WS2_32.dll`, `IPHLPAPI.DLL`, `KERNEL32.dll`) mà không cần cài thêm Visual C++ Redistributable.
 
 ```powershell
-cmake --preset msvc
+cmake --preset msvc -DNETMON_WARNINGS_AS_ERRORS=ON
 cmake --build --preset msvc-debug
 ctest --preset msvc-debug --no-tests=error
 .\build\msvc\Debug\netmonitor.exe --help
+
+# Bản Release liên kết CRT tĩnh (/MT)
+cmake --build --preset msvc-release
+ctest --preset msvc-release --no-tests=error
+.\build\msvc\Release\netmonitor.exe --smoke
 ```
 
 Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir <đường-dẫn>`, `--smoke`.
-Trên `main`, phần `TV1` và `TV4` đã cài đặt, còn `TV2`/`TV3`/`TV5` đang ở dạng khung `// TODO` nên `--smoke` cần đủ các module đó mới chạy xong chu kỳ.
+- Chạy bình thường (`netmonitor` / `netmonitor.exe`): tự tìm tệp `data/devices.csv` từ thư mục hiện tại hoặc thư mục cha của tệp thực thi. Tệp này mặc định có 4 thiết bị mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8` và `192.168.1.1`) để chạy `PingMonitor` và `TcpPortMonitor` bằng socket thật.
+- `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
+- Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) nếu thiếu quyền `sudo` (trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
+Tất cả 5 phân hệ (`TV1`–`TV5`) đều đã hoàn thiện với 46 ca kiểm thử GoogleTest trong 4 tệp kiểm thử chéo (`device_cases.cpp`: 11, `monitor_cases.cpp`: 8, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
 Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
 
 ### Phím tắt
@@ -110,7 +118,8 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 | `R` | Làm mới màn hình từ `AppState` |
 | `A` | Thêm, sửa, xóa hoặc tìm thiết bị `NetworkDevice` |
 | `H` | Lưu hoặc đọc `CSV` (`devices.csv`, `probes.csv`, `events.csv`) |
-| `j` / `k` | Di chuyển dòng đang chọn trong bảng |
+| `j` / `k`, `↓` / `↑` | Di chuyển dòng đang chọn trong bảng |
+| `Esc` | Đóng hộp thoại hiện tại (`A` hoặc `H`) |
 | `Q` | Thoát chương trình |
 
 ## Cấu trúc mã nguồn
@@ -121,25 +130,22 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
   <img alt="Sơ đồ cấu trúc Network Monitor" src="./assets/architecture-dark.svg" width="100%">
 </picture>
 
-Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và phần đọc/ghi `CSV` đều viết bằng `class` trong `C++17`
-(thuộc tính `private`/`protected`, không dùng `struct`); các bộ kiểm tra `PingMonitor`, `TcpPortMonitor` và
-`SimulationMonitor` kế thừa lớp trừu tượng `NetworkMonitor`. Khi chạy `ctest`, chương trình dùng `SimulationMonitor`
-để kiểm thử tự động; khi chạy thực tế, chương trình gọi socket của hệ điều hành.
+Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và phần đọc/ghi CSV đều viết bằng `class` trong C++17 (thuộc tính `private` hoặc `protected`, không dùng `struct`). Các bộ kiểm tra `PingMonitor`, `TcpPortMonitor` và `SimulationMonitor` kế thừa lớp trừu tượng `NetworkMonitor`. Khi chạy `ctest`, chương trình dùng `SimulationMonitor` để kiểm thử tự động. Khi chạy thực tế, chương trình gọi socket của hệ điều hành.
 
 ```text
 .
-├── CMakePresets.json     # Cấu hình build và test cho Ninja / Visual Studio (MSVC)
-├── include/              # File header (.h) dùng chung cho cả nhóm
+├── CMakePresets.json     # Thiết lập build và test cho Ninja, MSVC
+├── include/              # Tệp header (.h) dùng chung
 ├── src/
-│   ├── core/             # AppController, AppState, AlertRecord, AlertManager, StatisticsManager
-│   ├── devices/          # NetworkDevice, DeviceManager
-│   ├── monitoring/       # NetworkMonitor, PingMonitor, TcpPortMonitor, SimulationMonitor
-│   ├── scanning/         # LANScanner (/24), PortScanner (TCP)
-│   ├── storage/          # StorageService (đọc/ghi CSV bằng ifstream / ofstream)
-│   └── ui/               # Giao diện FTXUI Dashboard
-├── tests/                # Bài kiểm thử đơn vị (GoogleTest / CTest)
-├── data/                 # File mẫu devices.csv
-└── docs/                 # Sơ đồ lớp (architecture.md), ADR và nhật ký phát triển (dev-diary.md)
+│   ├── core/             # Điều phối, trạng thái, cảnh báo, thống kê
+│   ├── devices/          # NetworkDevice và DeviceManager
+│   ├── monitoring/       # NetworkMonitor, Ping, TCP và SimulationMonitor
+│   ├── scanning/         # LANScanner (/24) và PortScanner (TCP)
+│   ├── storage/          # StorageService đọc, ghi CSV
+│   └── ui/               # Giao diện terminal FTXUI
+├── tests/                # 46 ca kiểm thử GoogleTest
+├── data/                 # Dữ liệu mẫu (4 thiết bị)
+└── docs/                 # Sơ đồ lớp, ADR và nhật ký phát triển
 ```
 
 Xem thêm sơ đồ lớp tại [docs/architecture.md](./docs/architecture.md), quyết định kỹ thuật tại [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), nhật ký phát triển tại [docs/dev-diary.md](./docs/dev-diary.md) và quy định làm việc chung tại [CONTRIBUTING.md](./CONTRIBUTING.md).
@@ -150,12 +156,12 @@ Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 t
 
 | Mã | Họ và tên | Mã SV | GitHub | Phân hệ code (`src/`) | Kiểm thử chéo (`tests/`) | Công việc chung / Ghi chú |
 |---|---|---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Chia việc, duyệt `pull request`, phụ trách demo |
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Chia việc, duyệt pull request, phụ trách demo |
 | `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
 | `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
 | `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
-| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Chưa phân công* | *Chưa phân công* | Chưa liên hệ được từ đầu học phần (chưa tham gia phân công nhóm) |
+| Chưa phân | Ngô Viết Hoài | `K26DTCN262` | Không có | *Chưa phân công* | *Chưa phân công* | Chưa liên hệ được từ đầu học phần |
 
 <details>
 <summary><b>Hướng dẫn tạo nhánh, commit và gộp nhánh (TV1 đến TV5)</b></summary>
@@ -175,15 +181,15 @@ Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 t
 ```bash
 git checkout main && git pull origin main
 git checkout -b <tên-nhánh-theo-bảng-trên>
-# Viết code hoặc test, chạy clang-format, kiểm tra không khai báo struct, rồi build và chạy ctest
+# Chạy clang-format, chạy bước Python cấm struct trong .github/workflows/ci.yml, rồi build và ctest
 git add <các-tệp-đã-sửa>
 git commit -m "<thông-điệp-commit-theo-bảng-trên>"
 git push -u origin <tên-nhánh-theo-bảng-trên>
 ```
 
-**2. Mở `pull request` về nhánh `main`**
+**2. Mở pull request về nhánh `main`**
 
-Mở `pull request` trên GitHub về nhánh `main`, chờ `GitHub Actions CI` chạy xong và gộp bằng tùy chọn `Create a merge commit` để giữ nguyên lịch sử đóng góp của từng người.
+Mở pull request trên GitHub về nhánh `main`, chờ GitHub Actions chạy xong và gộp bằng tùy chọn `Create a merge commit` để giữ nguyên lịch sử đóng góp của từng người.
 
 </details>
 
@@ -207,10 +213,10 @@ It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), nat
 
 | # | Feature | Classes (`class`) | C++17 details |
 |---|---|---|---|
-| `1` | Device management (`Add`, `Edit`, `Remove`, `Search`) | `NetworkDevice`, `DeviceManager` | `private` fields, IPv4 validation, `std::vector`, `std::find_if`, `std::remove_if` |
+| `1` | Device management (Add, Edit, Remove, Search) | `NetworkDevice`, `DeviceManager` | `private` fields, IPv4 validation, `std::vector`, `std::find_if`, `erase` |
 | `2` | `ICMP Ping` and `TCP` port checks | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | Abstract `NetworkMonitor` base class, `virtual check()` polymorphism, native OS sockets |
 | `3` | Local `/24` subnet scan | `LANScanner`, `PortScanner` | Worker pool with `<thread>` and `<atomic>`, timeouts, and cancellation |
-| `4` | Offline alerts and recovery logs | `AlertRecord`, `AlertManager` | Consecutive failure threshold, duplicate suppression, and `Resolved` events |
+| `4` | Offline alerts and recovery logs | `AlertRecord`, `AlertManager` | Consecutive failure threshold, `std::remove_if` IP cleanup, and `Resolved` events |
 | `5` | Summary counts and average latency | `StatisticsManager` | `Online` / `Offline` counts, response rate, and `Mean RTT` (ignoring `N/A` timeouts) |
 | `6` | CSV import and export | `StorageService` | UTF-8 `devices.csv`, `probes.csv`, and `events.csv` via `std::ifstream` and `std::ofstream` |
 | `7` | Terminal dashboard | `Dashboard`, `AppController`, `AppState` | `FTXUI` layout, keyboard shortcuts, and `std::mutex` state updates |
@@ -244,7 +250,7 @@ winget install LLVM.LLVM
 xcode-select --install
 brew install cmake ninja llvm
 ```
-*(Homebrew `llvm` is keg-only on macOS; add `/opt/homebrew/opt/llvm/bin` or `/usr/local/opt/llvm/bin` to `PATH` before running `clang-format`.)*
+*(Homebrew `llvm` is keg-only on macOS, so add `/opt/homebrew/opt/llvm/bin` or `/usr/local/opt/llvm/bin` to `PATH` before running `clang-format`.)*
 
 **Ubuntu / Debian**
 ```bash
@@ -262,23 +268,31 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug --no-tests=error
-./build/debug/netmonitor --help
+./build/debug/netmonitor --help   # or .\build\debug\netmonitor.exe --help on Windows
 ```
 
 ### Windows (PowerShell / Visual Studio)
 
-The `msvc` preset auto-detects the installed Visual Studio x64 generator (no hardcoded Visual Studio 2022 requirement).
+The `msvc` preset auto-detects the installed Visual Studio x64 generator (no hardcoded Visual Studio 2022 requirement). The `msvc-release` build links the MSVC runtime statically (`/MT`), so `netmonitor.exe` runs on Windows using only built-in OS DLLs (`WS2_32.dll`, `IPHLPAPI.DLL`, `KERNEL32.dll`) without requiring the Visual C++ Redistributable.
 
 ```powershell
-cmake --preset msvc
+cmake --preset msvc -DNETMON_WARNINGS_AS_ERRORS=ON
 cmake --build --preset msvc-debug
 ctest --preset msvc-debug --no-tests=error
 .\build\msvc\Debug\netmonitor.exe --help
+
+# Release build with static CRT (/MT)
+cmake --build --preset msvc-release
+ctest --preset msvc-release --no-tests=error
+.\build\msvc\Release\netmonitor.exe --smoke
 ```
 
 Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `--smoke`.
-On `main`, `TV1` and `TV4` are implemented while `TV2`/`TV3`/`TV5` remain `// TODO` stubs, so `--smoke` requires those remaining modules to complete a full cycle.
+- Normal launch (`netmonitor` / `netmonitor.exe`): searches the current directory and executable parent directories for `data/devices.csv` (4 sample devices: `127.0.0.1`, `1.1.1.1`, `8.8.8.8`, `192.168.1.1`), then runs live OS ICMP and TCP probes.
+- `--smoke`: runs a fast non-interactive check using `SimulationMonitor`.
+- OS ICMP permissions: Windows uses `IcmpSendEcho` (no Administrator privileges needed); Linux and macOS try `SOCK_RAW` first and automatically fall back to unprivileged `SOCK_DGRAM` (`IPPROTO_ICMP`) when `EPERM`/`EACCES` occurs (on Linux hosts where `ping_group_range` blocks `SOCK_DGRAM`, grant capability with `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
+All five modules (`TV1`–`TV5`) are implemented and covered by 46 GoogleTest cases across 4 cross-tested suites (`device_cases.cpp`: 11, `monitor_cases.cpp`: 8, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
 In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, run `CMake: Configure` first, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to run `CMake: Build (Debug)`.
 
 ### Keyboard shortcuts
@@ -291,7 +305,8 @@ In VS Code, open the project folder, install the recommended extensions from `.v
 | <kbd>R</kbd> | Refresh the view from `AppState` |
 | <kbd>A</kbd> | Add, edit, remove, or search `NetworkDevice` entries |
 | <kbd>H</kbd> | Save or load CSV files (`devices.csv`, `probes.csv`, `events.csv`) |
-| <kbd>j</kbd> / <kbd>k</kbd> | Move the selection up or down |
+| <kbd>j</kbd> / <kbd>k</kbd>, <kbd>↓</kbd> / <kbd>↑</kbd> | Move the selection up or down |
+| <kbd>Esc</kbd> | Close the active modal dialog (`A` or `H`) |
 | <kbd>Q</kbd> | Quit |
 
 ## Project structure
@@ -317,7 +332,7 @@ Developed by **Group 2** (6 members on the class roster: 5 active contributors `
 | `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* | Live LAN Ping and TCP port test runs |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |
 | `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
-| `—` | Ngô Viết Hoài | `K26DTCN262` | — | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
+| Unassigned | Ngô Viết Hoài | `K26DTCN262` | None | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
 
 <details>
 <summary><b>Git branch, commit, and pull request commands (TV1 to TV5)</b></summary>
@@ -337,7 +352,7 @@ Developed by **Group 2** (6 members on the class roster: 5 active contributors `
 ```bash
 git checkout main && git pull origin main
 git checkout -b <your-branch-from-table>
-# Write your code or unit tests, run clang-format, verify no struct types, then build and run ctest
+# Run clang-format, run the Python no-struct check in .github/workflows/ci.yml, then build and ctest
 git add <changed-files>
 git commit -m "<commit-message-from-table>"
 git push -u origin <your-branch-from-table>

@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- Repository configuration for C++17 builds (`CMakePresets.json`, `.clang-format`, `.clang-tidy`).
-- Cross-platform continuous integration workflow (`.github/workflows/ci.yml`) for Linux, macOS, and Windows.
-- Contributor guide, pull request template, issue forms, architecture overview (`docs/architecture.md`), and initial ADR (`docs/adr/0001-architecture-and-conventions.md`).
+- Implemented `netmonitor` across all five team modules (`NetworkDevice`, `DeviceManager`, `AppState`, `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager`, `StatisticsManager`, `StorageService`, `AppController`, `Dashboard`).
+- Cross-platform live OS networking (`IcmpSendEcho` / `WinSock2` on Windows, `SOCK_RAW` with unprivileged `SOCK_DGRAM` ICMP fallback and `select()` TCP on Linux/macOS) plus `/24` LAN discovery skipping virtual/VPN adapters.
+- Static-CRT (`/MT`) Windows Release configuration (`msvc-release`) so `netmonitor.exe` runs without the VC++ Redistributable, plus CI checks (`clang-format`, class-only `no struct` check, Debug + Release `ctest`, and `netmonitor --smoke`).
+- Cross-tested GoogleTest suite (`46` test cases: `tests/device_cases.cpp` 11, `tests/monitor_cases.cpp` 8, `tests/scan_alert_cases.cpp` 7, `tests/storage_stats_cases.cpp` 20).
+- Contributor guide, pull request template, issue forms, architecture overview (`docs/architecture.md`), ADR (`docs/adr/0001-architecture-and-conventions.md`), and development diary (`docs/dev-diary.md`).
