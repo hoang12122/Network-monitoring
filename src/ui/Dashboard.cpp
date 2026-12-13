@@ -226,6 +226,22 @@ std::string localizeAlertMessage(bool vi, const std::string& message) {
     return message;
 }
 
+std::string localizeExceptionMessage(bool vi, const std::string& msg) {
+    if (!vi) {
+        return msg;
+    }
+    if (msg == "Device name must not be empty or whitespace.") {
+        return "Ten thiet bi khong duoc de trong.";
+    }
+    if (msg.rfind("Invalid IPv4 address: ", 0) == 0) {
+        return "Dia chi IPv4 khong hop le: " + msg.substr(22);
+    }
+    if (msg.rfind("Duplicate IPv4 address: ", 0) == 0) {
+        return "Dia chi IPv4 bi trung: " + msg.substr(24);
+    }
+    return msg;
+}
+
 std::string localizeStatusMessage(bool vi, const std::string& msg) {
     if (!vi) {
         return msg;
@@ -944,7 +960,8 @@ buildDeviceModal(AppController& controller, UiLabels& labels, const bool& vietna
             editingDeviceId = -1;
             showDeviceModal = false;
         } catch (const std::exception& ex) {
-            modalFeedback = std::string(tr(vi, "Error: ", "Loi: ")) + ex.what();
+            modalFeedback =
+                std::string(tr(vi, "Error: ", "Loi: ")) + localizeExceptionMessage(vi, ex.what());
         }
     });
 
@@ -965,7 +982,8 @@ buildDeviceModal(AppController& controller, UiLabels& labels, const bool& vietna
                 modalFeedback = tr(vi, "Device update failed.", "Khong the cap nhat thiet bi.");
             }
         } catch (const std::exception& ex) {
-            modalFeedback = std::string(tr(vi, "Error: ", "Loi: ")) + ex.what();
+            modalFeedback =
+                std::string(tr(vi, "Error: ", "Loi: ")) + localizeExceptionMessage(vi, ex.what());
         }
     });
 
@@ -1162,7 +1180,7 @@ bool handleDetailsModalKey(ftxui::Event event, AppController& controller,
                 detailsFeedback.clear();
             }
         } catch (const std::exception& ex) {
-            detailsFeedback = ex.what();
+            detailsFeedback = localizeExceptionMessage(vietnameseUi, ex.what());
         }
         return true;
     }
