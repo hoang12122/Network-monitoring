@@ -34,5 +34,6 @@ public:
     double getHighRttThresholdMs() const;
 
     void loadRecords(const std::vector<AlertRecord>& records);
+    bool removeByIp(const std::string& ipAddress);
     void clear();
 };

@@ -8,44 +8,53 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#include <system_error>
 #include <utility>
 
 namespace {
 
+constexpr int kMaxDataDirSearchDepth = 6;
+
 std::string findDataDirFromBase(const std::filesystem::path& startDir) {
-    std::error_code ec;
-    std::filesystem::path current = startDir;
-    for (int depth = 0; depth < 6 && !current.empty(); ++depth) {
-        const std::filesystem::path candidate = current / "data";
-        if (std::filesystem::is_regular_file(candidate / "devices.csv", ec)) {
-            return candidate.string();
+    try {
+        std::filesystem::path current = startDir;
+        for (int depth = 0; depth < kMaxDataDirSearchDepth && !current.empty(); ++depth) {
+            const std::filesystem::path candidate = current / "data";
+            if (std::filesystem::is_regular_file(candidate / "devices.csv")) {
+                return candidate.string();
+            }
+            const std::filesystem::path parent = current.parent_path();
+            if (parent == current) {
+                break;
+            }
+            current = parent;
         }
-        const std::filesystem::path parent = current.parent_path();
-        if (parent == current) {
-            break;
-        }
-        current = parent;
+    } catch (const std::filesystem::filesystem_error&) {
+        return {};
     }
     return {};
 }
 
 std::string resolveDefaultDataDir(const char* argv0) {
-    std::error_code ec;
-    const std::string fromCwd = findDataDirFromBase(std::filesystem::current_path(ec));
-    if (!fromCwd.empty()) {
-        return fromCwd;
+    try {
+        const std::string fromCwd = findDataDirFromBase(std::filesystem::current_path());
+        if (!fromCwd.empty()) {
+            return fromCwd;
+        }
+    } catch (const std::filesystem::filesystem_error&) {
     }
     if (argv0 != nullptr && argv0[0] != '\0') {
-        const std::filesystem::path argPath(argv0);
-        if (argPath.has_parent_path()) {
-            const std::filesystem::path exePath = std::filesystem::weakly_canonical(argPath, ec);
-            if (!ec && exePath.has_parent_path()) {
-                const std::string fromExe = findDataDirFromBase(exePath.parent_path());
-                if (!fromExe.empty()) {
-                    return fromExe;
+        try {
+            const std::filesystem::path argPath(argv0);
+            if (argPath.has_parent_path()) {
+                const std::filesystem::path exePath = std::filesystem::weakly_canonical(argPath);
+                if (exePath.has_parent_path()) {
+                    const std::string fromExe = findDataDirFromBase(exePath.parent_path());
+                    if (!fromExe.empty()) {
+                        return fromExe;
+                    }
                 }
             }
+        } catch (const std::filesystem::filesystem_error&) {
         }
     }
     return "data";
@@ -145,7 +154,13 @@ int main(int argc, char* argv[]) {
         }
 
         AppController controller(dataDir);
-        controller.loadInitialData();
+        if (!controller.loadInitialData()) {
+            std::cerr << "Warning: " << controller.getSnapshot().getStatusMessage() << "\n";
+        } else if (!std::filesystem::exists(std::filesystem::path(controller.getDataDir()) /
+                                            "devices.csv")) {
+            std::cerr << "Warning: devices.csv not found in " << controller.getDataDir()
+                      << " (starting with 0 devices).\n";
+        }
         Dashboard dashboard(controller);
         return dashboard.run();
     } catch (const std::exception& ex) {

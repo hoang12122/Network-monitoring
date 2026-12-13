@@ -1,6 +1,17 @@
 #include "AlertManager.h"
 
-#include <limits>
+#include "NetworkDevice.h"
+
+#include <algorithm>
+#include <set>
+
+namespace {
+
+bool isBlankText(const std::string& text) {
+    return text.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
+}
+
+} // namespace
 
 AlertManager::AlertManager(std::size_t failureThreshold, double highRttThresholdMs)
     : failureThreshold_(failureThreshold > 0 ? failureThreshold : 1),
@@ -16,7 +27,7 @@ bool AlertManager::recordFailure(const std::string& ipAddress, const std::string
     std::size_t& failureCount = failureCounts_[ipAddress];
 
     // Tranh tran so khi bo dem dat gia tri toi da.
-    if (failureCount < std::numeric_limits<std::size_t>::max()) {
+    if (failureCount + 1 != 0) {
         ++failureCount;
     }
 
@@ -40,15 +51,20 @@ bool AlertManager::recordRecovery(const std::string& ipAddress, const std::strin
         return false;
     }
 
-    // Dat lai bo dem loi cua IP.
-    failureCounts_[ipAddress] = 0;
+    // Xoa bo dem loi cua IP khoi map khi thiet bi da hoi phuc.
+    failureCounts_.erase(ipAddress);
 
     bool recovered = false;
 
     // Tim canh bao dang hoat dong va chuyen sang trang thai Resolved.
     for (AlertRecord& record : records_) {
         if (record.getIpAddress() == ipAddress && record.isActive()) {
-            record = AlertRecord(ipAddress, record.getMessage(), timestamp, AlertStatus::Resolved);
+            if (!isBlankText(timestamp)) {
+                record =
+                    AlertRecord(ipAddress, record.getMessage(), timestamp, AlertStatus::Resolved);
+            } else {
+                record.setStatus(AlertStatus::Resolved);
+            }
             recovered = true;
         }
     }
@@ -137,11 +153,39 @@ double AlertManager::getHighRttThresholdMs() const {
 }
 
 void AlertManager::loadRecords(const std::vector<AlertRecord>& records) {
-    // Thay the danh sach canh bao hien tai bang danh sach moi.
-    records_ = records;
+    records_.clear();
+    records_.reserve(records.size());
+    std::set<std::string> activeIps;
+
+    for (const AlertRecord& record : records) {
+        if (!NetworkDevice::isValidIPv4(record.getIpAddress()) ||
+            isBlankText(record.getMessage()) || isBlankText(record.getTimestamp())) {
+            continue;
+        }
+        if (record.isActive() && !activeIps.insert(record.getIpAddress()).second) {
+            continue;
+        }
+        records_.push_back(record);
+    }
 
     // Du lieu da nap khong cung cap lich su loi lien tiep.
     failureCounts_.clear();
+}
+
+bool AlertManager::removeByIp(const std::string& ipAddress) {
+    if (ipAddress.empty()) {
+        return false;
+    }
+
+    const std::size_t removedCount = failureCounts_.erase(ipAddress);
+    const auto oldSize = records_.size();
+    records_.erase(std::remove_if(records_.begin(), records_.end(),
+                                  [&ipAddress](const AlertRecord& record) {
+                                      return record.getIpAddress() == ipAddress;
+                                  }),
+                   records_.end());
+
+    return removedCount > 0 || records_.size() < oldSize;
 }
 
 void AlertManager::clear() {

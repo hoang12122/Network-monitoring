@@ -44,6 +44,11 @@ private:
     void notifyUi();
     void appendProbeHistoryLocked(const ProbeResult& result);
     void syncStateLocked(const std::string& statusMessage);
+    void finishBackgroundTaskLocked(const std::string& statusMessage);
+    bool isTargetDeviceValidLocked(const NetworkDevice& snapshot) const;
+    void runLanDiscoveryTask(const std::string& targetSubnet, const std::string& previousSubnet,
+                             int startHost, int endHost);
+    void runProbeCycleTask(std::vector<NetworkDevice> enabledDevices);
 
 public:
     explicit AppController(const std::string& dataDir = "data");

@@ -6,13 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <initializer_list>
-#include <iomanip>
-#include <locale>
 #include <set>
-#include <sstream>
 #include <stdexcept>
-#include <system_error>
 
 namespace {
 
@@ -80,6 +75,10 @@ std::vector<std::string> splitCsvLine(const std::string& line) {
     return fields;
 }
 
+bool isBlank(const std::string& text) {
+    return text.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
+}
+
 // Return the non-empty lines of a CSV file without the header line.
 // A missing file gives no lines; a file that cannot be read throws.
 std::vector<std::string> readLines(const std::string& path, const std::string& header) {
@@ -108,7 +107,7 @@ std::vector<std::string> readLines(const std::string& path, const std::string& h
                 line.erase(0, 3); // UTF-8 BOM added by Excel
             }
         }
-        if (line.empty()) {
+        if (line.empty() || (!headerChecked && isBlank(line))) {
             continue;
         }
         if (!headerChecked) {
@@ -125,18 +124,24 @@ std::vector<std::string> readLines(const std::string& path, const std::string& h
     return lines;
 }
 
+void removeTempFile(const std::string& path) {
+    try {
+        std::filesystem::remove(path);
+    } catch (...) {
+    }
+}
+
 // Write to a .tmp file first, then rename it, so a failed save keeps the old file.
 bool writeRows(const std::string& dir, const std::string& fileName, const std::string& header,
                const std::vector<std::vector<std::string>>& rows) {
-    std::string path = dir + "/" + fileName;
-    std::string tempPath = path + ".tmp";
-    std::error_code ec;
+    const std::string path = dir + "/" + fileName;
+    const std::string tempPath = path + ".tmp";
     try {
         std::filesystem::create_directories(dir);
 
         std::ofstream file(tempPath, std::ios::binary);
         if (!file) {
-            std::filesystem::remove(tempPath, ec);
+            removeTempFile(tempPath);
             return false;
         }
         file << header << '\n';
@@ -151,34 +156,16 @@ bool writeRows(const std::string& dir, const std::string& fileName, const std::s
         }
         file.close();
         if (!file) {
-            std::filesystem::remove(tempPath, ec);
+            removeTempFile(tempPath);
             return false;
         }
 
         std::filesystem::rename(tempPath, path);
         return true;
     } catch (const std::exception&) {
-        std::filesystem::remove(tempPath, ec);
+        removeTempFile(tempPath);
         return false;
     }
-}
-
-bool isBlank(const std::string& text) {
-    return text.find_first_not_of(" \t") == std::string::npos;
-}
-
-bool isValidIp(const std::string& ip) {
-    std::stringstream ss(ip);
-    std::string part;
-    int count = 0;
-    while (std::getline(ss, part, '.')) {
-        if (part.empty() || part.size() > 3 || (part.size() > 1 && part[0] == '0') ||
-            part.find_first_not_of("0123456789") != std::string::npos || std::stoi(part) > 255) {
-            return false;
-        }
-        count++;
-    }
-    return count == 4 && ip.back() != '.';
 }
 
 // Only plain digits are accepted (no spaces, signs or hex).
@@ -190,33 +177,58 @@ int toInt(const std::string& text) {
     return std::stoi(text);
 }
 
-// Plain decimal like "12" or "12.5", always read with the "C" locale.
+// Plain ASCII decimal like "12" or "12.5" without locale dependence.
 double toDouble(const std::string& text) {
-    std::size_t dot = text.find('.');
-    std::string whole = text.substr(0, dot);
-    std::string fraction = dot == std::string::npos ? "0" : text.substr(dot + 1);
-    if (whole.empty() || fraction.empty() ||
-        (whole + fraction).find_first_not_of("0123456789") != std::string::npos) {
+    const std::size_t dot = text.find('.');
+    const std::string whole = text.substr(0, dot);
+    const std::string fraction = dot == std::string::npos ? "" : text.substr(dot + 1);
+    if (whole.empty() || (dot != std::string::npos && fraction.empty())) {
         throw std::invalid_argument("invalid number");
     }
-    std::istringstream in(text);
-    in.imbue(std::locale::classic());
+
     double value = 0.0;
-    in >> value;
+    for (char ch : whole) {
+        if (ch < '0' || ch > '9') {
+            throw std::invalid_argument("invalid number");
+        }
+        value = value * 10.0 + static_cast<double>(ch - '0');
+    }
+
+    bool hasNonZeroFrac = false;
+    double div = 10.0;
+    for (char ch : fraction) {
+        if (ch < '0' || ch > '9') {
+            throw std::invalid_argument("invalid number");
+        }
+        if (ch != '0') {
+            hasNonZeroFrac = true;
+            if (div < 1e300) {
+                value += static_cast<double>(ch - '0') / div;
+            }
+        }
+        if (div < 1e300) {
+            div *= 10.0;
+        }
+    }
+
+    if (!std::isfinite(value) || (hasNonZeroFrac && value == 0.0)) {
+        throw std::invalid_argument("number out of range");
+    }
     return value;
 }
 
 std::string formatRtt(double rtt) {
-    if (!std::isfinite(rtt) || rtt < 0.0) {
+    if (!std::isfinite(rtt) || rtt < 0.0 || rtt >= 1e12) {
         return "N/A";
     }
-    if (rtt == 0.0) {
-        rtt = 0.0; // turn -0.0 into 0.0
+    const long long millisScaled = std::llround(rtt * 1000.0);
+    const long long whole = millisScaled / 1000;
+    const long long frac = millisScaled % 1000;
+    std::string fracText = std::to_string(frac);
+    while (fracText.size() < 3) {
+        fracText = "0" + fracText;
     }
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::fixed << std::setprecision(3) << rtt;
-    return out.str();
+    return std::to_string(whole) + "." + fracText;
 }
 
 bool toEnabled(const std::string& text) {
@@ -230,20 +242,30 @@ bool toEnabled(const std::string& text) {
 }
 
 Protocol toProtocol(const std::string& text) {
-    for (Protocol p : {Protocol::Icmp, Protocol::Tcp}) {
-        if (protocolToString(p) == text) {
-            return p;
-        }
+    if (text == "ICMP") {
+        return Protocol::Icmp;
+    }
+    if (text == "TCP") {
+        return Protocol::Tcp;
     }
     throw std::invalid_argument("invalid protocol");
 }
 
 ProbeStatus toProbeStatus(const std::string& text) {
-    for (ProbeStatus s : {ProbeStatus::Responding, ProbeStatus::NoReply, ProbeStatus::Refused,
-                          ProbeStatus::Timeout, ProbeStatus::Error}) {
-        if (probeStatusToString(s) == text) {
-            return s;
-        }
+    if (text == "RESPONDING") {
+        return ProbeStatus::Responding;
+    }
+    if (text == "NO_REPLY") {
+        return ProbeStatus::NoReply;
+    }
+    if (text == "REFUSED") {
+        return ProbeStatus::Refused;
+    }
+    if (text == "TIMEOUT") {
+        return ProbeStatus::Timeout;
+    }
+    if (text == "ERROR") {
+        return ProbeStatus::Error;
     }
     throw std::invalid_argument("invalid status");
 }
@@ -313,7 +335,8 @@ std::vector<NetworkDevice> StorageService::loadDevices() const {
     for (const std::string& line : readLines(dataDir_ + "/devices.csv", kDevicesHeader)) {
         try {
             std::vector<std::string> row = splitCsvLine(line);
-            if (row.size() < 5 || row.size() > 6 || isBlank(row[1]) || !isValidIp(row[2])) {
+            if (row.size() < 5 || row.size() > 6 || isBlank(row[1]) ||
+                !NetworkDevice::isValidIPv4(row[2])) {
                 throw std::invalid_argument("invalid device row");
             }
             int id = toInt(row[0]);
@@ -347,11 +370,12 @@ std::vector<ProbeResult> StorageService::loadProbes() const {
     for (const std::string& line : readLines(dataDir_ + "/probes.csv", kProbesHeader)) {
         try {
             std::vector<std::string> row = splitCsvLine(line);
-            if (row.size() < 6 || row.size() > 7 || !isValidIp(row[0])) {
+            if (row.size() < 6 || row.size() > 7 || !NetworkDevice::isValidIPv4(row[0])) {
                 throw std::invalid_argument("invalid probe row");
             }
             int port = toInt(row[1]);
-            if (port > 65535) {
+            Protocol protocol = toProtocol(row[2]);
+            if (port > 65535 || (protocol == Protocol::Tcp && port == 0)) {
                 throw std::invalid_argument("invalid port");
             }
             double rtt = -1.0;
@@ -362,7 +386,7 @@ std::vector<ProbeResult> StorageService::loadProbes() const {
                 }
             }
             std::string error = row.size() == 7 ? row[6] : "";
-            probes.emplace_back(row[0], static_cast<std::uint16_t>(port), toProtocol(row[2]),
+            probes.emplace_back(row[0], static_cast<std::uint16_t>(port), protocol,
                                 toProbeStatus(row[3]), rtt, row[5], error);
         } catch (const std::exception&) {
             lastSkippedRowCount_++;
@@ -386,7 +410,8 @@ std::vector<AlertRecord> StorageService::loadEvents() const {
     for (const std::string& line : readLines(dataDir_ + "/events.csv", kEventsHeader)) {
         try {
             std::vector<std::string> row = splitCsvLine(line);
-            if (row.size() != 4 || !isValidIp(row[0]) || isBlank(row[1]) || isBlank(row[2])) {
+            if (row.size() != 4 || !NetworkDevice::isValidIPv4(row[0]) || isBlank(row[1]) ||
+                isBlank(row[2])) {
                 throw std::invalid_argument("invalid event row");
             }
             events.emplace_back(row[0], row[1], row[2], toAlertStatus(row[3]));
