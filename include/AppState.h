@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+// Ban sao trang thai dung chung de giao dien doc an toan khong can khoa lau.
 class AppSnapshot {
 private:
     std::vector<NetworkDevice> devices_;
@@ -42,6 +43,7 @@ public:
     std::size_t getSelectedIndex() const;
 };
 
+// Luu trang thai toan ung dung duoc bao ve bang mutex.
 class AppState {
 private:
     mutable std::mutex mutex_;

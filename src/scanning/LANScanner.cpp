@@ -23,6 +23,8 @@ void joinWorkers(std::vector<std::thread>& workers) {
 
 } // namespace
 
+// --- Quet dai mang /24 va danh sach IP bang nhieu luong ---
+
 LANScanner::LANScanner(NetworkMonitor& monitor, std::size_t maxConcurrency, int timeoutMs)
     : monitor_(monitor),
       maxConcurrency_(maxConcurrency > 0 ? std::min(maxConcurrency, kMaxScannerConcurrency) : 1),
@@ -108,7 +110,7 @@ std::vector<ProbeResult> LANScanner::scanHosts(const std::vector<std::string>& i
 
     joinWorkers(workers);
 
-    // Keep output ordered like the input IP list.
+    // Giu thu tu ket qua dung theo thu tu IP dau vao.
     std::vector<ProbeResult> completedResults;
     completedResults.reserve(ipAddresses.size());
 

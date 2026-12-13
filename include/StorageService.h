@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+// Doc va ghi 3 file CSV (devices.csv, probes.csv, events.csv) bang ifstream/ofstream.
 class StorageService {
 private:
     std::string dataDir_;

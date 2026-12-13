@@ -22,13 +22,15 @@
 #include <unistd.h>
 #endif
 
-// Non-blocking TCP connect probe using OS sockets and select().
+// Mo ket noi TCP non-blocking co gioi han timeout bang select().
 
 namespace {
 
 constexpr int kDefaultTimeoutMs = 1000;
 
 #if defined(_WIN32)
+
+// --- Lop boc Winsock va ham socket rieng tren Windows ---
 
 class WinsockGuard {
 private:
@@ -81,6 +83,8 @@ int selectNfds(SocketHandle) {
 }
 
 #else // POSIX
+
+// --- Ham socket rieng tren Linux va macOS ---
 
 using SocketHandle = int;
 constexpr SocketHandle kInvalidSocket = -1;
@@ -159,7 +163,7 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
         connect(sock, reinterpret_cast<sockaddr*>(&destAddr), sizeof(destAddr));
 
     if (connectResult == 0) {
-        // Connected immediately (e.g. localhost).
+        // Ket noi xong ngay lap tuc (thuong gap voi localhost).
         const double elapsedMs =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                 .count();
@@ -180,7 +184,7 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
     }
 
 #if !defined(_WIN32)
-    // POSIX FD_SET uses a fixed FD_SETSIZE bitset.
+    // POSIX gioi han tap bit FD_SET toi da FD_SETSIZE.
     if (sock >= FD_SETSIZE) {
         closeSocket(sock);
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
@@ -193,7 +197,7 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
     FD_ZERO(&writeSet);
     FD_SET(sock, &writeSet);
 
-    // Winsock reports async connect failures via exceptfds instead of writefds.
+    // Winsock bao ket noi async that bai qua exceptfds thay vi writefds.
     fd_set exceptSet;
     FD_ZERO(&exceptSet);
     FD_SET(sock, &exceptSet);

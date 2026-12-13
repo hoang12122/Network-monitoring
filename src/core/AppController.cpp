@@ -18,6 +18,8 @@ constexpr int kPingTimeoutMs = 1000;
 constexpr const char* kDefaultSubnet = "192.168.1";
 } // namespace
 
+// --- Khoi tao va don dep luong nen ---
+
 AppController::AppController(const std::string& dataDir)
     : AppController(std::make_unique<PingMonitor>(), std::make_unique<TcpPortMonitor>(), dataDir,
                     kDefaultAlertThreshold) {
@@ -48,7 +50,7 @@ AppController::~AppController() {
         cancelActiveOperation();
         waitForBackgroundTask();
     } catch (...) {
-        // Destructor must not throw.
+        // Ham huy khong duoc phep nem ngoai le.
     }
 }
 
@@ -98,6 +100,8 @@ bool AppController::isTargetDeviceValidLocked(const NetworkDevice& snapshot) con
     const auto current = deviceManager_.findById(snapshot.getId());
     return current.has_value() && current->isEnabled() && current->getIpv4() == snapshot.getIpv4();
 }
+
+// --- Cac tac vu quet LAN va do thiet bi tren luong nen ---
 
 void AppController::runLanDiscoveryTask(const std::string& targetSubnet,
                                         const std::string& previousSubnet, int startHost,
@@ -199,7 +203,7 @@ void AppController::runProbeCycleTask(std::vector<NetworkDevice> enabledDevices)
                     std::lock_guard<std::mutex> lock(controllerMutex_);
                     if (isTargetDeviceValidLocked(device)) {
                         committedTcp = true;
-                        // Route only ICMP to AlertManager; keep TCP probes in history only.
+                        // Chi gui ket qua ICMP vao AlertManager; TCP luu vao lich su do.
                         for (const ProbeResult& tcpResult : tcpResults) {
                             appendProbeHistoryLocked(tcpResult);
                         }
@@ -241,6 +245,8 @@ void AppController::setOnStateChanged(std::function<void()> callback) {
     std::lock_guard<std::mutex> lock(controllerMutex_);
     onStateChanged_ = std::move(callback);
 }
+
+// --- Doc va luu du lieu CSV ---
 
 bool AppController::loadInitialData() {
     try {
@@ -354,6 +360,8 @@ bool AppController::saveAllData() {
         return false;
     }
 }
+
+// --- Dieu khien quet mang va thao tac CRUD thiet bi ---
 
 bool AppController::startLanDiscovery(const std::string& subnetPrefix, int startHost, int endHost) {
     std::unique_lock<std::mutex> workerLock(workerMutex_);

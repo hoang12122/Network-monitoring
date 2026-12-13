@@ -14,6 +14,8 @@ bool isBlankText(const std::string& text) {
 
 } // namespace
 
+// --- Khoi tao va kiem tra dinh dang IPv4 ---
+
 NetworkDevice::NetworkDevice() = default;
 
 NetworkDevice::NetworkDevice(int id, const std::string& name, const std::string& ipv4,
@@ -61,6 +63,8 @@ bool NetworkDevice::isValidIPv4(const std::string& ip) {
     }
     return octets == 4;
 }
+
+// --- Doc va gan thuoc tinh thiet bi ---
 
 int NetworkDevice::getId() const {
     return id_;

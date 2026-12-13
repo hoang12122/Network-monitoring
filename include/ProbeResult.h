@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+// Ket qua mot lan kiem tra ICMP hoac TCP.
 class ProbeResult {
 private:
     std::string ipAddress_;

@@ -4,6 +4,7 @@
 
 #include <string>
 
+// Kiem tra cong TCP bang socket non-blocking co gioi han thoi gian cho.
 class TcpPortMonitor : public NetworkMonitor {
 private:
     int defaultTimeoutMs_;

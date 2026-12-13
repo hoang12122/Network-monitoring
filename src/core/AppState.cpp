@@ -2,6 +2,8 @@
 
 #include <utility>
 
+// --- Ban sao trang thai AppSnapshot ---
+
 AppSnapshot::AppSnapshot(std::vector<NetworkDevice> devices,
                          std::map<std::string, ProbeResult> latestProbes,
                          std::vector<ProbeResult> recentProbes, std::vector<AlertRecord> alerts,
@@ -47,6 +49,8 @@ const std::string& AppSnapshot::getActiveSubnet() const {
 std::size_t AppSnapshot::getSelectedIndex() const {
     return selectedIndex_;
 }
+
+// --- Khoi tao va cap nhat AppState co mutex ---
 
 AppState::AppState() = default;
 

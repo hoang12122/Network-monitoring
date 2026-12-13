@@ -20,6 +20,7 @@
 #include <thread>
 #include <vector>
 
+// Dieu phoi giua giao dien, luong quet nen, canh bao, thong ke va luu CSV.
 class AppController {
 private:
     std::unique_ptr<NetworkMonitor> pingMonitor_;
@@ -40,6 +41,7 @@ private:
     std::vector<ProbeResult> probeHistory_;
     std::map<std::string, ProbeResult> latestResults_;
 
+    // Cac ham noi bo chay tren luong nen va dong bo AppState.
     void joinWorkerLocked();
     void notifyUi();
     void appendProbeHistoryLocked(const ProbeResult& result);

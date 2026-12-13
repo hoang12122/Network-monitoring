@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+// Bo kiem tra gia lap tra ket qua co dinh cho unit test va che do --smoke.
 class SimulationMonitor : public NetworkMonitor {
 private:
     mutable std::mutex mutex_;

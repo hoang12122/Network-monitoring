@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+// Quet nhieu cong TCP tren cung mot IP voi so luong gioi han.
 class PortScanner {
 private:
     NetworkMonitor& monitor_;

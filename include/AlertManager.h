@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+// Dem so lan loi lien tiep, tao canh bao moi va danh dau khi thiet bi hoi phuc.
 class AlertManager {
 private:
     std::vector<AlertRecord> records_;

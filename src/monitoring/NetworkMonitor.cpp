@@ -18,6 +18,8 @@ std::string toUpperCopy(const std::string& text) {
 
 } // namespace
 
+// --- Khoi tao va quy doi loai/trang thai ---
+
 std::string protocolToString(Protocol protocol) {
     switch (protocol) {
         case Protocol::Icmp:
@@ -68,6 +70,8 @@ ProbeStatus stringToProbeStatus(const std::string& text) {
     }
     return ProbeStatus::Error;
 }
+
+// --- Dinh dang moc thoi gian UTC ---
 
 std::string currentIsoTimestamp() {
     const auto now = std::chrono::system_clock::now();

@@ -21,6 +21,8 @@ std::string toLowerAscii(const std::string& text) {
 
 } // namespace
 
+// --- Them, cap nhat va xoa thiet bi ---
+
 NetworkDevice DeviceManager::addDevice(const std::string& name, const std::string& ipv4,
                                        const std::vector<std::uint16_t>& ports, bool enabled,
                                        const std::string& notes) {
@@ -85,6 +87,8 @@ bool DeviceManager::removeByIp(const std::string& ipv4) {
     devices_.erase(it);
     return true;
 }
+
+// --- Tim kiem va liet ke danh sach thiet bi ---
 
 std::optional<NetworkDevice> DeviceManager::findById(int id) const {
     const auto it = std::find_if(devices_.begin(), devices_.end(),

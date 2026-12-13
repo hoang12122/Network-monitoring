@@ -11,6 +11,8 @@
 
 namespace {
 
+// --- Ham ho tro xu ly chuoi va phan tich CSV ---
+
 const std::string kDevicesHeader = "id,name,ipv4,ports,enabled,notes";
 const std::string kProbesHeader = "ip_address,port,protocol,status,rtt_ms,timestamp,error_detail";
 const std::string kEventsHeader = "ip_address,message,timestamp,status";
@@ -35,7 +37,7 @@ std::string escapeCsv(const std::string& text) {
     return result + "\"";
 }
 
-// Split one CSV line. Throws on a broken quote so the caller can skip the row.
+// Tach 1 dong CSV theo dau phay va ngoac kep; nem loi neu ngoac kep bi thieu.
 std::vector<std::string> splitCsvLine(const std::string& line) {
     std::vector<std::string> fields;
     std::string field;
@@ -79,8 +81,7 @@ bool isBlank(const std::string& text) {
     return text.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
 }
 
-// Return the non-empty lines of a CSV file without the header line.
-// A missing file gives no lines; a file that cannot be read throws.
+// Doc cac dong du lieu trong file CSV (bo qua dong trong dau file va dong tieu de).
 std::vector<std::string> readLines(const std::string& path, const std::string& header) {
     std::vector<std::string> lines;
     if (!std::filesystem::exists(path)) {
@@ -104,7 +105,7 @@ std::vector<std::string> readLines(const std::string& path, const std::string& h
         if (firstLine) {
             firstLine = false;
             if (line.rfind("\xEF\xBB\xBF", 0) == 0) {
-                line.erase(0, 3); // UTF-8 BOM added by Excel
+                line.erase(0, 3); // Bo BOM UTF-8 do Excel them vao.
             }
         }
         if (line.empty() || (!headerChecked && isBlank(line))) {
@@ -131,7 +132,7 @@ void removeTempFile(const std::string& path) {
     }
 }
 
-// Write to a .tmp file first, then rename it, so a failed save keeps the old file.
+// Ghi vao file tam .tmp roi doi ten de tranh mat du lieu cu khi loi.
 bool writeRows(const std::string& dir, const std::string& fileName, const std::string& header,
                const std::vector<std::vector<std::string>>& rows) {
     const std::string path = dir + "/" + fileName;
@@ -168,7 +169,7 @@ bool writeRows(const std::string& dir, const std::string& fileName, const std::s
     }
 }
 
-// Only plain digits are accepted (no spaces, signs or hex).
+// Chi nhan chuoi so nguyen duong khong dau.
 int toInt(const std::string& text) {
     if (text.empty() || text.size() > 9 ||
         text.find_first_not_of("0123456789") != std::string::npos) {
@@ -177,7 +178,7 @@ int toInt(const std::string& text) {
     return std::stoi(text);
 }
 
-// Plain ASCII decimal like "12" or "12.5" without locale dependence.
+// Doc so thap phan ASCII don gian, khong phu thuoc locale.
 double toDouble(const std::string& text) {
     const std::size_t dot = text.find('.');
     const std::string whole = text.substr(0, dot);
@@ -280,7 +281,7 @@ AlertStatus toAlertStatus(const std::string& text) {
     throw std::invalid_argument("invalid alert status");
 }
 
-// "22;80;443" -> {22, 80, 443}. Empty items like "80;;443" or "80;" are rejected.
+// Tach chuoi cong dang "22;80;443" (tu choi muc rong nhu "80;;443").
 std::vector<std::uint16_t> parsePorts(const std::string& text) {
     std::vector<std::uint16_t> ports;
     if (text.empty()) {
@@ -314,6 +315,8 @@ std::string joinPorts(const std::vector<std::uint16_t>& ports) {
 }
 
 } // namespace
+
+// --- Luu va doc devices.csv, probes.csv, events.csv ---
 
 StorageService::StorageService(const std::string& dataDir)
     : dataDir_(dataDir.empty() ? "data" : dataDir) {}

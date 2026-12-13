@@ -23,6 +23,8 @@ void joinWorkers(std::vector<std::thread>& workers) {
 
 } // namespace
 
+// --- Quet danh sach cong TCP song song cho mot dia chi IP ---
+
 PortScanner::PortScanner(NetworkMonitor& monitor, std::size_t maxConcurrency, int timeoutMs)
     : monitor_(monitor),
       maxConcurrency_(maxConcurrency > 0 ? std::min(maxConcurrency, kMaxScannerConcurrency) : 1),
@@ -96,7 +98,7 @@ std::vector<ProbeResult> PortScanner::scanPorts(const std::string& ipAddress,
 
     joinWorkers(workers);
 
-    // Keep output ordered like the input port list.
+    // Giu thu tu ket qua dung theo danh sach cong dau vao.
     std::vector<ProbeResult> completedResults;
     completedResults.reserve(ports.size());
 

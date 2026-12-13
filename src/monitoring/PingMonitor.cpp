@@ -38,9 +38,10 @@
 #include <array>
 #include <atomic>
 #endif
-// OS-native ICMP Echo probe (Windows IcmpSendEcho; POSIX SOCK_RAW with SOCK_DGRAM fallback).
+// Gui ICMP Echo bang API cua he dieu hanh (Windows IcmpSendEcho; POSIX SOCK_RAW hoac SOCK_DGRAM).
 
 namespace {
+// --- Ham dung chung tach dai mang /24 ---
 
 constexpr int kDefaultTimeoutMs = 1000;
 constexpr const char* kDefaultSubnetPrefix = "192.168.1";
@@ -103,6 +104,8 @@ int PingMonitor::getDefaultTimeoutMs() const {
 }
 
 #if defined(_WIN32)
+
+// --- Cai dat ICMP va do card mang tren Windows ---
 
 namespace {
 
@@ -207,7 +210,7 @@ ProbeResult PingMonitor::check(const Target& target) {
         }
     } else {
         const DWORD err = GetLastError();
-        // Timeouts and unreachable responses are NoReply, not internal errors.
+        // Timeout hay host khong toi duoc tinh la khong phan hoi (NoReply).
         if (err == IP_REQ_TIMED_OUT || err == IP_DEST_HOST_UNREACHABLE ||
             err == IP_DEST_NET_UNREACHABLE || err == IP_TTL_EXPIRED_TRANSIT) {
             result = ProbeResult(ipAddress, target.getPort(), Protocol::Icmp, ProbeStatus::NoReply,
@@ -285,7 +288,7 @@ std::string PingMonitor::detectLocalSubnetPrefix() {
 
 #else // Linux / macOS
 
-// Read/write ICMP bytes directly per RFC 792 for Linux and macOS portability.
+// --- Cai dat raw/dgram ICMP theo RFC 792 tren Linux va macOS ---
 namespace {
 
 constexpr std::size_t kIcmpHeaderSize = 8;
@@ -461,7 +464,7 @@ ProbeResult PingMonitor::check(const Target& target) {
                                -1.0, currentIsoTimestamp(), "ICMP echo request timed out");
         }
 
-        // Keep at least 1 ms so SO_RCVTIMEO is never rounded to {0, 0} (infinite wait).
+        // Giu it nhat 1 ms cho SO_RCVTIMEO de kernel khong lam tron xuong 0 (cho vo han).
         const long long timeoutUs =
             remainingUs < kMinSocketTimeoutUs ? kMinSocketTimeoutUs : remainingUs;
         timeval remainingTv{};

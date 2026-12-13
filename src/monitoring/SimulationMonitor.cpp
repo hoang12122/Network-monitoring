@@ -5,8 +5,8 @@
 #include <chrono>
 #include <thread>
 
-// Rule-based mock monitor for deterministic unit tests (no real network I/O).
-// Rule precedence: 1) queued IP responses (FIFO), 2) (IP, port) rule, 3) IP rule, 4) NoReply.
+// Bo kiem tra gia lap cho unit test va --smoke (khong gui goi tin that).
+// Thu tu uu tien: 1) hang doi theo IP, 2) quy tac (IP, cong), 3) quy tac theo IP, 4) NoReply.
 
 void SimulationMonitor::setResponseForIp(const std::string& ipAddress, const ProbeResult& result) {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -68,7 +68,7 @@ ProbeResult SimulationMonitor::check(const Target& target) {
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
     }
 
-    // Normalize target fields and timestamp after simulated delay.
+    // Dong bo lai IP, cong, giao thuc va moc thoi gian theo target dang hoi.
     matched.setIpAddress(target.getIpAddress());
     matched.setPort(target.getPort());
     matched.setProtocol(target.getProtocol());

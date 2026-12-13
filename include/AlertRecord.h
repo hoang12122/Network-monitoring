@@ -2,8 +2,10 @@
 
 #include <string>
 
+// Trang thai mot ban ghi canh bao hoac phuc hoi.
 enum class AlertStatus { Active, Resolved };
 
+// Ban ghi canh bao su co cua mot thiet bi theo IP.
 class AlertRecord {
 private:
     std::string ipAddress_;

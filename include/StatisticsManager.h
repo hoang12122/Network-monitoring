@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+// Tong hop so lieu online/offline, ty le phan hoi va do tre RTT.
 class NetworkStats {
 private:
     std::size_t totalDevices_ = 0;
@@ -72,6 +73,7 @@ public:
     }
 };
 
+// Tinh cac chi so thong ke tu danh sach thiet bi va ket qua moi nhat.
 class StatisticsManager {
 public:
     StatisticsManager() = default;

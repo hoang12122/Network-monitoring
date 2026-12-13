@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+// Quan ly danh sach thiet bi: them, sua, xoa va tim kiem.
 class DeviceManager {
 private:
     std::vector<NetworkDevice> devices_;

@@ -17,6 +17,8 @@ AlertManager::AlertManager(std::size_t failureThreshold, double highRttThreshold
     : failureThreshold_(failureThreshold > 0 ? failureThreshold : 1),
       highRttThresholdMs_(highRttThresholdMs > 0.0 ? highRttThresholdMs : 200.0) {}
 
+// --- Ghi nhan loi, phuc hoi va xu ly ket qua do ---
+
 bool AlertManager::recordFailure(const std::string& ipAddress, const std::string& message,
                                  const std::string& timestamp) {
     if (ipAddress.empty()) {
@@ -107,6 +109,8 @@ bool AlertManager::processProbeResult(const ProbeResult& result) {
 
     return recordFailure(ipAddress, message, timestamp);
 }
+
+// --- Truy van va quan ly danh sach canh bao ---
 
 bool AlertManager::hasActiveAlert(const std::string& ipAddress) const {
     for (const AlertRecord& record : records_) {
