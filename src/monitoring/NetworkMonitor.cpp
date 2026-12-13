@@ -2,8 +2,25 @@
 
 #include "Types.h"
 
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
+
+namespace {
+
+std::string toUpperCopy(const std::string& text) {
+    std::string upper = text;
+    std::transform(upper.begin(), upper.end(), upper.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return upper;
+}
+
+} // namespace
+
 std::string protocolToString(Protocol protocol) {
-    // TODO(TV3): Verify string mapping matches CSV schema and docs/architecture.md.
     switch (protocol) {
         case Protocol::Icmp:
             return "ICMP";
@@ -14,7 +31,6 @@ std::string protocolToString(Protocol protocol) {
 }
 
 std::string probeStatusToString(ProbeStatus status) {
-    // TODO(TV3): Verify string mapping matches CSV schema and docs/architecture.md.
     switch (status) {
         case ProbeStatus::Responding:
             return "RESPONDING";
@@ -31,31 +47,42 @@ std::string probeStatusToString(ProbeStatus status) {
 }
 
 Protocol stringToProtocol(const std::string& text) {
-    // TODO(TV3): Parse protocol strings case-insensitively and handle invalid inputs.
-    if (text == "TCP") {
+    const std::string upper = toUpperCopy(text);
+    if (upper == "TCP") {
         return Protocol::Tcp;
     }
     return Protocol::Icmp;
 }
 
 ProbeStatus stringToProbeStatus(const std::string& text) {
-    // TODO(TV3): Parse ProbeStatus strings case-insensitively.
-    if (text == "RESPONDING") {
+    const std::string upper = toUpperCopy(text);
+    if (upper == "RESPONDING") {
         return ProbeStatus::Responding;
     }
-    if (text == "NO_REPLY") {
+    if (upper == "NO_REPLY" || upper == "NOREPLY") {
         return ProbeStatus::NoReply;
     }
-    if (text == "REFUSED") {
+    if (upper == "REFUSED") {
         return ProbeStatus::Refused;
     }
-    if (text == "TIMEOUT") {
+    if (upper == "TIMEOUT") {
         return ProbeStatus::Timeout;
     }
     return ProbeStatus::Error;
 }
 
 std::string currentIsoTimestamp() {
-    // TODO(TV3): Format current UTC time as ISO-8601 (YYYY-MM-DDTHH:MM:SSZ).
-    return "1970-01-01T00:00:00Z";
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t nowTimeT = std::chrono::system_clock::to_time_t(now);
+
+    std::tm utcTm{};
+#if defined(_WIN32)
+    gmtime_s(&utcTm, &nowTimeT);
+#else
+    gmtime_r(&nowTimeT, &utcTm);
+#endif
+
+    std::ostringstream oss;
+    oss << std::put_time(&utcTm, "%Y-%m-%dT%H:%M:%S") << "Z";
+    return oss.str();
 }
