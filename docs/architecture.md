@@ -53,7 +53,7 @@ classDiagram
   and `std::ofstream`.
 - **Cross-tested suite & sample data**: `46` GoogleTest unit tests across `tests/device_cases.cpp` (`11`),
   `tests/monitor_cases.cpp` (`8`), `tests/scan_alert_cases.cpp` (`7`), and `tests/storage_stats_cases.cpp` (`20`).
-  `data/devices.csv` ships with `4` sample devices (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`, `192.168.1.1`).
+  `data/devices.csv` ships with `3` sample devices (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`).
 
 ## Directory Layout
 
@@ -70,7 +70,7 @@ classDiagram
 │   ├── scanning/       # LANScanner, PortScanner
 │   ├── storage/        # StorageService (devices.csv, probes.csv, events.csv)
 │   └── ui/             # FTXUI Dashboard
-├── data/               # 4 sample devices in devices.csv
+├── data/               # 3 sample devices in devices.csv
 ├── tests/              # GoogleTest suites
 ├── assets/             # SVG diagrams & animated banners
 └── docs/

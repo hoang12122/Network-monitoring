@@ -101,7 +101,7 @@ ctest --preset msvc-release --no-tests=error
 ```
 
 Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir <đường-dẫn>`, `--smoke`.
-- Chạy bình thường (`netmonitor` / `netmonitor.exe`): tự tìm tệp `data/devices.csv` từ thư mục hiện tại hoặc thư mục cha của tệp thực thi. Tệp này mặc định có 4 thiết bị mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8` và `192.168.1.1`) để chạy `PingMonitor` và `TcpPortMonitor` bằng socket thật.
+- Chạy bình thường (`netmonitor` / `netmonitor.exe`): tự tìm tệp `data/devices.csv` từ thư mục hiện tại hoặc thư mục cha của tệp thực thi. Tệp này mặc định có 3 thiết bị mẫu (`127.0.0.1`, `1.1.1.1` và `8.8.8.8`) để chạy `PingMonitor` và `TcpPortMonitor` bằng socket thật.
 - `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
 - Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) nếu thiếu quyền `sudo` (trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
@@ -116,10 +116,12 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 | `S` | Chạy lượt kiểm tra `Ping` và cổng `TCP` trên danh sách thiết bị |
 | `C` | Dừng lượt quét đang chạy |
 | `R` | Làm mới màn hình từ `AppState` |
+| `Enter` | Mở hộp thoại chi tiết thiết bị đang chọn (`E` sửa, `T` bật/tắt, `Esc` đóng) |
 | `A` | Thêm, sửa, xóa hoặc tìm thiết bị `NetworkDevice` |
 | `H` | Lưu hoặc đọc `CSV` (`devices.csv`, `probes.csv`, `events.csv`) |
+| `L` | Chuyển đổi ngôn ngữ giao diện giữa tiếng Anh và tiếng Việt không dấu |
 | `j` / `k`, `↓` / `↑` | Di chuyển dòng đang chọn trong bảng |
-| `Esc` | Đóng hộp thoại hiện tại (`A` hoặc `H`) |
+| `Esc` | Đóng hộp thoại hiện tại (`Enter`, `A` hoặc `H`) |
 | `Q` | Thoát chương trình |
 
 ## Cấu trúc mã nguồn
@@ -144,7 +146,7 @@ Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và p
 │   ├── storage/          # StorageService đọc, ghi CSV
 │   └── ui/               # Giao diện terminal FTXUI
 ├── tests/                # 46 ca kiểm thử GoogleTest
-├── data/                 # Dữ liệu mẫu (4 thiết bị)
+├── data/                 # Dữ liệu mẫu (3 thiết bị)
 └── docs/                 # Sơ đồ lớp, ADR và nhật ký phát triển
 ```
 
@@ -288,7 +290,7 @@ ctest --preset msvc-release --no-tests=error
 ```
 
 Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `--smoke`.
-- Normal launch (`netmonitor` / `netmonitor.exe`): searches the current directory and executable parent directories for `data/devices.csv` (4 sample devices: `127.0.0.1`, `1.1.1.1`, `8.8.8.8`, `192.168.1.1`), then runs live OS ICMP and TCP probes.
+- Normal launch (`netmonitor` / `netmonitor.exe`): searches the current directory and executable parent directories for `data/devices.csv` (3 sample devices: `127.0.0.1`, `1.1.1.1`, `8.8.8.8`), then runs live OS ICMP and TCP probes.
 - `--smoke`: runs a fast non-interactive check using `SimulationMonitor`.
 - OS ICMP permissions: Windows uses `IcmpSendEcho` (no Administrator privileges needed); Linux and macOS try `SOCK_RAW` first and automatically fall back to unprivileged `SOCK_DGRAM` (`IPPROTO_ICMP`) when `EPERM`/`EACCES` occurs (on Linux hosts where `ping_group_range` blocks `SOCK_DGRAM`, grant capability with `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
@@ -303,10 +305,12 @@ In VS Code, open the project folder, install the recommended extensions from `.v
 | <kbd>S</kbd> | Run a Ping and TCP check across configured devices |
 | <kbd>C</kbd> | Stop the active scan |
 | <kbd>R</kbd> | Refresh the view from `AppState` |
+| <kbd>Enter</kbd> | Open Device Details modal for the selected row (`E` edit, `T` toggle, `Esc` close) |
 | <kbd>A</kbd> | Add, edit, remove, or search `NetworkDevice` entries |
 | <kbd>H</kbd> | Save or load CSV files (`devices.csv`, `probes.csv`, `events.csv`) |
+| <kbd>L</kbd> | Toggle dashboard UI language between English and plain ASCII Vietnamese |
 | <kbd>j</kbd> / <kbd>k</kbd>, <kbd>↓</kbd> / <kbd>↑</kbd> | Move the selection up or down |
-| <kbd>Esc</kbd> | Close the active modal dialog (`A` or `H`) |
+| <kbd>Esc</kbd> | Close the active modal dialog (`Enter`, `A`, or `H`) |
 | <kbd>Q</kbd> | Quit |
 
 ## Project structure

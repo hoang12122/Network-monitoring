@@ -101,7 +101,7 @@ Bước kiểm tra cấm `struct` cũng mở rộng sang `tests/`, còn `AppCont
 
 - `TV2`–`TV5` hoàn thiện và gộp mã nguồn cùng các tệp kiểm thử ban đầu của từng phân hệ (`NetworkDevice`, `DeviceManager`, `AppState`, `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, `StorageService`, `StatisticsManager` và `tests/storage_stats_cases.cpp`) lên `main` qua các PR riêng.
 - Trên nhánh hoàn thiện nộp bài, nhóm xử lý nốt các lỗi trong Issue `#10` và `#11` cùng lượt dọn mã nguồn. Cụ thể, `LANScanner` và `PortScanner` ghép luồng bằng vòng lặp `try/catch` kèm giới hạn luồng, `AlertManager` xóa `failureCounts_` khi phục hồi và bổ sung `removeByIp()`, còn `StorageService::loadProbes()` kiểm tra nghiêm ngặt `toDouble()`, dòng trắng đầu CSV và cổng TCP `0`.
-- Hoàn thiện khả năng chạy trên Windows, macOS và Linux. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`) và bỏ qua giao diện mạng ảo/VPN khi dò dải `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 4 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`, `192.168.1.1`).
+- Hoàn thiện khả năng chạy trên Windows, macOS và Linux. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`) và bỏ qua giao diện mạng ảo/VPN khi dò dải `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 3 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`). Giao diện FTXUI bổ sung khoảng đệm cột, hộp thoại chi tiết khi nhấn `Enter` (`E`, `T`, `Esc`) và phím `L` chuyển sang tiếng Việt không dấu.
 - Hoàn tất toàn bộ 4 tệp kiểm thử chéo trong `tests/` với `46` ca kiểm thử GoogleTest (11 ca trong `device_cases.cpp`, 8 ca trong `monitor_cases.cpp`, 7 ca trong `scan_alert_cases.cpp`, 20 ca trong `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI.
 
 ## Các lỗi đã xử lý
@@ -166,7 +166,7 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files`.
 | `include/Dashboard.h` | Khai báo giao diện FTXUI nhận `AppController&`. | Đã cố định |
 | `src/main.cpp` | Tùy chọn dòng lệnh, `--smoke` và chạy TUI. | Kiểm tra kết quả nạp CSV |
 | `src/core/AppController.cpp` | Điều phối luồng nền, mutex và các phân hệ. | Xóa cảnh báo theo IP khi sửa/xóa |
-| `src/ui/Dashboard.cpp` | Giao diện FTXUI, hộp thoại, `parsePorts()`. | Đã hoàn thiện |
+| `src/ui/Dashboard.cpp` | Giao diện FTXUI, bảng thiết bị có khoảng đệm cột, hộp thoại chi tiết (`Enter`), chuyển ngôn ngữ (`L`) và `parsePorts()`. | Đã hoàn thiện |
 | `src/devices/NetworkDevice.cpp` | Cài đặt thiết bị và `isValidIPv4`. | Đã hoàn thiện (`TV2`) |
 | `src/devices/DeviceManager.cpp` | Quản lý danh sách thiết bị `std::vector`. | Đã hoàn thiện (`TV2`) |
 | `src/core/AppState.cpp` | Đồng bộ trạng thái qua `std::mutex` và `AppSnapshot`. | Đã hoàn thiện (`TV2`) |
@@ -180,7 +180,7 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files`.
 | `src/scanning/PortScanner.cpp` | Quét nhiều cổng TCP giới hạn luồng, ghép luồng `try/catch`. | Đã hoàn thiện (`TV4`) |
 | `src/storage/StorageService.cpp` | Đọc ghi ba tệp CSV, kiểm tra lỗi số và cổng TCP `0`. | Đã hoàn thiện (`TV5`) |
 | `src/core/StatisticsManager.cpp` | Tính `NetworkStats` (9 chỉ số) và thống kê RTT. | Đã hoàn thiện (`TV5`) |
-| `data/devices.csv` | Dữ liệu mẫu gồm máy cục bộ (`127.0.0.1`), DNS công cộng (`1.1.1.1`, `8.8.8.8`) và `192.168.1.1`. | 4 thiết bị mẫu |
+| `data/devices.csv` | Dữ liệu mẫu gồm máy cục bộ (`127.0.0.1`) và DNS công cộng (`1.1.1.1`, `8.8.8.8`). | 3 thiết bị mẫu |
 | `tests/device_cases.cpp` | Kiểm thử chéo phần `TV2` do `TV5` viết. | 11 ca GoogleTest (`TV5`) |
 | `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` viết. | 8 ca GoogleTest (`TV2`) |
 | `tests/scan_alert_cases.cpp` | Kiểm thử chéo phần `TV4` do `TV3` viết. | 7 ca GoogleTest (`TV3`) |
