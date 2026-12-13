@@ -3,18 +3,18 @@
 #include "NetworkMonitor.h"
 
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 class SimulationMonitor : public NetworkMonitor {
 private:
     mutable std::mutex mutex_;
     std::map<std::string, ProbeResult> ipRules_;
     std::map<std::pair<std::string, std::uint16_t>, ProbeResult> targetRules_;
-    std::map<std::string, std::deque<ProbeResult>> queuedResponses_;
+    std::map<std::string, std::vector<ProbeResult>> queuedResponses_;
     int simulatedDelayMs_ = 0;
 
 public:

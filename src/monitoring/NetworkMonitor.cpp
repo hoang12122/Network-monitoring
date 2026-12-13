@@ -6,8 +6,6 @@
 #include <cctype>
 #include <chrono>
 #include <ctime>
-#include <iomanip>
-#include <sstream>
 
 namespace {
 
@@ -82,7 +80,9 @@ std::string currentIsoTimestamp() {
     gmtime_r(&nowTimeT, &utcTm);
 #endif
 
-    std::ostringstream oss;
-    oss << std::put_time(&utcTm, "%Y-%m-%dT%H:%M:%S") << "Z";
-    return oss.str();
+    char buf[32] = {};
+    if (std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &utcTm) == 0) {
+        return "";
+    }
+    return std::string(buf);
 }
