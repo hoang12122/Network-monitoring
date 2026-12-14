@@ -165,6 +165,8 @@ Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 t
 | `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
 | Chưa phân | Ngô Viết Hoài | `K26DTCN262` | Không có | *Chưa phân công* | *Chưa phân công* | Chưa liên hệ được từ đầu học phần |
 
+> **Ghi chú tích hợp:** `TV2` gộp `tests/monitor_cases.cpp` (PR #25) và `TV4` gộp `tests/storage_stats_cases.cpp` (PR #23) trực tiếp lên `main`. Phần hoàn thiện `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp` và sửa lỗi tích hợp được `TV1` gom vào PR #26.
+
 <details>
 <summary><b>Hướng dẫn tạo nhánh, commit và gộp nhánh (TV1 đến TV5)</b></summary>
 
@@ -337,6 +339,8 @@ Developed by **Group 2** (6 members on the class roster: 5 active contributors `
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |
 | `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
 | Unassigned | Ngô Viết Hoài | `K26DTCN262` | None | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
+
+> **Integration note:** `TV2` merged `tests/monitor_cases.cpp` (PR #25) and `TV4` merged `tests/storage_stats_cases.cpp` (PR #23) directly into `main`. Final integration PR #26 by `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and system-wide fixes.
 
 <details>
 <summary><b>Git branch, commit, and pull request commands (TV1 to TV5)</b></summary>

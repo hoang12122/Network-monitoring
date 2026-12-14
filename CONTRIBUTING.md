@@ -74,6 +74,8 @@ Each active member (`TV1`–`TV5`, out of 6 on the class roster) implements thei
 | `TV5` | Trần Quốc Đăng (`@mi2-dangtq`) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (tests `TV2`) | `data/devices.csv`, report & slides |
 | Unassigned | Ngô Viết Hoài | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
 
+> **Integration note:** `TV2` (PR #25) and `TV4` (PR #23) merged their assigned cross-test suites directly into `main`, while `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and cross-module integration fixes in PR #26.
+
 ## 5. Git Workflow
 
 1. Do not push directly to `main`. Create a branch for your task (`feat/tv2-device-manager`, `test/tv2-monitor-cases`, `fix/...`).

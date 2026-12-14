@@ -86,8 +86,6 @@ add_executable(netmonitor
 
 target_link_libraries(netmonitor PRIVATE
     netmonitor_core
-    ftxui::screen
-    ftxui::dom
     ftxui::component
 )
 

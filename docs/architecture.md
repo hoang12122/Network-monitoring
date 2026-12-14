@@ -82,7 +82,7 @@ classDiagram
 
 ## Module Ownership & Cross-Testing
 
-Each member writes unit tests for another member's module:
+Planned module ownership and cross-testing assignments (`TV2` merged PR #25 and `TV4` merged PR #23 directly to `main`; `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and final integration fixes in PR #26):
 
 - `TV1`: `include/*.h`, `src/ui/Dashboard.cpp`, `src/core/AppController.cpp`, `src/main.cpp`, `CMakeLists.txt`, CI.
 - `TV2`: `src/devices/`, `src/core/AppState.cpp` | Tests `TV3` in `tests/monitor_cases.cpp`.
