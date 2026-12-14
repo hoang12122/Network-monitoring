@@ -119,7 +119,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 | `Enter` | Mở hộp thoại chi tiết thiết bị đang chọn (`E` sửa, `T` bật/tắt, `Esc` đóng) |
 | `A` | Thêm, sửa, xóa hoặc tìm thiết bị `NetworkDevice` |
 | `H` | Lưu hoặc đọc `CSV` (`devices.csv`, `probes.csv`, `events.csv`) |
-| `L` | Chuyển đổi ngôn ngữ giao diện giữa tiếng Anh và tiếng Việt không dấu |
+| `L` | Chuyển đổi ngôn ngữ giao diện giữa tiếng Anh và tiếng Việt không dấu (`[L] Tieng Viet` / `[L] English`) |
 | `j` / `k`, `↓` / `↑` | Di chuyển dòng đang chọn trong bảng |
 | `Esc` | Đóng hộp thoại hiện tại (`Enter`, `A` hoặc `H`) |
 | `Q` | Thoát chương trình |
@@ -308,7 +308,7 @@ In VS Code, open the project folder, install the recommended extensions from `.v
 | <kbd>Enter</kbd> | Open Device Details modal for the selected row (`E` edit, `T` toggle, `Esc` close) |
 | <kbd>A</kbd> | Add, edit, remove, or search `NetworkDevice` entries |
 | <kbd>H</kbd> | Save or load CSV files (`devices.csv`, `probes.csv`, `events.csv`) |
-| <kbd>L</kbd> | Toggle dashboard UI language between English and plain ASCII Vietnamese |
+| <kbd>L</kbd> | Toggle dashboard UI language between English and plain ASCII Vietnamese (`[L] Tieng Viet` / `[L] English`) |
 | <kbd>j</kbd> / <kbd>k</kbd>, <kbd>↓</kbd> / <kbd>↑</kbd> | Move the selection up or down |
 | <kbd>Esc</kbd> | Close the active modal dialog (`Enter`, `A`, or `H`) |
 | <kbd>Q</kbd> | Quit |
