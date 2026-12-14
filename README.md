@@ -103,9 +103,9 @@ ctest --preset msvc-release --no-tests=error
 Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir <đường-dẫn>`, `--smoke`.
 - Chạy bình thường (`netmonitor` / `netmonitor.exe`): tự tìm tệp `data/devices.csv` từ thư mục hiện tại hoặc thư mục cha của tệp thực thi. Tệp này mặc định có 3 thiết bị mẫu (`127.0.0.1`, `1.1.1.1` và `8.8.8.8`) để chạy `PingMonitor` và `TcpPortMonitor` bằng socket thật.
 - `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
-- Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) nếu thiếu quyền `sudo`. Trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`.
+- Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) khi gặp lỗi quyền `EPERM`/`EACCES`. Trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`.
 
-Tất cả 5 phân hệ (`TV1`–`TV5`) đều đã hoàn thiện với 55 ca kiểm thử GoogleTest trong 4 tệp kiểm thử chéo (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
+Các phân hệ miền, đo mạng, quét LAN, cảnh báo và lưu trữ đã hoàn thiện với 55 ca kiểm thử GoogleTest (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20). Phần giao diện `Dashboard` và khởi chạy CLI được kiểm tra qua `netmonitor --smoke`, cùng 1 ca dọn cảnh báo tích hợp trong `scan_alert_cases.cpp`.
 Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
 
 ### Phím tắt
@@ -150,7 +150,7 @@ Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và p
 └── docs/                 # Sơ đồ lớp, ADR và nhật ký phát triển
 ```
 
-Xem thêm sơ đồ lớp tại [docs/architecture.md](./docs/architecture.md), quyết định kỹ thuật tại [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), nhật ký phát triển tại [docs/dev-diary.md](./docs/dev-diary.md) và quy định làm việc chung tại [CONTRIBUTING.md](./CONTRIBUTING.md).
+Xem thêm sơ đồ lớp tại [docs/architecture.md](./docs/architecture.md), quyết định kỹ thuật tại [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), nhật ký phát triển tại [docs/dev-diary.md](./docs/dev-diary.md), nhật ký thay đổi tại [CHANGELOG.md](./CHANGELOG.md) và quy định làm việc chung tại [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Thành viên nhóm
 
@@ -158,14 +158,14 @@ Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 t
 
 | Mã | Họ và tên | Mã SV | GitHub | Phân hệ code (`src/`) | Kiểm thử chéo (`tests/`) | Công việc chung / Ghi chú |
 |---|---|---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | *Không (`CMake`/`CI`)* | Chia việc, duyệt pull request, phụ trách demo |
-| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
-| `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
-| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
-| `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(test `TV2`)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `device_cases.cpp`, `scan_alert_cases.cpp` *(tích hợp PR #26)* | Chia việc, duyệt pull request, phụ trách demo |
+| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(PR #25)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(phân công gốc; làm ở PR #26)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(19 ca PR #23, ca 20 ở PR #26)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
+| `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(phân công gốc; làm ở PR #26)* | Tạo dữ liệu mẫu `data/devices.csv`, tổng hợp báo cáo & slide |
 | Chưa phân | Ngô Viết Hoài | `K26DTCN262` | Không có | *Chưa phân công* | *Chưa phân công* | Chưa liên hệ được từ đầu học phần |
 
-> **Ghi chú tích hợp:** `TV2` gộp `tests/monitor_cases.cpp` (PR #25) và `TV4` gộp `tests/storage_stats_cases.cpp` (PR #23) trực tiếp lên `main`. Phần hoàn thiện `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp` và sửa lỗi tích hợp được `TV1` gom vào PR #26.
+> **Ghi chú tích hợp:** `TV2` tự viết và gộp `tests/monitor_cases.cpp` (PR #25), còn `TV4` viết 19 ca trong `tests/storage_stats_cases.cpp` ở PR #23 (do `TV1` gộp). Phần hoàn thiện `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, ca thứ 20 của `storage_stats_cases.cpp` và sửa lỗi tích hợp nằm ở PR #26 (`TV1`).
 
 <details>
 <summary><b>Hướng dẫn tạo nhánh, commit và gộp nhánh (TV1 đến TV5)</b></summary>
@@ -296,7 +296,7 @@ Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `
 - `--smoke`: runs a fast non-interactive check using `SimulationMonitor`.
 - OS ICMP permissions: Windows uses `IcmpSendEcho` (no Administrator privileges needed); Linux and macOS try `SOCK_RAW` first and automatically fall back to unprivileged `SOCK_DGRAM` (`IPPROTO_ICMP`) when `EPERM`/`EACCES` occurs (on Linux hosts where `ping_group_range` blocks `SOCK_DGRAM`, grant capability with `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
-All five modules (`TV1`–`TV5`) are implemented and covered by 55 GoogleTest cases across 4 cross-tested suites (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
+Domain, probe, scanner, alert, and storage modules are covered by 55 GoogleTest cases across 4 suites (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20). `Dashboard` and CLI startup (`TV1`) are verified via `netmonitor --smoke` (and one cleanup integration test in `scan_alert_cases.cpp`).
 In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, run `CMake: Configure` first, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to run `CMake: Build (Debug)`.
 
 ### Keyboard shortcuts
@@ -325,7 +325,7 @@ All data models, monitors, scanners, and file services are `C++17` classes with 
 - `src/scanning/`: `LANScanner` and `PortScanner`.
 - `src/ui/` and `src/storage/`: `Dashboard` (`FTXUI`) and `StorageService` (CSV I/O).
 
-See [docs/architecture.md](./docs/architecture.md), [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), [docs/dev-diary.md](./docs/dev-diary.md), and [CONTRIBUTING.md](./CONTRIBUTING.md) for details.
+See [docs/architecture.md](./docs/architecture.md), [ADR-0001](./docs/adr/0001-architecture-and-conventions.md), [docs/dev-diary.md](./docs/dev-diary.md), [CHANGELOG.md](./CHANGELOG.md), and [CONTRIBUTING.md](./CONTRIBUTING.md) for details.
 
 ## Team
 
@@ -333,14 +333,14 @@ Developed by **Group 2** (6 members on the class roster: 5 active contributors `
 
 | ID | Full Name | Student ID | GitHub | Code (`src/`) | Unit Tests (`tests/`) | Project Tasks / Notes |
 |---|---|---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | *None (`CMake`/`CI`)* | Issue tracking, PR review, live demo |
-| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(tests `TV3`)* | GitHub repo settings, Windows/macOS test runs |
-| `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* | Live LAN Ping and TCP port test runs |
-| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |
-| `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(tests `TV2`)* | Sample `data/devices.csv`, report and slides |
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `device_cases.cpp`, `scan_alert_cases.cpp` *(integration PR #26)* | Issue tracking, PR review, live demo |
+| `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(PR #25)* | GitHub repo settings, Windows/macOS test runs |
+| `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(planned; done in PR #26)* | Live LAN Ping and TCP port test runs |
+| `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(19 in PR #23, 20th in PR #26)* | Fault/offline test runs (bad IPs, unplugged LAN) |
+| `TV5` | Trần Quốc Đăng | `K25DTVT063` | [`@mi2-dangtq`](https://github.com/mi2-dangtq) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` *(planned; done in PR #26)* | Sample `data/devices.csv`, report and slides |
 | Unassigned | Ngô Viết Hoài | `K26DTCN262` | None | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
 
-> **Integration note:** `TV2` merged `tests/monitor_cases.cpp` (PR #25) and `TV4` merged `tests/storage_stats_cases.cpp` (PR #23) directly into `main`. Final integration PR #26 by `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and system-wide fixes.
+> **Integration note:** `TV2` authored and merged `tests/monitor_cases.cpp` (PR #25), while `TV4` authored 19 tests in `tests/storage_stats_cases.cpp` in PR #23 (merged by `TV1`). In PR #26, `TV1` added the 20th storage test, `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and integration/UI fixes.
 
 <details>
 <summary><b>Git branch, commit, and pull request commands (TV1 to TV5)</b></summary>

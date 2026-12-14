@@ -67,8 +67,7 @@ PR #7 (`7725bf8`), PR #12 (`c764960`) và PR #13 (`1994a19`). Toàn bộ PR #2�
 Qua PR #4, `TV1` tạo 18 tệp `.h` trong `include/`, cài đặt ba tệp của `TV1`, thêm 4 ca `CompilesAndLinks` trong
 `tests/` và tạo 13 tệp khung `// TODO` cho `TV2`–`TV5`. Ngày 28/11, `TV1` phản hồi `CHANGES_REQUESTED`, đóng PR #1
 (nhánh gốc `feature/k26dtcn280` vẫn còn trên máy chủ) và mở bốn Issue `#8`–`#11` giao việc đợt 1 (`feat/...`) và
-đợt 2 (`test/...`). Tệp `.github/CODEOWNERS` gợi ý người duyệt tự động, nhưng chưa bắt buộc phê duyệt cho tới khi
-`TV2` bật cấu hình bảo vệ nhánh `main` trên GitHub.
+đợt 2 (`test/...`). Tệp `.github/CODEOWNERS` gợi ý người duyệt tự động, nhưng chưa bắt buộc phê duyệt cho tới khi bật bảo vệ nhánh `main` trên GitHub.
 
 ### 04/12: Sửa CI Windows (PR #17), gộp phân hệ `TV4` (PR #14), tách định tuyến cảnh báo (PR #18) và duyệt PR #15
 
@@ -76,33 +75,37 @@ Qua PR #4, `TV1` tạo 18 tệp `.h` trong `include/`, cài đặt ba tệp củ
 bỏ điều kiện `hashFiles`, tách các bước `pwsh`, tạm bỏ `--preset msvc` lúc đó và bật
 `--no-tests=error` trên cả ba hệ điều hành.
 
-Cùng ngày, `TV4` (`@ntha152300`) hoàn thiện và gộp PR #14 (`ea4858d`, gồm `0deb539`) cho 4 tệp
-`AlertRecord`, `AlertManager`, `LANScanner` và `PortScanner` (0 `// TODO` còn lại ở phân hệ `TV4`).
+Cùng ngày, `TV4` (`@ntha152300`) hoàn thiện mã nguồn `AlertRecord`, `AlertManager`, `LANScanner` và `PortScanner` (`0deb539`) và `TV1` gộp PR #14 (`ea4858d`) lên `main`.
 Sau đó `TV1` gộp PR #18 (`c6992ad`, gồm `7a2a2c8`) để chỉ định tuyến kết quả `ICMP` vào
 `AlertManager`, giữ kết quả quét cổng `TCP` trong lịch sử đo nhằm tránh cảnh báo sai.
 
-Khi kiểm tra mã nguồn `TV4` trên `main` (`dcfe14b`), `TV1` ghi nhận ba nhóm điểm cần trao đổi với `TV4` (`@ntha152300`) và `TV3`:
-- Ghép luồng an toàn trong `LANScanner` và `PortScanner` để tránh `std::terminate()` nếu tạo luồng ném ngoại lệ.
-- Kiểm tra IPv4 có số `0` ở đầu và cổng `0`, đồng thời thống nhất quy ước đầu vào sai trước khi `TV3` viết `tests/scan_alert_cases.cpp`.
-- Trong `AlertManager`, tránh tự chèn khóa IP giá trị `0` khi phục hồi, làm rõ quy ước `timestamp_` và thêm hàm dọn cảnh báo theo IP.
-
 Với phân hệ `TV5`, `@mi2-dangtq` mở PR #15 (`feat/tv5-storage-stats`) cài đặt `StorageService`,
 `StatisticsManager` và `data/devices.csv`. `TV1` đã duyệt và trả trạng thái `CHANGES_REQUESTED`
-tại commit `e3de362` trên nhánh PR #15. Tác giả đã đẩy bản sửa `3448177` để kiểm tra lại.
+tại commit `e3de362`.
 
-### 05/12: Gia cố `AppController` / `Dashboard` và đồng bộ cấu hình biên dịch / CI (PR #19)
+### 05/12: Đóng gói phân hệ `TV5` (PR #15), gia cố `AppController` / `Dashboard` (PR #19) và nhật ký (PR #20)
 
-`TV1` gộp PR #19 (`dcfe14b`, gồm `f2e1ab2`, `b7602a1`, `6bdf9d3`, `cd6a274`) để đồng bộ cấu hình biên dịch và sửa lỗi điều phối.
+Tác giả `TV5` đẩy bản sửa `3448177` hoàn thiện phân hệ lưu trữ, sau đó `TV1` gộp PR #19 (`dcfe14b`, gồm `f2e1ab2`, `b7602a1`, `6bdf9d3`, `cd6a274`) đồng bộ cấu hình biên dịch và sửa lỗi điều phối.
+Cùng ngày, `TV1` gộp `PR #20` (`5fd3bca`) cập nhật nhật ký phát triển và gộp `PR #15` (`2e6dd15`) cho phân hệ `TV5`.
 Tệp `CMakeLists.txt` thu hẹp cờ cảnh báo `/W4` và `-Wall -Wextra -Wpedantic` vào các mục tiêu dự án cùng tùy chọn `NETMON_WARNINGS_AS_ERRORS`.
 Tệp `CMakePresets.json` bỏ generator cố định để khôi phục `--preset msvc` trên Windows CI.
 Bước kiểm tra cấm `struct` cũng mở rộng sang `tests/`, còn `AppController.cpp`, `Dashboard.cpp` và `src/main.cpp` được sửa lỗi đồng bộ luồng và `--data-dir`.
 
-### 13/12: Hoàn thiện `TV2`, `TV3`, kiểm thử chéo 4 phân hệ và rà soát đa nền tảng
+Khi rà soát mã nguồn `TV4` sau `dcfe14b`, `TV1` ghi nhận ba nhóm điểm cần xử lý trước khi nộp:
+- Ghép luồng an toàn trong `LANScanner` và `PortScanner` để tránh `std::terminate()` nếu tạo luồng ném ngoại lệ.
+- Kiểm tra IPv4 có số `0` ở đầu và cổng `0`, đồng thời thống nhất quy ước đầu vào sai trong các bộ quét.
+- Trong `AlertManager`, tránh tự chèn khóa IP giá trị `0` khi phục hồi, làm rõ quy ước `timestamp_` và thêm hàm dọn cảnh báo theo IP.
 
-- Các thành viên `TV2`–`TV5` đã gộp mã nguồn phân hệ (`PR #15`, `#21`, `#24`), trong đó `TV4` gộp `tests/storage_stats_cases.cpp` (`PR #23`) và `TV2` gộp `tests/monitor_cases.cpp` (`PR #25`) lên `main`.
-- Ở đợt tích hợp cuối (`PR #26`), `TV1` xử lý phần còn lại của Issue `#10` và `#11` (`LANScanner`/`PortScanner` ghép luồng `try/catch` kèm giới hạn luồng, `AlertManager` xóa `failureCounts_` và thêm `removeByIp()`). Cùng đợt này, `StorageService::loadProbes()` kiểm tra kỹ `toDouble()`, dòng trắng đầu CSV và cổng TCP `0`, đồng thời bổ sung `tests/device_cases.cpp` và `tests/scan_alert_cases.cpp`.
-- Bản chạy trên Windows, macOS và Linux cũng được rà soát lại. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`), bỏ qua giao diện vòng lặp (`loopback`) và ưu tiên giao diện mạng vật lý trước mạng ảo/VPN hay dải APIPA `169.254.x.x` khi dò `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 3 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`). Giao diện FTXUI bổ sung khoảng đệm cột, hộp thoại chi tiết khi nhấn `Enter` (`E`, `T`, `Esc`) và phím `L` chuyển sang tiếng Việt không dấu.
-- Toàn bộ 4 tệp kiểm thử trong `tests/` đã đạt `55` ca GoogleTest (11 ca `device_cases.cpp`, 17 ca `monitor_cases.cpp`, 7 ca `scan_alert_cases.cpp`, 20 ca `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI.
+### 12–13/12: Gộp phân hệ `TV2` (PR #24, #25), `TV3` (PR #21) và kiểm thử `TV4` (PR #23)
+
+- Ngày 12/12, `TV2` (`@hoang12122`) hoàn thiện và gộp `PR #24` (`d454995`) cho `NetworkDevice`, `DeviceManager` và `AppState`.
+- Ngày 13/12, `TV1` gộp `PR #21` (`48d15e3`, mã do `TV3` viết) cho các lớp `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor` và `SimulationMonitor`, rồi gộp `PR #23` (`dbc5e69`, 19 ca kiểm thử do `TV4` viết trong `tests/storage_stats_cases.cpp`). Tối cùng ngày, `TV2` viết và gộp `PR #25` (`41a80fb`, 17 ca kiểm thử `tests/monitor_cases.cpp`).
+
+### 13–14/12: Đợt tích hợp cuối (`PR #26`, đang mở chờ gộp)
+
+- Ở `PR #26`, `TV1` xử lý phần còn lại của Issue `#10` và `#11` (`LANScanner`/`PortScanner` ghép luồng `try/catch` kèm giới hạn luồng, `AlertManager` xóa `failureCounts_` và thêm `removeByIp()`). Cùng đợt này, `StorageService::loadProbes()` kiểm tra kỹ `toDouble()`, dòng trắng đầu CSV và cổng TCP `0`, đồng thời bổ sung ca thứ 20 cho `storage_stats_cases.cpp` cùng `device_cases.cpp` và `scan_alert_cases.cpp`.
+- Bản chạy trên Windows, macOS và Linux cũng được rà soát lại. Khi gặp lỗi quyền `EPERM`/`EACCES` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`), bỏ qua giao diện vòng lặp (`loopback`) và ưu tiên giao diện mạng vật lý trước mạng ảo/VPN hay dải APIPA `169.254.x.x` khi dò `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 3 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`). Giao diện FTXUI bổ sung khoảng đệm cột, hộp thoại chi tiết khi nhấn `Enter` (`E`, `T`, `Esc`) và phím `L` chuyển sang tiếng Việt không dấu.
+- Toàn bộ 4 tệp kiểm thử trong `tests/` đạt `55` ca GoogleTest (11 ca `device_cases.cpp`, 17 ca `monitor_cases.cpp`, 7 ca `scan_alert_cases.cpp`, 20 ca `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI (`4/4` tác vụ đạt).
 
 ## Các lỗi đã xử lý
 
@@ -181,10 +184,10 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files`.
 | `src/storage/StorageService.cpp` | Đọc ghi ba tệp CSV, kiểm tra lỗi số và cổng TCP `0`. | Đã hoàn thiện (`TV5`) |
 | `src/core/StatisticsManager.cpp` | Tính `NetworkStats` (9 chỉ số) và thống kê RTT. | Đã hoàn thiện (`TV5`) |
 | `data/devices.csv` | Dữ liệu mẫu gồm máy cục bộ (`127.0.0.1`) và DNS công cộng (`1.1.1.1`, `8.8.8.8`). | 3 thiết bị mẫu |
-| `tests/device_cases.cpp` | Kiểm thử phần `TV2` (phân công `TV5`, hoàn thiện ở PR #26). | 11 ca GoogleTest |
-| `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` gộp ở PR #25. | 17 ca GoogleTest (`TV2`) |
-| `tests/scan_alert_cases.cpp` | Kiểm thử phần `TV4` (phân công `TV3`, hoàn thiện ở PR #26). | 7 ca GoogleTest |
-| `tests/storage_stats_cases.cpp` | Kiểm thử chéo phần `TV5` do `TV4` gộp ở PR #23 (thêm ca biên ở PR #26). | 20 ca GoogleTest |
+| `tests/device_cases.cpp` | Kiểm thử phần `TV2` (phân công `TV5`, hoàn thiện ở PR #26). | 11 ca GoogleTest (`TV1`) |
+| `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` tự viết và gộp ở PR #25. | 17 ca GoogleTest (`TV2`) |
+| `tests/scan_alert_cases.cpp` | Kiểm thử phần `TV4` (phân công `TV3`, hoàn thiện ở PR #26). | 7 ca GoogleTest (`TV1`) |
+| `tests/storage_stats_cases.cpp` | Kiểm thử phần `TV5` (19 ca của `TV4` ở PR #23, ca 20 ở PR #26). | 20 ca GoogleTest (`TV4` & `TV1`) |
 
 </details>
 

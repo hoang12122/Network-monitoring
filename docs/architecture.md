@@ -82,10 +82,10 @@ classDiagram
 
 ## Module Ownership & Cross-Testing
 
-Planned module ownership and cross-testing assignments (`TV2` merged PR #25 and `TV4` merged PR #23 directly to `main`; `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and final integration fixes in PR #26):
+Planned module ownership and cross-testing assignments (`TV2` authored & merged PR #25; `TV4` authored 19 tests in PR #23 merged by `TV1`; `TV1` completed the 20th storage test, `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and integration fixes in PR #26):
 
-- `TV1`: `include/*.h`, `src/ui/Dashboard.cpp`, `src/core/AppController.cpp`, `src/main.cpp`, `CMakeLists.txt`, CI.
-- `TV2`: `src/devices/`, `src/core/AppState.cpp` | Tests `TV3` in `tests/monitor_cases.cpp`.
-- `TV3`: `src/monitoring/` | Tests `TV4` in `tests/scan_alert_cases.cpp`.
-- `TV4`: `src/scanning/`, `src/core/AlertRecord.cpp`, `src/core/AlertManager.cpp` | Tests `TV5` in `tests/storage_stats_cases.cpp`.
-- `TV5`: `src/storage/`, `src/core/StatisticsManager.cpp`, `data/` | Tests `TV2` in `tests/device_cases.cpp`.
+- `TV1`: `include/*.h`, `src/ui/Dashboard.cpp`, `src/core/AppController.cpp`, `src/main.cpp`, `CMakeLists.txt`, CI | Completed integration tests (`device_cases.cpp`, `scan_alert_cases.cpp`, 20th case in `storage_stats_cases.cpp`) in PR #26.
+- `TV2`: `src/devices/`, `src/core/AppState.cpp` | Tests `TV3` in `tests/monitor_cases.cpp` (PR #25).
+- `TV3`: `src/monitoring/` | Planned for `tests/scan_alert_cases.cpp` (completed in PR #26).
+- `TV4`: `src/scanning/`, `src/core/AlertRecord.cpp`, `src/core/AlertManager.cpp` | Tests `TV5` in `tests/storage_stats_cases.cpp` (19 in PR #23; 20th in PR #26).
+- `TV5`: `src/storage/`, `src/core/StatisticsManager.cpp`, `data/` | Planned for `tests/device_cases.cpp` (completed in PR #26).

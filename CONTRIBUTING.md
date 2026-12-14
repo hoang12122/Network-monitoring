@@ -67,14 +67,14 @@ Each active member (`TV1`–`TV5`, out of 6 on the class roster) implements thei
 
 | ID | Member | Code (`src/`) | Unit Tests (`tests/`) | Project Task / Notes |
 |---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | None (`CMake`/`CI` owner) | Issue tracking, PR review, demo |
-| `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` (tests `TV3`) | Repo administration, Windows/macOS test runs |
-| `TV3` | Lê Văn Đức (`@LeVanDuc68`) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` (tests `TV4`) | LAN Ping & TCP test runs |
-| `TV4` | Nguyễn Thu Hà (`@ntha152300`) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` (tests `TV5`) | Fault/offline test runs & log |
-| `TV5` | Trần Quốc Đăng (`@mi2-dangtq`) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (tests `TV2`) | `data/devices.csv`, report & slides |
+| `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `device_cases.cpp`, `scan_alert_cases.cpp` (integration PR #26) | Issue tracking, PR review, demo |
+| `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` (PR #25) | Repo administration, Windows/macOS test runs |
+| `TV3` | Lê Văn Đức (`@LeVanDuc68`) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` (planned; done in PR #26) | LAN Ping & TCP test runs |
+| `TV4` | Nguyễn Thu Hà (`@ntha152300`) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` (19 in PR #23, 20th in PR #26) | Fault/offline test runs & log |
+| `TV5` | Trần Quốc Đăng (`@mi2-dangtq`) | `StorageService`, `StatisticsManager` | `tests/device_cases.cpp` (planned; done in PR #26) | `data/devices.csv`, report & slides |
 | Unassigned | Ngô Viết Hoài | *Unassigned* | *Unassigned* | Unreachable since course start (not assigned to active tasks) |
 
-> **Integration note:** `TV2` (PR #25) and `TV4` (PR #23) merged their assigned cross-test suites directly into `main`, while `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, and cross-module integration fixes in PR #26.
+> **Integration note:** `TV2` authored and merged `tests/monitor_cases.cpp` (PR #25), `TV4` authored 19 tests in `tests/storage_stats_cases.cpp` in PR #23 (merged by `TV1`), and `TV1` completed `tests/device_cases.cpp`, `tests/scan_alert_cases.cpp`, the 20th storage test, and cross-module integration fixes in PR #26.
 
 ## 5. Git Workflow
 
