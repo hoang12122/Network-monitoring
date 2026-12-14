@@ -1,5 +1,7 @@
 #include "AlertRecord.h"
 
+// --- Ban ghi canh bao va trang thai Active/Resolved ---
+
 AlertRecord::AlertRecord() = default;
 
 AlertRecord::AlertRecord(const std::string& ipAddress, const std::string& message,

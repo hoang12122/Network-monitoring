@@ -3,7 +3,6 @@
 #include "Types.h"
 
 #include <chrono>
-#include <cstring>
 #include <string>
 
 #if defined(_WIN32)
@@ -23,25 +22,36 @@
 #include <unistd.h>
 #endif
 
-// Mo ket noi thu vao mot cong TCP bang socket he dieu hanh truc tiep
-// (WinSock2 tren Windows, POSIX sockets + select() tren Linux/macOS -
-// dung quy uoc da chot trong docs/adr/0001-architecture-and-conventions.md,
-// khong dung Boost). Socket duoc dat non-blocking truoc khi connect() de
-// gioi han thoi gian cho bang select(), tranh lam dong ung dung.
+// Mo ket noi TCP non-blocking co gioi han timeout bang select().
 
 namespace {
 
+constexpr int kDefaultTimeoutMs = 1000;
+
 #if defined(_WIN32)
 
+// --- Lop boc Winsock va ham socket rieng tren Windows ---
+
 class WinsockGuard {
+private:
+    bool initialized_ = false;
+
 public:
     WinsockGuard() {
         WSADATA data{};
-        WSAStartup(MAKEWORD(2, 2), &data);
+        initialized_ = (WSAStartup(MAKEWORD(2, 2), &data) == 0);
     }
+
     ~WinsockGuard() {
-        WSACleanup();
+        if (initialized_) {
+            WSACleanup();
+        }
     }
+
+    WinsockGuard(const WinsockGuard&) = delete;
+    WinsockGuard& operator=(const WinsockGuard&) = delete;
+    WinsockGuard(WinsockGuard&&) = delete;
+    WinsockGuard& operator=(WinsockGuard&&) = delete;
 };
 
 using SocketHandle = SOCKET;
@@ -69,10 +79,12 @@ bool isConnectionRefused(int errorCode) {
 }
 
 int selectNfds(SocketHandle) {
-    return 0; // Bi bo qua boi Winsock select(), chi can fd_set la du.
+    return 0; // Ignored by Winsock select().
 }
 
 #else // POSIX
+
+// --- Ham socket rieng tren Linux va macOS ---
 
 using SocketHandle = int;
 constexpr SocketHandle kInvalidSocket = -1;
@@ -110,7 +122,7 @@ int selectNfds(SocketHandle socketHandle) {
 } // namespace
 
 TcpPortMonitor::TcpPortMonitor(int defaultTimeoutMs)
-    : defaultTimeoutMs_(defaultTimeoutMs > 0 ? defaultTimeoutMs : 1000) {}
+    : defaultTimeoutMs_(defaultTimeoutMs > 0 ? defaultTimeoutMs : kDefaultTimeoutMs) {}
 
 ProbeResult TcpPortMonitor::check(const Target& target) {
 #if defined(_WIN32)
@@ -123,8 +135,7 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
 
     if (port == 0) {
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
-                           currentIsoTimestamp(),
-                           "Cong TCP khong hop le (phai trong khoang 1-65535)");
+                           currentIsoTimestamp(), "Invalid TCP port (must be 1-65535)");
     }
 
     sockaddr_in destAddr{};
@@ -132,19 +143,19 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
     destAddr.sin_port = htons(port);
     if (inet_pton(AF_INET, ipAddress.c_str(), &destAddr.sin_addr) != 1) {
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
-                           currentIsoTimestamp(), "Dia chi IPv4 khong hop le: " + ipAddress);
+                           currentIsoTimestamp(), "Invalid IPv4 address: " + ipAddress);
     }
 
     const SocketHandle sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock == kInvalidSocket) {
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
-                           currentIsoTimestamp(), "Khong the tao TCP socket");
+                           currentIsoTimestamp(), "Failed to create TCP socket");
     }
 
     if (!setNonBlocking(sock)) {
         closeSocket(sock);
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
-                           currentIsoTimestamp(), "Khong the dat socket o che do non-blocking");
+                           currentIsoTimestamp(), "Failed to set socket to non-blocking mode");
     }
 
     const auto start = std::chrono::steady_clock::now();
@@ -152,13 +163,13 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
         connect(sock, reinterpret_cast<sockaddr*>(&destAddr), sizeof(destAddr));
 
     if (connectResult == 0) {
-        // Ket noi thanh cong ngay lap tuc (hiem gap, vd localhost).
+        // Ket noi xong ngay lap tuc (thuong gap voi localhost).
         const double elapsedMs =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                 .count();
         closeSocket(sock);
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Responding, elapsedMs,
-                           currentIsoTimestamp(), "Ket noi TCP thanh cong");
+                           currentIsoTimestamp(), "TCP connection succeeded");
     }
 
     const int connectError = lastSocketError();
@@ -168,20 +179,17 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
         return ProbeResult(
             ipAddress, port, Protocol::Tcp, refused ? ProbeStatus::Refused : ProbeStatus::Error,
             -1.0, currentIsoTimestamp(),
-            refused ? "Cong tu choi ket noi (RST / Connection refused)"
-                    : ("Loi khi ket noi TCP, ma loi " + std::to_string(connectError)));
+            refused ? "Connection refused"
+                    : ("TCP connect failed (error " + std::to_string(connectError) + ")"));
     }
 
 #if !defined(_WIN32)
-    // FD_SET ghi vao mang bit co kich thuoc co dinh FD_SETSIZE; truyen fd
-    // >= FD_SETSIZE vao FD_SET la hanh vi khong xac dinh (co the ghi tran
-    // bo nho). Chi can kiem tra tren POSIX vi Winsock's fd_set la mang
-    // SOCKET dong, khong bi gioi han nay.
+    // POSIX gioi han tap bit FD_SET toi da FD_SETSIZE.
     if (sock >= FD_SETSIZE) {
         closeSocket(sock);
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
                            currentIsoTimestamp(),
-                           "File descriptor vuot qua FD_SETSIZE, khong the dung select()");
+                           "Socket descriptor exceeds FD_SETSIZE for select()");
     }
 #endif
 
@@ -189,10 +197,7 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
     FD_ZERO(&writeSet);
     FD_SET(sock, &writeSet);
 
-    // Tren Windows, mot ket noi khong dong bo that bai (vd bi tu choi)
-    // duoc bao qua exceptfds thay vi writefds - neu khong truyen exceptSet
-    // vao select(), no se khong bao gio bao san sang va select() se cho
-    // het toan bo timeoutMs roi tra nham Timeout thay vi Refused.
+    // Winsock bao ket noi async that bai qua exceptfds thay vi writefds.
     fd_set exceptSet;
     FD_ZERO(&exceptSet);
     FD_SET(sock, &exceptSet);
@@ -207,7 +212,7 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
         closeSocket(sock);
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Timeout, -1.0,
                            currentIsoTimestamp(),
-                           "Het thoi gian cho ket noi TCP (" + std::to_string(timeoutMs) + " ms)");
+                           "TCP connection timed out (" + std::to_string(timeoutMs) + " ms)");
     }
 
     if (selectResult < 0) {
@@ -215,13 +220,14 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
         closeSocket(sock);
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
                            currentIsoTimestamp(),
-                           "Loi khi cho ket noi TCP, ma loi " + std::to_string(errorCode));
+                           "TCP select failed (error " + std::to_string(errorCode) + ")");
     }
 
     int socketError = 0;
     socklen_t errorLen = sizeof(socketError);
     const int getsockoptResult =
         getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&socketError), &errorLen);
+    const int getsockoptErrno = (getsockoptResult != 0) ? lastSocketError() : 0;
 
     const double elapsedMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -230,24 +236,23 @@ ProbeResult TcpPortMonitor::check(const Target& target) {
     if (getsockoptResult != 0) {
         return ProbeResult(
             ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0, currentIsoTimestamp(),
-            "getsockopt(SO_ERROR) that bai, ma loi " + std::to_string(lastSocketError()));
+            "getsockopt(SO_ERROR) failed (error " + std::to_string(getsockoptErrno) + ")");
     }
 
     if (socketError == 0) {
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Responding, elapsedMs,
-                           currentIsoTimestamp(), "Ket noi TCP thanh cong");
+                           currentIsoTimestamp(), "TCP connection succeeded");
     }
 
     const bool refused = isConnectionRefused(socketError);
     if (refused) {
         return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Refused, -1.0,
-                           currentIsoTimestamp(),
-                           "Cong tu choi ket noi (RST / Connection refused)");
+                           currentIsoTimestamp(), "Connection refused");
     }
 
     return ProbeResult(ipAddress, port, Protocol::Tcp, ProbeStatus::Error, -1.0,
                        currentIsoTimestamp(),
-                       "Loi khi ket noi TCP, ma loi " + std::to_string(socketError));
+                       "TCP connect failed (error " + std::to_string(socketError) + ")");
 }
 
 std::string TcpPortMonitor::name() const {

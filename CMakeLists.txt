@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.21)
 
 project(netmonitor VERSION 1.0.0 LANGUAGES CXX)
 
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -82,8 +86,6 @@ add_executable(netmonitor
 
 target_link_libraries(netmonitor PRIVATE
     netmonitor_core
-    ftxui::screen
-    ftxui::dom
     ftxui::component
 )
 
@@ -91,7 +93,11 @@ netmon_apply_warnings(netmonitor)
 
 if(NETMON_BUILD_TESTS)
     if(WIN32)
-        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        if(MSVC)
+            set(gtest_force_shared_crt OFF CACHE BOOL "" FORCE)
+        else()
+            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        endif()
     endif()
     set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)

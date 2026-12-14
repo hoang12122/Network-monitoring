@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+// Thong tin mot muc tieu can kiem tra (IP, cong, giao thuc, timeout).
 class Target {
 private:
     std::string ipAddress_;

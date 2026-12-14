@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+// Mo hinh mot thiet bi mang IPv4 va cac cong TCP can theo doi.
 class NetworkDevice {
 private:
     int id_ = 0;

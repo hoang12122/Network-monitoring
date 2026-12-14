@@ -5,6 +5,7 @@
 
 #include <string>
 
+// Lop co so truu tuong cho cac bo kiem tra Ping, TCP va gia lap.
 class NetworkMonitor {
 protected:
     NetworkMonitor() = default;

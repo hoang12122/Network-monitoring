@@ -70,6 +70,7 @@ jobs:
           cmake --preset debug -DNETMON_WARNINGS_AS_ERRORS=ON
           cmake --build --preset debug
           ctest --preset debug --no-tests=error
+          ./build/debug/netmonitor --smoke
 
   macos:
     name: macOS (Clang/Ninja)
@@ -83,6 +84,7 @@ jobs:
           cmake --preset debug -DNETMON_WARNINGS_AS_ERRORS=ON
           cmake --build --preset debug
           ctest --preset debug --no-tests=error
+          ./build/debug/netmonitor --smoke
 
   windows:
     name: Windows (MSVC)
@@ -95,12 +97,19 @@ jobs:
       - name: Build
         shell: pwsh
         run: cmake --build --preset msvc-debug --parallel
-      - name: Test
+      - name: Test (Debug)
         shell: pwsh
-        run: ctest --preset msvc-debug --no-tests=error
-      - name: Build Release App
+        run: |
+          ctest --preset msvc-debug --no-tests=error
+          .\build\msvc\Debug\netmonitor.exe --smoke
+      - name: Build Release
         shell: pwsh
-        run: cmake --build --preset msvc-release --target netmonitor --parallel
+        run: cmake --build --preset msvc-release --parallel
+      - name: Test (Release)
+        shell: pwsh
+        run: |
+          ctest --preset msvc-release --output-on-failure --no-tests=error
+          .\build\msvc\Release\netmonitor.exe --smoke
       - name: Upload Windows App Artifact
         uses: actions/upload-artifact@v4
         with:

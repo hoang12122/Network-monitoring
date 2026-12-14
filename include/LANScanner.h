@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+// Quet nhieu dia chi IP trong dai /24 bang nhieu luong song song.
 class LANScanner {
 private:
     NetworkMonitor& monitor_;

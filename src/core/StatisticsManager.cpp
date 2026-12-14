@@ -6,7 +6,7 @@
 
 namespace {
 
-// Only responding probes with a real RTT value count for min/max/mean.
+// Chi cac mau co trang thai Responding va RTT hop le moi tinh vao min/max/mean.
 bool hasValidRtt(const ProbeResult& result) {
     double rtt = result.getRttMs();
     return result.getStatus() == ProbeStatus::Responding && std::isfinite(rtt) && rtt >= 0;
@@ -23,14 +23,14 @@ StatisticsManager::compute(const std::vector<NetworkDevice>& devices,
     std::size_t offline = 0;
     for (const NetworkDevice& device : devices) {
         if (!seenIps.insert(device.getIpv4()).second) {
-            continue; // same IPv4 listed twice: count it once
+            continue; // Bo qua trung IP, chi tinh 1 lan.
         }
         if (!device.isEnabled()) {
-            continue; // disabled devices only count in the total
+            continue; // Thiet bi dang tat chi tinh vao tong so.
         }
         auto it = latestResults.find(device.getIpv4());
         if (it == latestResults.end()) {
-            continue; // not probed yet: neither online nor offline
+            continue; // Chua do lan nao thi chua xep vao online/offline.
         }
         results.push_back(it->second);
         if (it->second.getStatus() == ProbeStatus::Responding) {

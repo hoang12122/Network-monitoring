@@ -6,8 +6,6 @@
 #include <cctype>
 #include <chrono>
 #include <ctime>
-#include <iomanip>
-#include <sstream>
 
 namespace {
 
@@ -19,6 +17,8 @@ std::string toUpperCopy(const std::string& text) {
 }
 
 } // namespace
+
+// --- Khoi tao va quy doi loai/trang thai ---
 
 std::string protocolToString(Protocol protocol) {
     switch (protocol) {
@@ -71,6 +71,8 @@ ProbeStatus stringToProbeStatus(const std::string& text) {
     return ProbeStatus::Error;
 }
 
+// --- Dinh dang moc thoi gian UTC ---
+
 std::string currentIsoTimestamp() {
     const auto now = std::chrono::system_clock::now();
     const std::time_t nowTimeT = std::chrono::system_clock::to_time_t(now);
@@ -82,7 +84,9 @@ std::string currentIsoTimestamp() {
     gmtime_r(&nowTimeT, &utcTm);
 #endif
 
-    std::ostringstream oss;
-    oss << std::put_time(&utcTm, "%Y-%m-%dT%H:%M:%S") << "Z";
-    return oss.str();
+    char buf[32] = {};
+    if (std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &utcTm) == 0) {
+        return "";
+    }
+    return std::string(buf);
 }

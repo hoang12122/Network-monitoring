@@ -631,3 +631,33 @@ TEST(StatisticsManagerCases, ComputeResponseRateCountsRespondingResults) {
 
     EXPECT_DOUBLE_EQ(manager.computeResponseRate({}), 0.0);
 }
+
+// ============================================================
+// 20. STORAGE SERVICE - EDGE CASES (TCP PORT 0, OVERFLOW, PRE-HEADER WHITESPACE)
+// ============================================================
+
+TEST_F(StorageStatsCases, LoadProbesRejectsTcpPortZeroAndRttOverflowAndPreHeaderWhitespace) {
+    StorageService storage(dataDir_.string());
+
+    const std::string overflowRtt(400, '9');
+    const std::string underflowRtt = "0." + std::string(400, '0') + "1";
+    const std::string csv = "   \t \n"
+                            "ip_address,port,protocol,status,rtt_ms,timestamp,error_detail\n"
+                            "192.168.1.1,0,TCP,RESPONDING,10.0,2026-12-08T10:00:00Z,\n"
+                            "192.168.1.2,0,ICMP,RESPONDING,5.0,2026-12-08T10:00:00Z,\n"
+                            "192.168.1.3,80,TCP,RESPONDING," +
+                            overflowRtt +
+                            ",2026-12-08T10:00:00Z,\n"
+                            "192.168.1.4,80,TCP,RESPONDING," +
+                            underflowRtt + ",2026-12-08T10:00:00Z,\n";
+
+    ASSERT_TRUE(writeFile("probes.csv", csv));
+
+    const auto loaded = storage.loadProbes();
+
+    ASSERT_EQ(loaded.size(), 1U);
+    EXPECT_EQ(loaded[0].getIpAddress(), "192.168.1.2");
+    EXPECT_EQ(loaded[0].getProtocol(), Protocol::Icmp);
+    EXPECT_EQ(loaded[0].getPort(), 0);
+    EXPECT_EQ(storage.getLastSkippedRowCount(), 3U);
+}

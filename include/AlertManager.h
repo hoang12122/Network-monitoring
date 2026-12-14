@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+// Dem so lan loi lien tiep, tao canh bao moi va danh dau khi thiet bi hoi phuc.
 class AlertManager {
 private:
     std::vector<AlertRecord> records_;
@@ -34,5 +35,6 @@ public:
     double getHighRttThresholdMs() const;
 
     void loadRecords(const std::vector<AlertRecord>& records);
+    bool removeByIp(const std::string& ipAddress);
     void clear();
 };

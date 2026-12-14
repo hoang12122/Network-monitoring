@@ -4,6 +4,7 @@
 
 #include <string>
 
+// Gui goi tin ICMP Echo that va tu nhan dien dai mang /24 noi bo.
 class PingMonitor : public NetworkMonitor {
 private:
     int defaultTimeoutMs_;
