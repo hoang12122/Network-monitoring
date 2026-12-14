@@ -2,7 +2,7 @@
 
 Học phần: Lập trình C++ (`INT1339`, 3 tín chỉ) | Nhóm 2 | Kho lưu trữ: `hoang12122/Network-monitoring`
 
-Cập nhật: 13/12/2026 trên nhánh phát triển cuối kỳ (73 tệp đang theo dõi, đủ cả 5 phân hệ và 46 ca kiểm thử GoogleTest).
+Cập nhật: 14/12/2026 trên nhánh phát triển cuối kỳ (73 tệp đang theo dõi, đủ cả 5 phân hệ và 55 ca kiểm thử GoogleTest).
 
 ## Phạm vi và tiêu chí chấm điểm
 
@@ -102,7 +102,7 @@ Bước kiểm tra cấm `struct` cũng mở rộng sang `tests/`, còn `AppCont
 - `TV2`–`TV5` hoàn thiện và gộp mã nguồn cùng các tệp kiểm thử ban đầu của từng phân hệ (`NetworkDevice`, `DeviceManager`, `AppState`, `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, `StorageService`, `StatisticsManager` và `tests/storage_stats_cases.cpp`) lên `main` qua các PR riêng.
 - Trên nhánh hoàn thiện nộp bài, nhóm xử lý nốt các lỗi trong Issue `#10` và `#11` cùng lượt dọn mã nguồn. Cụ thể, `LANScanner` và `PortScanner` ghép luồng bằng vòng lặp `try/catch` kèm giới hạn luồng, `AlertManager` xóa `failureCounts_` khi phục hồi và bổ sung `removeByIp()`, còn `StorageService::loadProbes()` kiểm tra nghiêm ngặt `toDouble()`, dòng trắng đầu CSV và cổng TCP `0`.
 - Hoàn thiện khả năng chạy trên Windows, macOS và Linux. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`) và bỏ qua giao diện vòng lặp (`loopback`), mạng ảo/VPN cùng dải APIPA `169.254.x.x` khi dò dải `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 3 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`). Giao diện FTXUI bổ sung khoảng đệm cột, hộp thoại chi tiết khi nhấn `Enter` (`E`, `T`, `Esc`) và phím `L` chuyển sang tiếng Việt không dấu.
-- Hoàn tất toàn bộ 4 tệp kiểm thử chéo trong `tests/` với `46` ca kiểm thử GoogleTest (11 ca trong `device_cases.cpp`, 8 ca trong `monitor_cases.cpp`, 7 ca trong `scan_alert_cases.cpp`, 20 ca trong `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI.
+- Hoàn tất toàn bộ 4 tệp kiểm thử chéo trong `tests/` với `55` ca kiểm thử GoogleTest (11 ca trong `device_cases.cpp`, 17 ca trong `monitor_cases.cpp`, 7 ca trong `scan_alert_cases.cpp`, 20 ca trong `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI.
 
 ## Các lỗi đã xử lý
 
@@ -135,7 +135,7 @@ phạm vi quét sang cả `tests/`.
 
 - Cài đặt xong cả 5 phân hệ `TV1`–`TV5` và không còn tệp khung `// TODO`. Chương trình có đủ giao diện `FTXUI`, đo Ping/TCP bằng socket thật, quét `/24` song song, cảnh báo 3 lần lỗi liên tiếp, thống kê và đọc ghi CSV UTF-8.
 - Biên dịch và CI: biên dịch sạch không cảnh báo (`-Wall -Wextra -Wpedantic -Werror` trên GCC/Clang, `/W4 /WX` trên MSVC), đạt kiểm tra `clang-format` và bước Python cấm `struct` trên toàn bộ `include/`, `src/`, `tests/`.
-- Kiểm thử: `46/46` ca kiểm thử GoogleTest (`ctest`) và `netmonitor --smoke` đạt ở cả cấu hình Debug và Release.
+- Kiểm thử: `55/55` ca kiểm thử GoogleTest (`ctest`) và `netmonitor --smoke` đạt ở cả cấu hình Debug và Release.
 
 ## Phụ lục: Danh mục 73 tệp trong dự án
 
@@ -182,7 +182,7 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files`.
 | `src/core/StatisticsManager.cpp` | Tính `NetworkStats` (9 chỉ số) và thống kê RTT. | Đã hoàn thiện (`TV5`) |
 | `data/devices.csv` | Dữ liệu mẫu gồm máy cục bộ (`127.0.0.1`) và DNS công cộng (`1.1.1.1`, `8.8.8.8`). | 3 thiết bị mẫu |
 | `tests/device_cases.cpp` | Kiểm thử chéo phần `TV2` do `TV5` viết. | 11 ca GoogleTest (`TV5`) |
-| `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` viết. | 8 ca GoogleTest (`TV2`) |
+| `tests/monitor_cases.cpp` | Kiểm thử chéo phần `TV3` do `TV2` viết. | 17 ca GoogleTest (`TV2`) |
 | `tests/scan_alert_cases.cpp` | Kiểm thử chéo phần `TV4` do `TV3` viết. | 7 ca GoogleTest (`TV3`) |
 | `tests/storage_stats_cases.cpp` | Kiểm thử chéo phần `TV5` do `TV4` viết. | 20 ca GoogleTest (`TV4`) |
 

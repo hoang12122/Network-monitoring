@@ -51,8 +51,8 @@ classDiagram
 - **STL & file I/O**: Domain services and UI filters use `std::vector`, `std::map`, `std::string`, and
   `<algorithm>` where appropriate. `StorageService` reads and writes UTF-8 CSV files via `std::ifstream`
   and `std::ofstream`.
-- **Cross-tested suite & sample data**: `46` GoogleTest unit tests across `tests/device_cases.cpp` (`11`),
-  `tests/monitor_cases.cpp` (`8`), `tests/scan_alert_cases.cpp` (`7`), and `tests/storage_stats_cases.cpp` (`20`).
+- **Cross-tested suite & sample data**: `55` GoogleTest unit tests across `tests/device_cases.cpp` (`11`),
+  `tests/monitor_cases.cpp` (`17`), `tests/scan_alert_cases.cpp` (`7`), and `tests/storage_stats_cases.cpp` (`20`).
   `data/devices.csv` ships with `3` sample devices (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`).
 
 ## Directory Layout

@@ -51,7 +51,7 @@ ctest --preset msvc-release --no-tests=error
 ```
 
 Supported CLI flags are `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `--smoke`. Normal startup loads `data/devices.csv` (3 sample devices: `127.0.0.1`, `1.1.1.1`, `8.8.8.8`) and uses live OS sockets, while `--smoke` uses `SimulationMonitor` for quick offline verification.
-The unit test suite covers 46 GoogleTest cases across 4 cross-tested files (`device_cases.cpp`: 11, `monitor_cases.cpp`: 8, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
+The unit test suite covers 55 GoogleTest cases across 4 cross-tested files (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
 In VS Code, open the project folder, install `.vscode/extensions.json`, run `CMake: Configure` first, and press `Ctrl+Shift+B` (`Cmd+Shift+B` on macOS) to run `CMake: Build (Debug)`.
 
 ## 3. Code Rules

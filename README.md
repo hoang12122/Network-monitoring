@@ -105,7 +105,7 @@ Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir 
 - `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
 - Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) nếu thiếu quyền `sudo` (trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
-Tất cả 5 phân hệ (`TV1`–`TV5`) đều đã hoàn thiện với 46 ca kiểm thử GoogleTest trong 4 tệp kiểm thử chéo (`device_cases.cpp`: 11, `monitor_cases.cpp`: 8, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
+Tất cả 5 phân hệ (`TV1`–`TV5`) đều đã hoàn thiện với 55 ca kiểm thử GoogleTest trong 4 tệp kiểm thử chéo (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
 Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
 
 ### Phím tắt
@@ -145,7 +145,7 @@ Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và p
 │   ├── scanning/         # LANScanner (/24) và PortScanner (TCP)
 │   ├── storage/          # StorageService đọc, ghi CSV
 │   └── ui/               # Giao diện terminal FTXUI
-├── tests/                # 46 ca kiểm thử GoogleTest
+├── tests/                # 55 ca kiểm thử GoogleTest
 ├── data/                 # Dữ liệu mẫu (3 thiết bị)
 └── docs/                 # Sơ đồ lớp, ADR và nhật ký phát triển
 ```
@@ -294,7 +294,7 @@ Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `
 - `--smoke`: runs a fast non-interactive check using `SimulationMonitor`.
 - OS ICMP permissions: Windows uses `IcmpSendEcho` (no Administrator privileges needed); Linux and macOS try `SOCK_RAW` first and automatically fall back to unprivileged `SOCK_DGRAM` (`IPPROTO_ICMP`) when `EPERM`/`EACCES` occurs (on Linux hosts where `ping_group_range` blocks `SOCK_DGRAM`, grant capability with `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
-All five modules (`TV1`–`TV5`) are implemented and covered by 46 GoogleTest cases across 4 cross-tested suites (`device_cases.cpp`: 11, `monitor_cases.cpp`: 8, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
+All five modules (`TV1`–`TV5`) are implemented and covered by 55 GoogleTest cases across 4 cross-tested suites (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
 In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, run `CMake: Configure` first, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to run `CMake: Build (Debug)`.
 
 ### Keyboard shortcuts
