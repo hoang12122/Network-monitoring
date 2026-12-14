@@ -103,7 +103,7 @@ ctest --preset msvc-release --no-tests=error
 Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir <đường-dẫn>`, `--smoke`.
 - Chạy bình thường (`netmonitor` / `netmonitor.exe`): tự tìm tệp `data/devices.csv` từ thư mục hiện tại hoặc thư mục cha của tệp thực thi. Tệp này mặc định có 3 thiết bị mẫu (`127.0.0.1`, `1.1.1.1` và `8.8.8.8`) để chạy `PingMonitor` và `TcpPortMonitor` bằng socket thật.
 - `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
-- Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) nếu thiếu quyền `sudo` (trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
+- Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) nếu thiếu quyền `sudo`. Trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`.
 
 Tất cả 5 phân hệ (`TV1`–`TV5`) đều đã hoàn thiện với 55 ca kiểm thử GoogleTest trong 4 tệp kiểm thử chéo (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20).
 Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
@@ -158,7 +158,7 @@ Dự án do **Nhóm 2** thực hiện (6 thành viên theo danh sách lớp: 5 t
 
 | Mã | Họ và tên | Mã SV | GitHub | Phân hệ code (`src/`) | Kiểm thử chéo (`tests/`) | Công việc chung / Ghi chú |
 |---|---|---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Chia việc, duyệt pull request, phụ trách demo |
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | *Không (`CMake`/`CI`)* | Chia việc, duyệt pull request, phụ trách demo |
 | `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(test `TV3`)* | Quản lý repo GitHub, chạy thử trên Windows/macOS |
 | `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(test `TV4`)* | Chạy thử `Ping` và kiểm tra cổng `TCP` thực tế trên LAN |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(test `TV5`)* | Chạy thử các ca lỗi (nhập sai IP, rút mạng, máy tắt) |
@@ -331,7 +331,7 @@ Developed by **Group 2** (6 members on the class roster: 5 active contributors `
 
 | ID | Full Name | Student ID | GitHub | Code (`src/`) | Unit Tests (`tests/`) | Project Tasks / Notes |
 |---|---|---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, `CI` | Issue tracking, PR review, live demo |
+| `TV1` | Lê Minh Hồng Đức | `K26DTCN260` | [`@ducle2502`](https://github.com/ducle2502) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | *None (`CMake`/`CI`)* | Issue tracking, PR review, live demo |
 | `TV2` | Nguyễn Huy Hoàng | `K26DTCN069` | [`@hoang12122`](https://github.com/hoang12122) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` *(tests `TV3`)* | GitHub repo settings, Windows/macOS test runs |
 | `TV3` | Lê Văn Đức | `K26DTCN261` | [`@LeVanDuc68`](https://github.com/LeVanDuc68) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` *(tests `TV4`)* | Live LAN Ping and TCP port test runs |
 | `TV4` | Nguyễn Thu Hà | `K26DTCN280` | [`@ntha152300`](https://github.com/ntha152300) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` *(tests `TV5`)* | Fault/offline test runs (bad IPs, unplugged LAN) |

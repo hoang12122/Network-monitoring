@@ -101,7 +101,7 @@ Bước kiểm tra cấm `struct` cũng mở rộng sang `tests/`, còn `AppCont
 
 - `TV2`–`TV5` hoàn thiện và gộp mã nguồn cùng các tệp kiểm thử ban đầu của từng phân hệ (`NetworkDevice`, `DeviceManager`, `AppState`, `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor`, `StorageService`, `StatisticsManager` và `tests/storage_stats_cases.cpp`) lên `main` qua các PR riêng.
 - Trên nhánh hoàn thiện nộp bài, nhóm xử lý nốt các lỗi trong Issue `#10` và `#11` cùng lượt dọn mã nguồn. Cụ thể, `LANScanner` và `PortScanner` ghép luồng bằng vòng lặp `try/catch` kèm giới hạn luồng, `AlertManager` xóa `failureCounts_` khi phục hồi và bổ sung `removeByIp()`, còn `StorageService::loadProbes()` kiểm tra nghiêm ngặt `toDouble()`, dòng trắng đầu CSV và cổng TCP `0`.
-- Hoàn thiện khả năng chạy trên Windows, macOS và Linux. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`) và bỏ qua giao diện vòng lặp (`loopback`), mạng ảo/VPN cùng dải APIPA `169.254.x.x` khi dò dải `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 3 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`). Giao diện FTXUI bổ sung khoảng đệm cột, hộp thoại chi tiết khi nhấn `Enter` (`E`, `T`, `Esc`) và phím `L` chuyển sang tiếng Việt không dấu.
+- Hoàn thiện khả năng chạy trên Windows, macOS và Linux. Khi thiếu quyền `sudo` trên macOS/Linux, `PingMonitor` tự chuyển từ `SOCK_RAW` sang `SOCK_DGRAM` (`IPPROTO_ICMP`), bỏ qua giao diện vòng lặp (`loopback`) và ưu tiên giao diện mạng vật lý trước mạng ảo/VPN hay dải APIPA `169.254.x.x` khi dò `/24`. Bản Windows Release liên kết CRT tĩnh (`/MT`) để chạy trực tiếp không cần cài VC++ Redistributable, còn `data/devices.csv` lưu 3 địa chỉ mẫu (`127.0.0.1`, `1.1.1.1`, `8.8.8.8`). Giao diện FTXUI bổ sung khoảng đệm cột, hộp thoại chi tiết khi nhấn `Enter` (`E`, `T`, `Esc`) và phím `L` chuyển sang tiếng Việt không dấu.
 - Hoàn tất toàn bộ 4 tệp kiểm thử chéo trong `tests/` với `55` ca kiểm thử GoogleTest (11 ca trong `device_cases.cpp`, 17 ca trong `monitor_cases.cpp`, 7 ca trong `scan_alert_cases.cpp`, 20 ca trong `storage_stats_cases.cpp`) và chạy `netmonitor --smoke` + `msvc-release` ngay trong CI.
 
 ## Các lỗi đã xử lý
@@ -131,7 +131,7 @@ Trình biên dịch C++ không tự chặn `struct`. PR #13 (`3b1ca1a`) thêm b�
 `include/` và `src/` vào tác vụ `Format Check` của `.github/workflows/ci.yml`, sau đó PR #19 (`f2e1ab2`) mở rộng
 phạm vi quét sang cả `tests/`.
 
-## Kết quả hiện tại (13/12/2026)
+## Kết quả hiện tại (14/12/2026)
 
 - Cài đặt xong cả 5 phân hệ `TV1`–`TV5` và không còn tệp khung `// TODO`. Chương trình có đủ giao diện `FTXUI`, đo Ping/TCP bằng socket thật, quét `/24` song song, cảnh báo 3 lần lỗi liên tiếp, thống kê và đọc ghi CSV UTF-8.
 - Biên dịch và CI: biên dịch sạch không cảnh báo (`-Wall -Wextra -Wpedantic -Werror` trên GCC/Clang, `/W4 /WX` trên MSVC), đạt kiểm tra `clang-format` và bước Python cấm `struct` trên toàn bộ `include/`, `src/`, `tests/`.
@@ -223,7 +223,7 @@ Danh sách dưới đây khớp 73 đường dẫn từ `git ls-files`.
 | `LICENSE` | Giấy phép GNU GPL v3 cho repo. | Khởi tạo ở `26fe0e4` |
 | `docs/architecture.md` | Tổng quan kiến trúc, kế thừa lớp, phân công. | Đồng bộ theo `include/*.h` |
 | `docs/adr/0001-architecture-and-conventions.md` | Lựa chọn kỹ thuật và quy ước OOP ban đầu. | Đã bỏ Boost từ `a372e14` |
-| `docs/dev-diary.md` | Nhật ký mốc Git, lỗi và danh mục 73 tệp. | Cập nhật `13/12/2026` |
+| `docs/dev-diary.md` | Nhật ký mốc Git, lỗi và danh mục 73 tệp. | Cập nhật `14/12/2026` |
 | `assets/banner-dark.gif` | Ảnh động `README.md` cho nền tối. | Thêm ở PR #2 |
 | `assets/banner-light.gif` | Ảnh động `README.md` cho nền sáng. | Thêm ở PR #2 |
 | `assets/banner-dark.svg` | Ảnh vector nền tối trước `.gif`. | Bản dự phòng |

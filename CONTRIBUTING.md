@@ -67,7 +67,7 @@ Each active member (`TV1`–`TV5`, out of 6 on the class roster) implements thei
 
 | ID | Member | Code (`src/`) | Unit Tests (`tests/`) | Project Task / Notes |
 |---|---|---|---|---|
-| `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | `CMakeLists.txt`, `CMakePresets.json`, CI | Issue tracking, PR review, demo |
+| `TV1` | Lê Minh Hồng Đức (`@ducle2502`) | `include/*.h`, `Dashboard`, `AppController`, `src/main.cpp` | None (`CMake`/`CI` owner) | Issue tracking, PR review, demo |
 | `TV2` | Nguyễn Huy Hoàng (`@hoang12122`) | `NetworkDevice`, `DeviceManager`, `AppState` | `tests/monitor_cases.cpp` (tests `TV3`) | Repo administration, Windows/macOS test runs |
 | `TV3` | Lê Văn Đức (`@LeVanDuc68`) | `NetworkMonitor`, `PingMonitor`, `TcpPortMonitor`, `SimulationMonitor` | `tests/scan_alert_cases.cpp` (tests `TV4`) | LAN Ping & TCP test runs |
 | `TV4` | Nguyễn Thu Hà (`@ntha152300`) | `LANScanner`, `PortScanner`, `AlertRecord`, `AlertManager` | `tests/storage_stats_cases.cpp` (tests `TV5`) | Fault/offline test runs & log |

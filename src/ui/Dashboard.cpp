@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/component_options.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
@@ -220,6 +221,7 @@ std::string localizeErrorText(bool vi, const std::string& msg) {
         {"Device name must not be empty or whitespace.", "Ten thiet bi khong duoc de trong."},
         {"Invalid subnet prefix or host range.", "Dai mang /24 hoac khoang host khong hop le."},
         {"TCP port must be in range 1-65535.", "Cong TCP phai trong khoang 1-65535."},
+        {"Invalid TCP port (must be 1-65535)", "Cong TCP phai trong khoang 1-65535."},
         {"Network monitors must not be null.", "Bo kiem tra mang khong duoc rong."},
         {"unknown exception.", "Loi khong xac dinh."},
         {"unknown error.", "Loi khong xac dinh."},
@@ -238,7 +240,6 @@ std::string localizeErrorText(bool vi, const std::string& msg) {
         {"invalid or duplicate device", "Thiet bi loi hoac trung IP trong CSV."},
         {"invalid probe row", "Dong lich su kiem tra khong hop le trong CSV."},
         {"invalid event row", "Dong su kien khong hop le trong CSV."},
-        {"Scan already in progress.", "Dang co luot quet khac dang chay."},
     }};
     for (const auto& entry : kExactErrors) {
         if (msg == entry.first) {
@@ -265,30 +266,44 @@ std::string localizeAlertMessage(bool vi, const std::string& msg) {
     if (!vi) {
         return msg;
     }
-    if (msg.rfind("TIMEOUT", 0) == 0 || msg.rfind("NO_REPLY", 0) == 0) {
-        return "Khong phan hoi";
+    if (msg.rfind("High RTT: ", 0) == 0) {
+        const auto msPos = msg.find(" ms (threshold: ", 10);
+        if (msPos != std::string::npos) {
+            const auto endPos = msg.find(" ms)", msPos + 16);
+            if (endPos != std::string::npos) {
+                try {
+                    const double rttVal = std::stod(msg.substr(10, msPos - 10));
+                    const double limitVal = std::stod(msg.substr(msPos + 16, endPos - msPos - 16));
+                    return "Do tre cao: " + formatOneDecimal(rttVal) + " ms (>" +
+                           formatOneDecimal(limitVal) + ")";
+                } catch (...) {
+                }
+            }
+        }
+        return "Do tre cao";
     }
-    if (msg.rfind("REFUSED", 0) == 0) {
-        return "Tu choi ket noi";
-    }
-    if (msg.rfind("ERROR", 0) == 0) {
-        return "Loi kiem tra";
-    }
-    if (msg.rfind("High RTT:", 0) == 0) {
-        return "Do tre cao" + msg.substr(8);
-    }
-    if (msg == "Device offline") {
-        return "Thiet bi mat ket noi";
-    }
-    if (msg == "Device recovered") {
-        return "Thiet bi da phuc hoi";
+    static constexpr std::array<std::pair<const char*, const char*>, 4> kAlertPrefixes{{
+        {"TIMEOUT", "Khong phan hoi"},
+        {"NO_REPLY", "Khong phan hoi"},
+        {"REFUSED", "Tu choi ket noi"},
+        {"ERROR", "Loi kiem tra"},
+    }};
+    for (const auto& entry : kAlertPrefixes) {
+        const std::string tag(entry.first);
+        if (msg == tag) {
+            return entry.second;
+        }
+        if (msg.rfind(tag + ": ", 0) == 0) {
+            return std::string(entry.second) + ": " +
+                   localizeErrorText(true, msg.substr(tag.size() + 2));
+        }
     }
     return msg;
 }
 
 std::string translateBracketSuffix(const std::string& text, const std::string& enTag,
                                    const std::string& viLabel) {
-    const auto openPos = text.find(" (");
+    const auto openPos = text.rfind(" (");
     if (openPos == std::string::npos || text.size() < openPos + 2 + enTag.size()) {
         return text;
     }
@@ -312,7 +327,7 @@ std::string localizeStatusMessage(bool vi, const std::string& msg) {
         {"Cancelling active operation...", "Dang dung tac vu hien tai..."},
         {"No enabled devices to probe.", "Khong co thiet bi nao dang bat."},
         {"Cannot load CSV while an operation is in progress.",
-         "Khong the mo file khi dang quet mang."},
+         "Khong the mo file khi dang co tac vu chay."},
         {"Failed to save one or more CSV files.", "Khong the luu mot hoac nhieu file CSV."},
     }};
     for (const auto& entry : kExactStatuses) {
@@ -493,6 +508,28 @@ private:
         controller_.setSelectedIndex(visibleSelectedIndex_);
     }
 
+    void syncSelectionToController() {
+        const std::vector<NetworkDevice> visible =
+            filterDevices(controller_.getSnapshot().getDevices(), activeFilter_);
+        clampSelection(visible);
+        controller_.setSelectedIndex(visibleSelectedIndex_);
+    }
+
+    ftxui::Component singleLineInput(std::string& content, std::string& placeholder) {
+        ftxui::InputOption option;
+        option.multiline = false;
+        return ftxui::Input(&content, &placeholder, option);
+    }
+
+    const NetworkDevice* lookupDetailsDevice(const AppSnapshot& snap) {
+        const NetworkDevice* dev = findDeviceById(snap, detailsDeviceId_);
+        if (dev == nullptr) {
+            detailsFeedback_.clear();
+            showDetailsModal_ = false;
+        }
+        return dev;
+    }
+
     void fillDeviceForm(const NetworkDevice& dev) {
         editingDeviceId_ = dev.getId();
         nameInput_ = dev.getName();
@@ -529,6 +566,7 @@ private:
             const NetworkDevice created =
                 controller_.addDevice(nameInput_, ipInput_, ports, enabledInput_, notesInput_);
             selectedDeviceId_ = created.getId();
+            syncSelectionToController();
             modalFeedback_.clear();
             editingDeviceId_ = -1;
             showDeviceModal_ = false;
@@ -548,6 +586,7 @@ private:
             if (controller_.updateDevice(editingDeviceId_, nameInput_, ipInput_, ports,
                                          enabledInput_, notesInput_)) {
                 selectedDeviceId_ = editingDeviceId_;
+                syncSelectionToController();
                 modalFeedback_.clear();
                 showDeviceModal_ = false;
             } else {
@@ -568,10 +607,7 @@ private:
         if (controller_.removeDevice(editingDeviceId_)) {
             editingDeviceId_ = -1;
             selectedDeviceId_ = -1;
-            const std::vector<NetworkDevice> remaining =
-                filterDevices(controller_.getSnapshot().getDevices(), activeFilter_);
-            clampSelection(remaining);
-            controller_.setSelectedIndex(visibleSelectedIndex_);
+            syncSelectionToController();
             showDeviceModal_ = false;
         } else {
             modalFeedback_ =
@@ -636,7 +672,7 @@ private:
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kNameCol),
                 ftxui::text(formatColumn(tr(vi, "IPv4", "Dia chi IP"), kIpMax, kIpCol)) |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kIpCol),
-                ftxui::text(formatColumn(tr(vi, "En", "Bat"), kEnMax, kEnCol)) |
+                ftxui::text(formatColumn(tr(vi, "En", "TD"), kEnMax, kEnCol)) |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kEnCol),
                 ftxui::text(formatColumn(tr(vi, "Ports", "Cong"), kPortMax, kPortCol)) |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kPortCol),
@@ -709,7 +745,7 @@ private:
         const std::vector<AlertRecord>& alerts = snap.getAlerts();
         if (alerts.empty()) {
             alertRows.push_back(ftxui::text(tr(vi, "No alerts or recovery events.",
-                                               "Chua co su co mat ket noi nao.")) |
+                                               "Chua co canh bao hay su co nao.")) |
                                 ftxui::dim);
         } else {
             const std::size_t startIdx = alerts.size() > 10 ? alerts.size() - 10 : 0;
@@ -717,11 +753,12 @@ private:
                 const AlertRecord& rec = alerts[i - 1];
                 const bool active = rec.isActive();
                 alertRows.push_back(ftxui::hbox({
-                    ftxui::text(active ? tr(vi, "[ACTIVE] ", "[DANG LOI] ")
-                                       : tr(vi, "[RESOLVED] ", "[PHUC HOI] ")) |
+                    ftxui::text(active ? tr(vi, "[ACTIVE] ", "[LOI] ")
+                                       : tr(vi, "[RESOLVED] ", "[OK] ")) |
                         ftxui::color(active ? ftxui::Color::Red : ftxui::Color::Green),
-                    ftxui::text(rec.getIpAddress() + " - " +
-                                localizeAlertMessage(vi, rec.getMessage())),
+                    ftxui::text(fitCell(rec.getIpAddress() + " - " +
+                                            localizeAlertMessage(vi, rec.getMessage()),
+                                        29)),
                 }));
             }
         }
@@ -742,7 +779,7 @@ private:
                 }
                 probeRows.push_back(ftxui::hbox({
                     ftxui::text(protocolToString(sample.getProtocol()) + " ") | ftxui::dim,
-                    ftxui::text(label + " "),
+                    ftxui::text(fitCell(label, 19) + " "),
                     ftxui::text(formatProbeStatus(vi, sample.getStatus())) |
                         ftxui::color(statusColor(sample.getStatus())),
                     ftxui::text(" (" + formatRtt(sample.getRttMs()) + ")"),
@@ -763,7 +800,7 @@ private:
                        ftxui::flex,
                }) |
                ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 21) |
-               ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 38);
+               ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 38) | ftxui::xflex_shrink;
     }
 
     ftxui::Element buildFooter(const AppSnapshot& snap) const {
@@ -868,9 +905,12 @@ private:
 
         ftxui::Elements lines{ftxui::hbox({leftCol | ftxui::flex, rightCol | ftxui::flex})};
         if (!dev.getNotes().empty()) {
+            const std::string notesText = (vi && dev.getNotes() == "Discovered on LAN")
+                                              ? std::string("Tim thay trong LAN")
+                                              : dev.getNotes();
             lines.push_back(ftxui::hbox({
                 ftxui::text(tr(vi, "Notes      : ", "Ghi chu    : ")) | ftxui::dim,
-                ftxui::text(fitCell(dev.getNotes(), 56)),
+                ftxui::text(fitCell(notesText, 56)),
             }));
         }
         return ftxui::vbox(std::move(lines));
@@ -968,8 +1008,8 @@ private:
                 ftxui::separator(),
             };
             if (!detailsFeedback_.empty()) {
-                body.push_back(ftxui::text(detailsFeedback_) | ftxui::color(ftxui::Color::Yellow) |
-                               ftxui::center);
+                body.push_back(ftxui::paragraphAlignCenter(detailsFeedback_) |
+                               ftxui::color(ftxui::Color::Yellow));
             }
             body.push_back(ftxui::text(tr(vi, "[E] Edit   [T] Toggle ON/OFF   [Esc] Close",
                                           "[E] Sua   [T] Bat/Tat   [Esc] Dong")) |
@@ -981,12 +1021,12 @@ private:
     }
 
     ftxui::Component buildDeviceModal() {
-        auto inputName = ftxui::Input(&nameInput_, &phName_);
-        auto inputIp = ftxui::Input(&ipInput_, &phIp_);
-        auto inputPorts = ftxui::Input(&portsInput_, &phPorts_);
-        auto inputNotes = ftxui::Input(&notesInput_, &phNotes_);
+        auto inputName = singleLineInput(nameInput_, phName_);
+        auto inputIp = singleLineInput(ipInput_, phIp_);
+        auto inputPorts = singleLineInput(portsInput_, phPorts_);
+        auto inputNotes = singleLineInput(notesInput_, phNotes_);
         auto checkboxEnabled = ftxui::Checkbox(&chkEnabled_, &enabledInput_);
-        auto inputSearch = ftxui::Input(&searchInput_, &phSearch_);
+        auto inputSearch = singleLineInput(searchInput_, phSearch_);
 
         auto btnAdd = ftxui::Button(&btnAdd_, [this]() { onAddDevice(); });
         auto btnUpdate = ftxui::Button(&btnUpdate_, [this]() { onUpdateDevice(); });
@@ -995,7 +1035,7 @@ private:
             activeFilter_ = searchInput_;
             visibleSelectedIndex_ = 0;
             selectedDeviceId_ = -1;
-            controller_.setSelectedIndex(0);
+            syncSelectionToController();
             showDeviceModal_ = false;
         });
         auto btnClearSearch = ftxui::Button(&btnClearSearch_, [this]() {
@@ -1003,7 +1043,7 @@ private:
             searchInput_.clear();
             visibleSelectedIndex_ = 0;
             selectedDeviceId_ = -1;
-            controller_.setSelectedIndex(0);
+            syncSelectionToController();
             showDeviceModal_ = false;
         });
         auto btnClose = ftxui::Button(&btnClose_, [this]() { showDeviceModal_ = false; });
@@ -1047,8 +1087,8 @@ private:
                        modalFeedback_.empty()
                            ? ftxui::text(tr(vi, "Esc to close", "Nhan Esc de dong")) | ftxui::dim |
                                  ftxui::center
-                           : ftxui::text(modalFeedback_) | ftxui::color(ftxui::Color::Yellow) |
-                                 ftxui::center,
+                           : ftxui::paragraphAlignCenter(modalFeedback_) |
+                                 ftxui::color(ftxui::Color::Yellow),
                    }) |
                    ftxui::borderRounded | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 68) |
                    ftxui::clear_under | ftxui::center;
@@ -1070,7 +1110,7 @@ private:
                 storageFeedback_.clear();
                 visibleSelectedIndex_ = 0;
                 selectedDeviceId_ = -1;
-                controller_.setSelectedIndex(0);
+                syncSelectionToController();
                 showStorageModal_ = false;
             } else {
                 storageFeedback_ = localizeStatusMessage(
@@ -1099,8 +1139,8 @@ private:
                        storageFeedback_.empty()
                            ? ftxui::text(tr(vi, "Esc to close", "Nhan Esc de dong")) | ftxui::dim |
                                  ftxui::center
-                           : ftxui::text(storageFeedback_) | ftxui::color(ftxui::Color::Yellow) |
-                                 ftxui::center,
+                           : ftxui::paragraphAlignCenter(storageFeedback_) |
+                                 ftxui::color(ftxui::Color::Yellow),
                    }) |
                    ftxui::borderRounded | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 60) |
                    ftxui::clear_under | ftxui::center;
@@ -1117,10 +1157,8 @@ private:
         }
         if (event == ftxui::Event::Character('e') || event == ftxui::Event::Character('E')) {
             const AppSnapshot snap = controller_.getSnapshot();
-            const NetworkDevice* dev = findDeviceById(snap, detailsDeviceId_);
+            const NetworkDevice* dev = lookupDetailsDevice(snap);
             if (dev == nullptr) {
-                detailsFeedback_.clear();
-                showDetailsModal_ = false;
                 return true;
             }
             selectedDeviceId_ = dev->getId();
@@ -1134,10 +1172,8 @@ private:
         }
         if (event == ftxui::Event::Character('t') || event == ftxui::Event::Character('T')) {
             const AppSnapshot snap = controller_.getSnapshot();
-            const NetworkDevice* dev = findDeviceById(snap, detailsDeviceId_);
+            const NetworkDevice* dev = lookupDetailsDevice(snap);
             if (dev == nullptr) {
-                detailsFeedback_.clear();
-                showDetailsModal_ = false;
                 return true;
             }
             try {
