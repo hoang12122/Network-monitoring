@@ -1,0 +1,6 @@
+CPack: Create package using ZIP
+CPack: Install projects
+CPack: - Run preinstall target for: netmonitor
+CPack: - Install project: netmonitor []
+CPack: Create package
+CPack: - package: /tmp/eh14work/packages/EyeHorus-2.0.0-rc14-core-Linux-x86_64.zip generated.

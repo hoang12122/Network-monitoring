@@ -1,0 +1,31 @@
+# TV1 - Lê Minh Hồng Đức (@ducle2502)
+/CMakeLists.txt          @ducle2502
+/CMakePresets.json       @ducle2502
+/.clang-format           @ducle2502
+/.clang-tidy             @ducle2502
+/.github/                @ducle2502 @hoang12122
+/include/                @ducle2502
+/src/main.cpp            @ducle2502
+/src/ui/                 @ducle2502
+/src/core/AppController* @ducle2502
+
+# TV2 - Nguyễn Huy Hoàng (@hoang12122)
+/src/devices/            @hoang12122
+/src/core/AppState*      @hoang12122
+/tests/monitor_cases.cpp @hoang12122 @ducle2502
+
+# TV3 - Lê Văn Đức (@LeVanDuc68)
+/src/monitoring/          @LeVanDuc68
+/tests/scan_alert_cases*  @LeVanDuc68 @ducle2502
+
+# TV4 - Nguyễn Thu Hà (@ntha152300)
+/src/scanning/              @ntha152300
+/src/core/AlertRecord*      @ntha152300
+/src/core/AlertManager*     @ntha152300
+/tests/storage_stats_cases* @ntha152300 @ducle2502
+
+# TV5 - Trần Quốc Đăng (@mi2-dangtq)
+/src/storage/                @mi2-dangtq
+/src/core/StatisticsManager* @mi2-dangtq
+/data/                       @mi2-dangtq
+/tests/device_cases.cpp      @mi2-dangtq @ducle2502

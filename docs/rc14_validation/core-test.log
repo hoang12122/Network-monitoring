@@ -1,0 +1,218 @@
+Internal ctest changing into directory: /tmp/eh14work/build-core
+Test project /tmp/eh14work/build-core
+        Start   1: native_mac
+        Start   2: native_arp
+        Start   3: native_wifi
+        Start   4: native_vendor
+        Start   5: native_snapshot
+  1/106 Test   #1: native_mac .......................   Passed    0.01 sec
+  2/106 Test   #2: native_arp .......................   Passed    0.01 sec
+  3/106 Test   #3: native_wifi ......................   Passed    0.00 sec
+  4/106 Test   #4: native_vendor ....................   Passed    0.00 sec
+        Start   6: native_reject
+        Start   7: native_inventory
+        Start   8: native_live_contracts
+        Start   9: ops_cidr
+  5/106 Test   #5: native_snapshot ..................   Passed    0.01 sec
+  6/106 Test   #6: native_reject ....................   Passed    0.01 sec
+  7/106 Test   #7: native_inventory .................   Passed    0.01 sec
+  8/106 Test   #8: native_live_contracts ............   Passed    0.00 sec
+        Start  10: ops_packet
+        Start  11: ops_sli
+        Start  12: ops_environment
+        Start  13: ops_journal
+  9/106 Test   #9: ops_cidr .........................   Passed    0.01 sec
+        Start  14: deep_layers
+ 10/106 Test  #12: ops_environment ..................   Passed    0.01 sec
+        Start  15: deep_dns
+ 11/106 Test  #14: deep_layers ......................   Passed    0.01 sec
+        Start  16: deep_topology
+ 12/106 Test  #11: ops_sli ..........................   Passed    0.02 sec
+ 13/106 Test  #15: deep_dns .........................   Passed    0.01 sec
+        Start  17: deep_pcap
+        Start  18: deep_pcapng
+ 14/106 Test  #16: deep_topology ....................   Passed    0.01 sec
+        Start  19: deep_malformed
+ 15/106 Test  #17: deep_pcap ........................   Passed    0.01 sec
+        Start  20: deep_trace
+ 16/106 Test  #18: deep_pcapng ......................   Passed    0.01 sec
+        Start  21: deep_traffic
+ 17/106 Test  #10: ops_packet .......................   Passed    0.03 sec
+ 18/106 Test  #20: deep_trace .......................   Passed    0.01 sec
+        Start  22: snmp_versions
+        Start  23: snmp_trap
+ 19/106 Test  #22: snmp_versions ....................   Passed    0.01 sec
+        Start  24: snmp_auth
+ 20/106 Test  #24: snmp_auth ........................   Passed    0.01 sec
+        Start  25: snmp_sha2
+ 21/106 Test  #23: snmp_trap ........................   Passed    0.02 sec
+        Start  26: snmp_malformed
+ 22/106 Test  #25: snmp_sha2 ........................   Passed    0.02 sec
+        Start  27: snmp_frame
+ 23/106 Test  #27: snmp_frame .......................   Passed    0.01 sec
+        Start  28: icmp_echo4
+ 24/106 Test  #28: icmp_echo4 .......................   Passed    0.01 sec
+        Start  29: icmp_errors
+ 25/106 Test  #29: icmp_errors ......................   Passed    0.00 sec
+        Start  30: icmp_echo6
+ 26/106 Test  #30: icmp_echo6 .......................   Passed    0.00 sec
+        Start  31: icmp_nd
+ 27/106 Test  #31: icmp_nd ..........................   Passed    0.00 sec
+        Start  32: icmp_frame
+ 28/106 Test  #32: icmp_frame .......................   Passed    0.01 sec
+        Start  33: icmp_malformed
+ 29/106 Test  #13: ops_journal ......................   Passed    0.11 sec
+        Start  34: engine_health
+ 30/106 Test  #34: engine_health ....................   Passed    0.00 sec
+        Start  35: engine_metrics
+ 31/106 Test  #35: engine_metrics ...................   Passed    0.00 sec
+        Start  36: engine_scheduler
+ 32/106 Test  #26: snmp_malformed ...................   Passed    0.10 sec
+        Start  37: engine_loopback
+ 33/106 Test  #19: deep_malformed ...................   Passed    0.17 sec
+        Start  38: eye_horus_unknown
+ 34/106 Test  #38: eye_horus_unknown ................   Passed    0.00 sec
+        Start  39: eye_horus_invalid
+ 35/106 Test  #39: eye_horus_invalid ................   Passed    0.00 sec
+        Start  40: eye_horus_congestion
+ 36/106 Test  #40: eye_horus_congestion .............   Passed    0.00 sec
+        Start  41: eye_horus_healthy
+ 37/106 Test  #41: eye_horus_healthy ................   Passed    0.00 sec
+        Start  42: eye_horus_maintenance
+ 38/106 Test  #42: eye_horus_maintenance ............   Passed    0.00 sec
+        Start  43: eye_horus_service
+ 39/106 Test  #43: eye_horus_service ................   Passed    0.00 sec
+        Start  44: eye_horus_incident
+ 40/106 Test  #44: eye_horus_incident ...............   Passed    0.00 sec
+        Start  45: eye_horus_scheduler
+ 41/106 Test  #21: deep_traffic .....................   Passed    0.18 sec
+        Start  46: eye_horus_history
+ 42/106 Test  #37: engine_loopback ..................   Passed    0.07 sec
+        Start  47: rc9_pool
+ 43/106 Test  #46: eye_horus_history ................   Passed    0.02 sec
+        Start  48: rc9_queue
+ 44/106 Test  #47: rc9_pool .........................   Passed    0.01 sec
+        Start  49: rc9_cancel
+ 45/106 Test  #48: rc9_queue ........................   Passed    0.00 sec
+        Start  50: rc9_scheduler
+ 46/106 Test  #49: rc9_cancel .......................   Passed    0.00 sec
+        Start  51: rc9_ip
+ 47/106 Test  #50: rc9_scheduler ....................   Passed    0.00 sec
+ 48/106 Test  #51: rc9_ip ...........................   Passed    0.00 sec
+        Start  52: rc9_profiles
+        Start  53: rc9_rules
+ 49/106 Test  #52: rc9_profiles .....................   Passed    0.00 sec
+        Start  54: rc9_snmp
+ 50/106 Test  #53: rc9_rules ........................   Passed    0.00 sec
+        Start  55: rc9_wifi
+ 51/106 Test  #54: rc9_snmp .........................   Passed    0.00 sec
+        Start  56: rc9_topology
+ 52/106 Test  #55: rc9_wifi .........................   Passed    0.00 sec
+        Start  57: rc9_incident
+ 53/106 Test  #56: rc9_topology .....................   Passed    0.00 sec
+        Start  58: rc9_stress
+ 54/106 Test  #57: rc9_incident .....................   Passed    0.00 sec
+        Start  59: rc9_missing
+ 55/106 Test  #59: rc9_missing ......................   Passed    0.00 sec
+        Start  60: rc9_demo
+ 56/106 Test  #60: rc9_demo .........................   Passed    0.00 sec
+        Start  61: rc9_ipc
+ 57/106 Test  #61: rc9_ipc ..........................   Passed    0.00 sec
+        Start  62: rc10_normalize
+ 58/106 Test  #62: rc10_normalize ...................   Passed    0.00 sec
+        Start  63: rc10_unknown
+ 59/106 Test  #63: rc10_unknown .....................   Passed    0.00 sec
+        Start  64: rc10_runtime
+ 60/106 Test  #64: rc10_runtime .....................   Passed    0.03 sec
+        Start  65: rc10_failures
+ 61/106 Test  #58: rc9_stress .......................   Passed    0.05 sec
+        Start  66: rc10_wifi
+ 62/106 Test  #65: rc10_failures ....................   Passed    0.00 sec
+        Start  67: rc10_stress
+ 63/106 Test  #66: rc10_wifi ........................   Passed    0.00 sec
+        Start  68: rc10_rejected
+ 64/106 Test  #68: rc10_rejected ....................   Passed    0.00 sec
+        Start  69: rc10_demo
+ 65/106 Test  #36: engine_scheduler .................   Passed    0.19 sec
+        Start  70: rc10_replay
+ 66/106 Test  #69: rc10_demo ........................   Passed    0.01 sec
+        Start  71: rc10_replay_invalid
+ 67/106 Test  #70: rc10_replay ......................   Passed    0.01 sec
+        Start  72: rc11_layer2_ethernet
+ 68/106 Test  #71: rc10_replay_invalid ..............   Passed    0.01 sec
+        Start  73: rc11_layer2_arp
+ 69/106 Test  #72: rc11_layer2_ethernet .............   Passed    0.00 sec
+        Start  74: rc11_layer2_vlan
+ 70/106 Test  #33: icmp_malformed ...................   Passed    0.21 sec
+        Start  75: rc11_layer2_neighbors
+ 71/106 Test  #73: rc11_layer2_arp ..................   Passed    0.01 sec
+ 72/106 Test  #74: rc11_layer2_vlan .................   Passed    0.00 sec
+        Start  76: rc11_layer2_ndp
+        Start  77: rc11_layer2_pcap
+ 73/106 Test  #75: rc11_layer2_neighbors ............   Passed    0.01 sec
+        Start  78: rc11_layer2_pcapng
+ 74/106 Test  #76: rc11_layer2_ndp ..................   Passed    0.00 sec
+        Start  79: rc11_layer2_cache
+ 75/106 Test  #77: rc11_layer2_pcap .................   Passed    0.01 sec
+        Start  80: rc11_layer2_malformed
+ 76/106 Test  #78: rc11_layer2_pcapng ...............   Passed    0.01 sec
+        Start  81: rc11_store_mac
+ 77/106 Test  #79: rc11_layer2_cache ................   Passed    0.01 sec
+        Start  82: rc11_store_rollback
+ 78/106 Test  #81: rc11_store_mac ...................   Passed    0.02 sec
+        Start  83: rc11_store_snapshot
+ 79/106 Test  #82: rc11_store_rollback ..............   Passed    0.02 sec
+        Start  84: rc11_store_incidents
+ 80/106 Test  #80: rc11_layer2_malformed ............   Passed    0.03 sec
+        Start  85: rc11_store_legacy
+ 81/106 Test  #83: rc11_store_snapshot ..............   Passed    0.02 sec
+        Start  86: rc11_store_foreign
+ 82/106 Test  #84: rc11_store_incidents .............   Passed    0.02 sec
+        Start  87: rc11_store_import
+ 83/106 Test  #45: eye_horus_scheduler ..............   Passed    0.17 sec
+ 84/106 Test  #85: rc11_store_legacy ................   Passed    0.02 sec
+        Start  88: rc12_neighbors
+        Start  89: rc12_identity
+ 85/106 Test  #86: rc11_store_foreign ...............   Passed    0.01 sec
+        Start  90: rc12_profile
+ 86/106 Test  #87: rc11_store_import ................   Passed    0.01 sec
+ 87/106 Test  #88: rc12_neighbors ...................   Passed    0.01 sec
+        Start  91: rc12_recovery
+        Start  92: rc12_corrupt
+ 88/106 Test  #67: rc10_stress ......................   Passed    0.09 sec
+        Start  93: rc12_local_kernel_cache
+ 89/106 Test  #89: rc12_identity ....................   Passed    0.01 sec
+        Start  94: rc13_wifi
+ 90/106 Test  #93: rc12_local_kernel_cache ..........   Passed    0.01 sec
+        Start  95: rc13_rolling
+ 91/106 Test  #90: rc12_profile .....................   Passed    0.02 sec
+        Start  96: rc13_migration
+ 92/106 Test  #92: rc12_corrupt .....................   Passed    0.02 sec
+        Start  97: rc13_layer2
+ 93/106 Test  #91: rc12_recovery ....................   Passed    0.02 sec
+        Start  98: rc13_core
+ 94/106 Test  #97: rc13_layer2 ......................   Passed    0.00 sec
+        Start  99: rc13_topology
+ 95/106 Test  #94: rc13_wifi ........................   Passed    0.02 sec
+        Start 100: rc13_delta
+ 96/106 Test #100: rc13_delta .......................   Passed    0.00 sec
+        Start 101: rc14_publication
+ 97/106 Test  #99: rc13_topology ....................   Passed    0.01 sec
+        Start 102: rc14_handoff
+ 98/106 Test  #98: rc13_core ........................   Passed    0.02 sec
+        Start 103: rc14_persistence
+ 99/106 Test #101: rc14_publication .................   Passed    0.01 sec
+100/106 Test #102: rc14_handoff .....................   Passed    0.00 sec
+        Start 104: controller_operations
+        Start 105: runtime_management
+101/106 Test  #96: rc13_migration ...................   Passed    0.03 sec
+        Start 106: rc14_full_core_publication
+102/106 Test #104: controller_operations ............   Passed    0.04 sec
+103/106 Test #106: rc14_full_core_publication .......   Passed    0.06 sec
+104/106 Test  #95: rc13_rolling .....................   Passed    0.13 sec
+105/106 Test #103: rc14_persistence .................   Passed    0.77 sec
+106/106 Test #105: runtime_management ...............   Passed    1.04 sec
+
+100% tests passed, 0 tests failed out of 106
+
+Total Test time (real) =   1.49 sec

@@ -1,0 +1,133 @@
+[  0%] Building CXX object CMakeFiles/RFRegisterReader.dir/src/monitoring/RFRegisterReader.cpp.o
+[  2%] Building CXX object CMakeFiles/RFRegisterReader.dir/src/monitoring/VendorSnapshotBackend.cpp.o
+[  2%] Building CXX object CMakeFiles/eye_horus_diagnostics.dir/src/eye_horus/Diagnostics.cpp.o
+[  3%] Building CXX object CMakeFiles/RFRegisterReader.dir/src/monitoring/Adapter_linux.cpp.o
+[  4%] Building CXX object CMakeFiles/RFRegisterReader.dir/src/monitoring/RFRegisterReader_live.cpp.o
+[  5%] Linking CXX static library libeye_horus_diagnostics.a
+[  5%] Built target eye_horus_diagnostics
+[  6%] Building CXX object CMakeFiles/eye_horus_check.dir/src/eye_horus/CheckMain.cpp.o
+[  7%] Building CXX object CMakeFiles/eye_horus_diagnostics_checks.dir/tests/eye_horus/DiagnosticsCases.cpp.o
+[  8%] Linking CXX executable eye_horus_check
+[  8%] Built target eye_horus_check
+[  9%] Linking CXX static library libRFRegisterReader.a
+[ 10%] Linking CXX executable eye_horus_diagnostics_checks
+[ 10%] Built target RFRegisterReader
+[ 11%] Building CXX object CMakeFiles/netmonitor_native.dir/src/scanning/ArpPacketParser.cpp.o
+[ 14%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/MonitoringEngine.cpp.o
+[ 14%] Building CXX object CMakeFiles/netmonitor_native.dir/src/scanning/MacResolver.cpp.o
+[ 14%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/WifiTelemetry.cpp.o
+[ 14%] Built target eye_horus_diagnostics_checks
+[ 15%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/NetworkOperations.cpp.o
+[ 16%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/NetworkEnvironment.cpp.o
+[ 17%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/PacketTelemetry.cpp.o
+[ 18%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/PacketLayers.cpp.o
+[ 19%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/IcmpDecoder.cpp.o
+[ 20%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/SnmpDecoder.cpp.o
+[ 21%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/NetworkDiagnostics.cpp.o
+[ 22%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/PcapInspector.cpp.o
+[ 23%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/TrafficCounters.cpp.o
+[ 24%] Building CXX object CMakeFiles/netmonitor_native.dir/src/storage/OperationsJournal.cpp.o
+[ 25%] Building CXX object CMakeFiles/netmonitor_native.dir/src/monitoring/WifiTelemetry_linux.cpp.o
+[ 26%] Linking CXX static library libnetmonitor_native.a
+[ 26%] Built target netmonitor_native
+[ 28%] Building CXX object CMakeFiles/netmonitor_operations_checks.dir/tests/operations_cases.cpp.o
+[ 28%] Building CXX object CMakeFiles/netmonitor_deep_checks.dir/tests/deep_diagnostics_cases.cpp.o
+[ 29%] Building CXX object CMakeFiles/netmonitor_icmp_checks.dir/tests/icmp_cases.cpp.o
+[ 30%] Building CXX object CMakeFiles/netmonitor_native_checks.dir/tests/native_contracts.cpp.o
+[ 31%] Building CXX object CMakeFiles/netmonitor_snmp_checks.dir/tests/snmp_cases.cpp.o
+[ 32%] Linking CXX executable netmonitor_native_checks
+[ 32%] Built target netmonitor_native_checks
+[ 33%] Building CXX object CMakeFiles/netmonitor_engine_checks.dir/tests/monitoring_engine_cases.cpp.o
+[ 34%] Linking CXX executable netmonitor_icmp_checks
+[ 34%] Built target netmonitor_icmp_checks
+[ 35%] Building CXX object CMakeFiles/eye_horus_scheduler_checks.dir/tests/eye_horus/SchedulerCases.cpp.o
+[ 36%] Linking CXX executable netmonitor_operations_checks
+[ 36%] Built target netmonitor_operations_checks
+[ 37%] Building CXX object CMakeFiles/eye_horus_history_checks.dir/tests/eye_horus/HistoryCases.cpp.o
+[ 38%] Linking CXX executable netmonitor_snmp_checks
+[ 38%] Built target netmonitor_snmp_checks
+[ 39%] Building CXX object CMakeFiles/eye_horus_platform.dir/src/eye_horus/Platform.cpp.o
+[ 40%] Linking CXX executable eye_horus_scheduler_checks
+[ 40%] Built target eye_horus_scheduler_checks
+[ 41%] Building CXX object CMakeFiles/netmonitor_core.dir/src/devices/NetworkDevice.cpp.o
+[ 41%] Building CXX object CMakeFiles/netmonitor_core.dir/src/devices/DeviceManager.cpp.o
+[ 42%] Building CXX object CMakeFiles/netmonitor_engine_checks.dir/src/monitoring/TcpPortMonitor.cpp.o
+[ 43%] Linking CXX executable netmonitor_deep_checks
+[ 44%] Linking CXX executable eye_horus_history_checks
+[ 44%] Built target netmonitor_deep_checks
+[ 45%] Building CXX object CMakeFiles/netmonitor_core.dir/src/core/AppState.cpp.o
+[ 45%] Built target eye_horus_history_checks
+[ 46%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/NetworkMonitor.cpp.o
+[ 47%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/PingMonitor.cpp.o
+[ 48%] Building CXX object CMakeFiles/netmonitor_engine_checks.dir/src/monitoring/NetworkMonitor.cpp.o
+[ 49%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/TcpPortMonitor.cpp.o
+[ 50%] Linking CXX executable netmonitor_engine_checks
+[ 50%] Built target netmonitor_engine_checks
+[ 51%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/SimulationMonitor.cpp.o
+[ 52%] Building CXX object CMakeFiles/netmonitor_core.dir/src/scanning/LANScanner.cpp.o
+[ 53%] Building CXX object CMakeFiles/netmonitor_core.dir/src/scanning/PortScanner.cpp.o
+[ 54%] Building CXX object CMakeFiles/netmonitor_core.dir/src/core/AlertRecord.cpp.o
+[ 55%] Building CXX object CMakeFiles/netmonitor_core.dir/src/core/AlertManager.cpp.o
+[ 56%] Building CXX object CMakeFiles/netmonitor_core.dir/src/storage/StorageService.cpp.o
+[ 57%] Building CXX object CMakeFiles/netmonitor_core.dir/src/core/StatisticsManager.cpp.o
+[ 58%] Building CXX object CMakeFiles/netmonitor_core.dir/src/core/AppController.cpp.o
+[ 59%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/SnmpMonitor.cpp.o
+[ 60%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/SnmpBackend.cpp.o
+[ 61%] Building CXX object CMakeFiles/netmonitor_core.dir/src/monitoring/OperationsRuntime.cpp.o
+[ 62%] Linking CXX static library libeye_horus_platform.a
+[ 62%] Built target eye_horus_platform
+[ 63%] Building CXX object CMakeFiles/eye_horus_admin.dir/src/eye_horus/AdminMain.cpp.o
+[ 64%] Building CXX object CMakeFiles/eye_horus_platform_checks.dir/tests/eye_horus/PlatformCases.cpp.o
+[ 65%] Building CXX object CMakeFiles/eye_horus_runtime.dir/src/eye_horus/Runtime.cpp.o
+[ 66%] Building CXX object CMakeFiles/eye_horus_layer2.dir/src/eye_horus/Layer2.cpp.o
+[ 67%] Linking CXX executable eye_horus_admin
+[ 67%] Built target eye_horus_admin
+[ 68%] Building CXX object CMakeFiles/eye_horus_runtime.dir/src/eye_horus/Replay.cpp.o
+[ 69%] Linking CXX static library libnetmonitor_core.a
+[ 69%] Built target netmonitor_core
+[ 70%] Building CXX object CMakeFiles/netmonitor_ops.dir/src/operations_main.cpp.o
+[ 71%] Linking CXX executable eye_horus_platform_checks
+[ 71%] Built target eye_horus_platform_checks
+[ 72%] Building CXX object CMakeFiles/netmonitor_controller_checks.dir/tests/controller_operations_cases.cpp.o
+[ 73%] Building CXX object CMakeFiles/netmonitor_runtime_checks.dir/tests/runtime_cases.cpp.o
+[ 74%] Linking CXX executable netmonitor_ops
+[ 74%] Built target netmonitor_ops
+[ 75%] Building CXX object CMakeFiles/eye_horus_layer2.dir/src/eye_horus/NativeNeighbors.cpp.o
+[ 76%] Building CXX object CMakeFiles/eye_horus_layer2.dir/src/eye_horus/LiveLayer2.cpp.o
+[ 77%] Linking CXX executable netmonitor_controller_checks
+[ 78%] Linking CXX static library libeye_horus_runtime.a
+[ 78%] Built target eye_horus_runtime
+[ 79%] Building CXX object CMakeFiles/eye_horus_runtime_checks.dir/tests/eye_horus/RuntimeIntegrationCases.cpp.o
+[ 79%] Built target netmonitor_controller_checks
+[ 80%] Linking CXX executable netmonitor_runtime_checks
+[ 80%] Built target netmonitor_runtime_checks
+[ 81%] Linking CXX static library libeye_horus_layer2.a
+[ 81%] Built target eye_horus_layer2
+[ 84%] Building CXX object CMakeFiles/eye_horus_persistence.dir/src/eye_horus/LegacyArchive.cpp.o
+[ 84%] Building CXX object CMakeFiles/eye_horus_persistence.dir/src/eye_horus/Persistence.cpp.o
+[ 84%] Building CXX object CMakeFiles/eye_horus_layer2_checks.dir/tests/eye_horus/Layer2Cases.cpp.o
+[ 85%] Linking CXX executable eye_horus_runtime_checks
+[ 85%] Built target eye_horus_runtime_checks
+[ 86%] Linking CXX executable eye_horus_layer2_checks
+[ 86%] Built target eye_horus_layer2_checks
+[ 87%] Linking CXX static library libeye_horus_persistence.a
+[ 87%] Built target eye_horus_persistence
+[ 88%] Building CXX object CMakeFiles/eye_horus_identity_checks.dir/tests/eye_horus/IdentityRecoveryCases.cpp.o
+[ 89%] Building CXX object CMakeFiles/eye_horus.dir/src/eye_horus/RuntimeMain.cpp.o
+[ 90%] Building CXX object CMakeFiles/eye_horus_continuous_checks.dir/tests/eye_horus/ContinuousCases.cpp.o
+[ 91%] Building CXX object CMakeFiles/eye_horus_publication_checks.dir/tests/eye_horus/PublicationCases.cpp.o
+[ 92%] Building CXX object CMakeFiles/eye_horus_persistence_checks.dir/tests/eye_horus/PersistenceCases.cpp.o
+[ 93%] Linking CXX executable eye_horus_publication_checks
+[ 93%] Built target eye_horus_publication_checks
+[ 94%] Building CXX object CMakeFiles/eye_horus_core_publication_checks.dir/tests/eye_horus/CorePublicationCases.cpp.o
+[ 95%] Linking CXX executable eye_horus_identity_checks
+[ 96%] Building CXX object CMakeFiles/eye_horus.dir/src/eye_horus/CoreBridge.cpp.o
+[ 97%] Linking CXX executable eye_horus_persistence_checks
+[ 97%] Built target eye_horus_identity_checks
+[ 97%] Built target eye_horus_persistence_checks
+[ 98%] Linking CXX executable eye_horus_continuous_checks
+[ 98%] Built target eye_horus_continuous_checks
+[ 99%] Linking CXX executable eye_horus_core_publication_checks
+[ 99%] Built target eye_horus_core_publication_checks
+[100%] Linking CXX executable eye_horus
+[100%] Built target eye_horus

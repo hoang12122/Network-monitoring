@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  format:
+    name: Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check clang-format
+        run: |
+          if find include src tests -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) 2>/dev/null | grep -q .; then
+            find include src tests -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) -print0 | xargs -0 clang-format --dry-run --Werror
+          fi
+      - name: Check class-only OOP rule (no struct)
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          comment_or_str = re.compile(
+              r'//[^\n]*|/\*.*?\*/|R"([^\s()\\]{0,16})\(.*?\)\1"|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
+              re.DOTALL,
+          )
+          struct_def = re.compile(
+              r'(?<!\bnew\s)\bstruct\s+(?:(?:\[\[[^\]]*\]\]|alignas\s*\([^)]*\))\s+)*'
+              r'(?:[A-Za-z_]\w*(?:\s+final)?\s*(?::[^{;]+)?)?\{|\bstruct\s*\{'
+          )
+
+          violations = []
+          for root in ("include", "src", "tests"):
+              base = pathlib.Path(root)
+              if not base.exists():
+                  continue
+              for path in sorted(base.rglob("*")):
+                  if path.suffix not in {".h", ".hpp", ".cpp"}:
+                      continue
+                  text = path.read_text(encoding="utf-8", errors="ignore")
+                  cleaned = comment_or_str.sub(
+                      lambda m: "\n" * m.group(0).count("\n") if "\n" in m.group(0) else " ",
+                      text,
+                  )
+                  for match in struct_def.finditer(cleaned):
+                      line = cleaned.count("\n", 0, match.start()) + 1
+                      violations.append(
+                          f"{path}:{line}: struct definition is not allowed (use class)"
+                      )
+
+          if violations:
+              print("\n".join(violations))
+              sys.exit(1)
+          print("Class-only OOP check passed (no struct definitions found).")
+          PY
+
+  linux:
+    name: Linux (GCC/Ninja)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+      - name: Configure, Build & Test
+        run: |
+          cmake --preset debug -DNETMON_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset debug
+          ctest --preset debug --no-tests=error
+          ./build/debug/netmonitor --smoke
+
+  macos:
+    name: macOS (Clang/Ninja)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Configure, Build & Test
+        run: |
+          cmake --preset debug -DNETMON_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset debug
+          ctest --preset debug --no-tests=error
+          ./build/debug/netmonitor --smoke
+
+  windows:
+    name: Windows (MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: pwsh
+        run: cmake --preset msvc -DNETMON_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        shell: pwsh
+        run: cmake --build --preset msvc-debug --parallel
+      - name: Test (Debug)
+        shell: pwsh
+        run: |
+          ctest --preset msvc-debug --no-tests=error
+          .\build\msvc\Debug\netmonitor.exe --smoke
+      - name: Build Release
+        shell: pwsh
+        run: cmake --build --preset msvc-release --parallel
+      - name: Test (Release)
+        shell: pwsh
+        run: |
+          ctest --preset msvc-release --output-on-failure --no-tests=error
+          .\build\msvc\Release\netmonitor.exe --smoke
+      - name: Upload Windows App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netmonitor-windows-x64
+          path: |
+            build/msvc/Release/netmonitor.exe
+            data/devices.csv

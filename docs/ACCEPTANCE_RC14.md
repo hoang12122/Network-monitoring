@@ -1,0 +1,25 @@
+# RC14 — Acceptance evidence register
+
+Status vocabulary: **PASS** only for an actually executed and successful check; **BLOCKED** if prerequisites are unavailable; **PENDING** when implementation or review is not complete. Native is not Full. All hardware validation is restricted to an isolated, explicitly authorized lab; do not export identifiers or payloads.
+
+| Gate | Required evidence | Status in this kit |
+|---|---|---|
+| 1. Clean Core | Original commit verified; all patches/overlay apply; new Core build; full Core CTest including rc14_full_core_publication; compiler and dependency versions | PASS for Linux GCC Core with PCAP disabled: original source archive integrated, 106/106 CTest; strict PCAP-enabled gate and other OS builds remain pending |
+| 2. Direct publication | Actual AppController cycle publishes coherent ICMP/TCP results, monotonically numbered; cancelled/incomplete/changed inventory does not advance; actual Core test and review | PASS for actual AppController 3-cycle simulation test; additional cancellation/inventory-change acceptance still pending |
+| 3. Continuous monitoring | Actual controller continues past 4096 retained probe records; no lost cycle; stop on write failure; restart from last committed checkpoint; extended isolated lab run with resource measurements | Native 5000 publications/270 commits PASS; actual long-running controller PENDING |
+| 4. Live capture | SDK backend compiled; permission and unsupported-interface checks; authorized lab capture compared against known fixture metadata; empty captures not considered positive evidence; no payload persisted | BLOCKED: SDK and authorized physical lab unavailable |
+| 5. Real Wi-Fi | On a permitted lab adapter, compare connected/disconnected state and available measurements with OS; restart baseline preserved; validate a controlled transition and absence of fabricated measurements | Fixture PASS; real adapter BLOCKED |
+| 6. Physical topology | For each claimed link, obtain reciprocal device/chassis/port evidence, matching scope and time, and physical inspection or authoritative port documentation; ambiguous/conflicting/stale links remain candidates; evidence reviewed and recorded | PENDING: no physical evidence; verified promotion remains disabled |
+| 7. FTXUI Full | Full build and CTest; non-interactive version check; interactive start, display, navigation, complete cycle publication, DB save/restore, errors, clean exit in a fixture; verify actual runtime/UI integration | BLOCKED: full source now present, FTXUI and GoogleTest dependency sources unavailable; interactive integration not yet accepted |
+| 8. Independent audit | Separate qualified reviewer with access to complete source, build artifacts, dependency inventory and lab; threat model, findings, remediation and re-test sign-off | PENDING: no independent reviewer/audit |
+
+## Evidence fields for each gate
+
+- Git commit and patch hashes; OS and compiler version; CMake options; dependency versions.
+- Tester identity/role, test date, fixture or explicitly authorized lab scope.
+- Expected and actual results; exit status; redacted logs; reproducible test identifier.
+- Blocker, open defects, remediation, retest evidence and reviewer sign-off.
+
+## Internal review scope (not an independent audit)
+
+Review source-level bounds, SQLite transaction rollback, cycle loss detection, no false verified topology promotion, capture backend unavailable handling, and sanitizer regression. These checks do not establish overall security. Remaining review areas: parsing of untrusted metadata, privilege boundaries, OS-specific capture and Wi-Fi backends, credentials, database permissions, concurrency and cancellation, dependency provenance, update distribution, storage retention, authentication and authorization. Do not mark the independent-audit gate PASS on the basis of these notes.

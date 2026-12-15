@@ -1,0 +1,5 @@
+utc	id	address	icmp	rtt_ms	port	tcp	cpu_pct	ram_pct	util_pct
+102	lab-a	2001:db8::1	ok	180	443	ok	20	40	92
+102	lab-b	192.0.2.2	ok	10	0	-	-	-	-
+103	lab-a	2001:db8::1	ok	10	443	ok	20	40	20
+103	lab-b	192.0.2.2	ok	12	0	-	-	-	-

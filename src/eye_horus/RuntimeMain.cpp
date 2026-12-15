@@ -1,0 +1,105 @@
+#include "eye_horus/Runtime.h"
+#include "PcapInspector.h"
+#include "eye_horus/Replay.h"
+#include <iostream>
+#ifdef EYE_HORUS_PERSISTENCE
+#include "eye_horus/Persistence.h"
+#include "eye_horus/NativeNeighbors.h"
+#include "eye_horus/LiveLayer2.h"
+#include <charconv>
+#endif
+#ifdef EYE_HORUS_CORE_BRIDGE
+#include "eye_horus/CoreBridge.h"
+#endif
+#include <sstream>
+#include <stdexcept>
+#include <thread>
+using namespace eyehorus;
+namespace {
+DeviceProfile profile(std::string id,std::string ip){DeviceProfile p;p.id=std::move(id);p.address=std::move(ip);p.label="Synthetic lab device";p.intervalSeconds=1;return p;}
+ProbeBatch sample(const DeviceProfile& p,bool fault){
+    ProbeBatch b;b.ports={443};
+    b.history.emplace_back(p.address,0,Protocol::Icmp,ProbeStatus::Responding,fault?180:10);
+    b.history.emplace_back(p.address,443,Protocol::Tcp,ProbeStatus::Responding,10);
+    b.utilization=fault?92:20;
+    if(p.snmpV3){SnmpValues v;v.responding=true;v.cpu=20;v.memoryUsed=40;v.memorySize=100;b.snmp=v;}
+    return b;
+}
+int demo(){
+    auto a=profile("lab-router","2001:db8::1"),b=profile("lab-switch","192.0.2.2");a.snmpV3=true;
+    Runtime r({a,b},{{a.id,b.id,"1","2",Evidence::Declared}},2,8);
+    const auto start=DeviceScheduler::Clock::now();
+    const auto first=r.cycle(start,100,[&](const DeviceProfile& p){return sample(p,p.id==a.id);});
+    if(first.completed!=2||first.failed||r.service().report("viewer")->openIncidents!=1)return 1;
+    if(r.transition("viewer",a.id,IncidentState::Acknowledged,101)||!r.transition("operator",a.id,IncidentState::Acknowledged,101)||!r.transition("operator",a.id,IncidentState::Investigating,102))return 1;
+    const auto second=r.cycle(start+std::chrono::seconds(1),103,[](const DeviceProfile& p){return sample(p,false);});
+    if(second.completed!=2||second.failed||!r.transition("operator",a.id,IncidentState::Resolved,104))return 1;
+    WifiSample w;w.setInterfaceName("lab-wifi");w.setConnected(true);w.setBssid("fixture-a");w.setRssiDbm(-60);w.setNoiseDbm(-90);r.wifi({w},100);w.setBssid("fixture-b");const auto events=r.wifi({w},104);
+    std::cout<<"Eye Horus 2.0.0 RC14 - SYNTHETIC LAB DATA (no network traffic)\n";
+    std::cout<<"completed="<<first.completed+second.completed<<" failed="<<first.failed+second.failed<<'\n';
+    for(const auto& e:events){std::cout<<"wifi "<<e.kind;if(e.snr)std::cout<<" snr_db="<<*e.snr;std::cout<<'\n';}
+    r.report(std::cout,"viewer");return events.size()==1?0:1;
+}
+int localWifi(){
+    const auto samples=WifiTelemetry::collect();
+    std::cout<<"Local Wi-Fi backend: "<<WifiTelemetry::backendName()<<'\n';
+    if(samples.empty()){std::cout<<"No local Wi-Fi readings available\n";return 3;}
+    // Report metrics only; no SSID/BSSID or identifiers exported.
+    for(const auto& w:samples){const auto s=fromWifiSample(w,1);std::cout<<"connected="<<s.connected<<" rssi=";if(s.rssi)std::cout<<*s.rssi;else std::cout<<"N/A";std::cout<<" noise=";if(s.noise)std::cout<<*s.noise;else std::cout<<"N/A";std::cout<<'\n';}
+    return 0;
+}
+}
+int main(int argc,char** argv){try{
+    if(argc==2){const std::string arg=argv[1];if(arg=="--demo")return demo();if(arg=="--wifi-local")return localWifi();if(arg=="--version"){std::cout<<"Eye Horus 2.0.0 RC14\n";return 0;}}
+#ifdef EYE_HORUS_PERSISTENCE
+    if(argc==2&&std::string(argv[1])=="--capture-backend"){std::cout<<(liveLayer2Available()?"libpcap/Npcap SDK backend compiled":"live capture unavailable")<<'\n';return liveLayer2Available()?0:3;}
+    if(argc==6&&std::string(argv[1])=="--mac-live"){
+        const std::string duration=argv[5];unsigned seconds=0;const auto parsed=std::from_chars(duration.data(),duration.data()+duration.size(),seconds);if(parsed.ec!=std::errc{}||parsed.ptr!=duration.data()+duration.size())throw std::invalid_argument("duration required");
+        const auto rows=collectLiveLayer2(argv[3],argv[4],seconds);PersistentStore db(argv[2]);db.saveEvidence(rows,importTime());std::cout<<"Imported "<<rows.size()<<" local discovery metadata rows; no verified identity\n";return 0;}
+    if(argc==5&&std::string(argv[1])=="--mac-neighbors"){
+        const std::string ix=argv[3];unsigned index=0;auto r=std::from_chars(ix.data(),ix.data()+ix.size(),index);if(r.ec!=std::errc{}||r.ptr!=ix.data()+ix.size()||!index)throw std::invalid_argument("interface index required");
+        const auto rows=localNeighbors(index,argv[4]);PersistentStore db(argv[2]);db.saveEvidence(rows,importTime());std::cout<<"Imported "<<rows.size()<<" local cached records; no active network probing\n";return 0;}
+    if(argc==7&&std::string(argv[1])=="--identity-profile"){PersistentStore db(argv[2],true);db.profileIdentity(std::cout,argv[3],argv[4],argv[5],argv[6]);return 0;}
+    if(argc==5&&std::string(argv[1])=="--topology-candidates"){PersistentStore db(argv[2],true);db.topologyCandidates(std::cout,argv[3],argv[4]);return 0;}
+    if(argc==5&&std::string(argv[1])=="--identity"){PersistentStore db(argv[2],true);db.identityReport(std::cout,argv[3],argv[4]);return 0;}
+    if(argc==3&&std::string(argv[1])=="--restore-db"){PersistentStore db(argv[2],true);const auto id=db.latestCheckpoint();if(!id)throw std::runtime_error("no runtime checkpoint");Runtime r(db.loadRun(*id),4,256);std::cout<<"Restored checkpoint "<<*id<<" (historical, no live health claim)\n";std::cout<<"wifi_baselines="<<r.checkpoint().wifiBaseline.size()<<'\n';r.report(std::cout,"viewer");return 0;}
+    if(argc==5&&std::string(argv[1])=="--checkpoint-replay"){
+        PersistentStore db(argv[3]);std::optional<ServiceSnapshot> saved;const auto id=db.latestCheckpoint();if(id)saved=db.loadRun(*id);
+        return replayFile(argv[2],std::cout,[&](const Runtime& r){db.saveCheckpoint(argv[4],importTime(),r.checkpoint());},saved?&*saved:nullptr);}
+    if(argc==5&&std::string(argv[1])=="--continuous-replay"){
+        PersistentStore db(argv[3]);std::optional<ServiceSnapshot> saved;const auto id=db.latestCheckpoint();if(id){if(*id!=argv[4])throw std::invalid_argument("use latest checkpoint ID for continuous replay");saved=db.loadRun(*id);}
+        return replayFile(argv[2],std::cout,{},saved?&*saved:nullptr,[&](const Runtime& r){db.saveCheckpoint(argv[4],importTime(),r.checkpoint(),true);});}
+    if(argc==3&&std::string(argv[1])=="--wifi-checkpoint"){
+        PersistentStore db(argv[2]);const auto id=db.latestCheckpoint();if(!id)throw std::runtime_error("runtime checkpoint required");Runtime r(db.loadRun(*id),4,256);
+        const auto samples=WifiTelemetry::collect();if(samples.empty()){std::cout<<"No local Wi-Fi observations; checkpoint unchanged\n";return 3;}
+        const auto utc=importTime();const auto events=r.wifi(samples,utc);db.saveCheckpoint(*id,utc,r.checkpoint(),true);for(const auto& e:events)std::cout<<"wifi "<<e.kind<<'\n';std::cout<<"Wi-Fi baseline saved; no SSID or packet content exported\n";return 0;}
+    if(argc==5&&std::string(argv[1])=="--mac-pcap"){
+        const auto rows=captureEvidence(argv[4],argv[3]);PersistentStore db(argv[2]);db.saveEvidence(rows,importTime());std::cout<<"Imported "<<rows.size()<<" unique metadata records; not verified identities\n";return 0;}
+    if(argc==5&&std::string(argv[1])=="--mac-cache"){
+        const auto rows=readLocalArpCache(argv[3],argv[4]);PersistentStore db(argv[2]);db.saveEvidence(rows,importTime());std::cout<<"Imported "<<rows.size()<<" cached local ARP records; no active probing\n";return 0;}
+    if(argc==4&&std::string(argv[1])=="--mac-import"){
+        const auto rows=importEvidence(argv[3]);PersistentStore db(argv[2]);db.saveEvidence(rows,importTime());std::cout<<"Imported "<<rows.size()<<" declared metadata records\n";return 0;}
+    if(argc==3&&std::string(argv[1])=="--mac-list"){PersistentStore db(argv[2],true);db.macReport(std::cout);return 0;}
+    if(argc==3&&std::string(argv[1])=="--db-report"){PersistentStore db(argv[2],true);db.report(std::cout);return 0;}
+    if(argc==5&&std::string(argv[1])=="--replay-db")return replayFile(argv[2],std::cout,[&](const Runtime& r){PersistentStore db(argv[3]);db.saveRun(argv[4],"offline-replay",importTime(),r.service());});
+#ifdef EYE_HORUS_CORE_BRIDGE
+    if(argc==7&&std::string(argv[1])=="--core-monitor"){
+        const auto number=[](const std::string& text){unsigned n=0;const auto p=std::from_chars(text.data(),text.data()+text.size(),n);if(p.ec!=std::errc{}||p.ptr!=text.data()+text.size())throw std::invalid_argument("invalid bounded session parameter");return n;};
+        return monitorCoreCheckpoints(argv[2],argv[3],argv[4],number(argv[5]),number(argv[6]),std::cout);}
+    if(argc==5&&std::string(argv[1])=="--core-snapshot")return importCoreSnapshot(argv[2],argv[3],argv[4],std::cout);
+    if(argc==5&&std::string(argv[1])=="--core-import")return importCore(argv[2],argv[3],argv[4],std::cout);
+#endif
+#endif
+    if(argc==3&&std::string(argv[1])=="--replay")return replayFile(argv[2],std::cout);
+    if(argc==3&&std::string(argv[1])=="--inspect-pcap")return netops::PcapInspector::inspectFile(argv[2],std::cout)?0:2;
+    std::cout<<"Eye Horus RC14 unified local application\nUsage: eye_horus --demo | --replay <TSV> | --wifi-local | --inspect-pcap <authorized file> | --version\nNo remote listener. Demo is synthetic.\n";
+#ifdef EYE_HORUS_PERSISTENCE
+    std::cout<<"  --mac-pcap <DB> <scope> <authorized capture>\n  --mac-import <DB> <TSV>\n  --mac-cache <DB> <local Linux interface> <scope>\n  --mac-list <DB>\n  --capture-backend\n  --mac-live <DB> <authorized local Ethernet interface> <scope> <seconds 1-10>\n  --mac-neighbors <DB> <local interface index> <scope>\n  --topology-candidates <DB> <scope> <VLAN>\n  --identity <DB> <scope> <VLAN>\n  --identity-profile <DB> <run> <device> <scope> <VLAN>\n  --checkpoint-replay <TSV> <DB> <new run>\n  --restore-db <DB>\n  --continuous-replay <TSV> <DB> <checkpoint> (commit each completed cycle)\n  --wifi-checkpoint <DB> (local Wi-Fi baseline only)\n  --replay-db <TSV> <DB> <run>\n  --db-report <DB>\n";
+#ifdef EYE_HORUS_CORE_BRIDGE
+    std::cout<<"  --core-import <CSV directory> <DB> <run> (offline archived data)\n  --core-snapshot <offline CSV copy> <DB> <run> (Core build only)\n  --core-monitor <approved local Core data directory> <DB> <run> <interval> <cycles> (Core build only, bounded)\n";
+#endif
+#else
+    std::cout<<"SQLite persistence not built\n";
+#endif
+    return argc==1||(argc==2&&std::string(argv[1])=="--help")?0:2;
+}catch(const std::exception& e){std::cerr<<"Eye Horus: "<<e.what()<<'\n';return 1;}}

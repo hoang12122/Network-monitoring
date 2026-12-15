@@ -1,0 +1,47 @@
+name: Task
+description: Create an implementation, test, or documentation task
+title: "[Task]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Assignee
+      options:
+        - TV1 - Lê Minh Hồng Đức
+        - TV2 - Nguyễn Huy Hoàng
+        - TV3 - Lê Văn Đức
+        - TV4 - Nguyễn Thu Hà
+        - TV5 - Trần Quốc Đăng
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Implementation (src/)
+        - Unit Test (tests/)
+        - Build / CI
+        - Demo / Report
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Files and work items
+      placeholder: |
+        - Files: src/devices/DeviceManager.cpp
+        - Todo: ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Done checklist
+      placeholder: |
+        - [ ] Uses `class` (no `struct`)
+        - [ ] Builds without warnings
+        - [ ] Passes `ctest`
+    validations:
+      required: true

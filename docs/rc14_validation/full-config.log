@@ -1,0 +1,14 @@
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+CMake Error at CMakeLists.txt:277 (message):
+  NETMON_OFFLINE: set FETCHCONTENT_SOURCE_DIR_FTXUI to FTXUI v6.1.9 source
+
+
+-- Configuring incomplete, errors occurred!
