@@ -41,7 +41,8 @@ bool AlertManager::recordRecovery(const std::string& ipAddress, const std::strin
     }
 
     // Dat lai bo dem loi cua IP.
-    failureCounts_[ipAddress] = 0;
+    failureCounts_.erase(ipAddress);
+    ;
 
     bool recovered = false;
 
