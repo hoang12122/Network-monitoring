@@ -26,10 +26,30 @@ public:
     std::string address;
     std::uint16_t port = 0;
 };
+class OpenAlert {
+public:
+    std::string address, message, time;
+
+    bool slow() const {
+        return message.rfind("High RTT", 0) == 0; // otherwise the device does not answer
+    }
+};
 class AdvisorContext {
 public:
     std::vector<OpenService> services; // answered in the latest check of each port
     unsigned activeAlerts = 0;
+    std::vector<OpenAlert> alerts; // the active ones
+};
+// What an open port means and which tool looks closer.
+class PortAdvice {
+public:
+    std::vector<std::uint16_t> ports;
+    bool risky = false; // worth an investigation even without an alert
+    std::string tool, command;
+    std::string reasonVi, reasonEn, actionVi, actionEn;
+    bool severe = false; // readable passwords or full control without a login
+
+    std::string commandFor(const std::string& address, std::uint16_t port) const;
 };
 class Suggestion {
 public:
@@ -48,8 +68,7 @@ private:
     std::string system_;
     bool securitySystem_ = false;
     bool debian_ = false;
-
-    bool has(const std::string& tool) const;
+    bool kali_ = false;
 
 public:
     // The default looks for each program in PATH and reads /etc/os-release.
@@ -58,9 +77,14 @@ public:
 
     static const std::vector<SecurityTool>& catalog();
     static const SecurityTool* find(const std::string& name);
-    // Private, loopback and link-local IPv4: the only addresses put into a command.
+    // Advice for any port; the last resort is to identify the service.
+    static const PortAdvice& adviceFor(std::uint16_t port);
+    static std::vector<std::uint16_t> riskyPorts();
+    // Private, loopback and link-local IPv4: the only addresses put into a command that
+    // sends anything to them.
     static bool localAddress(const std::string& ipv4);
 
+    bool has(const std::string& tool) const;
     bool installed(std::size_t catalogIndex) const {
         return installed_.at(catalogIndex);
     }

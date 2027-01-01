@@ -9,9 +9,13 @@ namespace {
 void help() {
     std::cout << "Eye Horus 2.0.0 RC15 - trợ lý công cụ bảo mật / security tool assistant\n"
                  "  --advisor [suggest] [data]     Gợi ý theo những gì Eye Horus đã thấy\n"
+                 "  --advisor investigate [data]   Các bước điều tra cho từng thiết bị đáng ngờ\n"
+                 "  --advisor trace <IPv4> [data]  Các bước điều tra cho một địa chỉ bạn nghi ngờ\n"
                  "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
                  "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
                  "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (tắt cho đến khi bạn đặt khóa)\n"
+                 "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
+                 "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
                  "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
                  "  Không lệnh nào ở đây tự chạy công cụ / nothing here starts a tool.\n";
 }
@@ -33,6 +37,54 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
     if (mode == "suggest" && count <= 2) {
         const ToolAdvisor advisor;
         printLines(std::cout, suggestionLines(advisor, observed(1), vi));
+        return 0;
+    }
+    // OASM findings when the user has set it up; an unreachable server hides nothing else.
+    const auto findings = [&] {
+        OasmResult result;
+        if (!OasmClient::configured())
+            return result;
+        try {
+            result = OasmClient::fetch();
+            std::cerr << "OASM: " << result.findings.size()
+                      << (vi ? " lỗ hổng đang mở" : " open vulnerabilities") << ", "
+                      << result.services.size()
+                      << (vi ? " cổng rủi ro đang mở" : " risky open ports")
+                      << (result.complete ? ""
+                          : vi            ? " (chỉ đọc phần nghiêm trọng nhất)"
+                                          : " (only the most severe were read)")
+                      << (result.servicesRead ? ""
+                          : vi ? "; khóa chưa có quyền asset.read nên chưa đọc được cổng"
+                               : "; the key has no asset.read, so ports were not read")
+                      << '\n';
+        } catch (const std::exception& e) {
+            std::cerr << (vi ? "Không đọc được OASM: " : "OASM was not read: ") << e.what() << '\n';
+        }
+        return result;
+    };
+    if (mode == "investigate" && count <= 2) {
+        const ToolAdvisor advisor;
+        const Investigation work(advisor, observed(1), ThisComputer::look(), findings());
+        printLines(std::cout, investigationLines(advisor, work.cases(), vi));
+        return 0;
+    }
+    if (mode == "trace" && (count == 2 || count == 3)) {
+        const ToolAdvisor advisor;
+        const Investigation work(advisor, observed(2), ThisComputer::look(), findings());
+        printLines(std::cout, investigationLines(advisor, {work.trace(args[1])}, vi));
+        return 0;
+    }
+    if ((mode == "oasm-preview" || mode == "oasm-send") && count <= 2) {
+        const auto reports = Investigation::reports(ToolAdvisor(), observed(1), vi);
+        printLines(std::cout, oasmReportLines(reports, vi));
+        if (mode == "oasm-preview" || reports.empty())
+            return 0;
+        const auto sent = OasmClient::send(reports);
+        std::cout << (vi ? "Đã gửi sang OASM: " : "Sent to OASM: ") << sent.created
+                  << (vi ? " mục mới, " : " new, ") << sent.updated
+                  << (vi ? " mục cập nhật, " : " updated, ") << sent.rejected
+                  << (vi ? " mục bạn đã từ chối trước đó.\nVào OASM để duyệt.\n"
+                         : " rejected earlier.\nReview them in OASM.\n");
         return 0;
     }
     if (mode == "tools" && count == 1) {

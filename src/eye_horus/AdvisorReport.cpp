@@ -3,6 +3,7 @@
 #include <map>
 #include <ostream>
 #include <set>
+#include <sstream>
 #include <utility>
 
 namespace eyehorus {
@@ -48,7 +49,10 @@ AdvisorContext advisorContext(const std::vector<ProbeResult>& probes,
         if (item.second->isResponding())
             context.services.push_back({item.first.first, item.first.second});
     for (const auto& event : events)
-        context.activeAlerts += event.isActive() ? 1U : 0U;
+        if (event.isActive())
+            context.alerts.push_back(
+                {event.getIpAddress(), event.getMessage(), event.getTimestamp()});
+    context.activeAlerts = static_cast<unsigned>(context.alerts.size());
     return context;
 }
 std::vector<std::string> suggestionLines(const ToolAdvisor& advisor, const AdvisorContext& context,
@@ -70,6 +74,85 @@ std::vector<std::string> suggestionLines(const ToolAdvisor& advisor, const Advis
         if (!item.installed)
             out.push_back("    " + item.tool + (vi ? " chưa cài" : " is not installed") +
                           (install.empty() ? "" : ": " + install));
+    }
+    return out;
+}
+std::string severityName(Severity severity, bool vi) {
+    switch (severity) {
+        case Severity::Critical:
+            return vi ? "NGHIÊM TRỌNG" : "CRITICAL";
+        case Severity::High:
+            return vi ? "CAO" : "HIGH";
+        case Severity::Medium:
+            return vi ? "TRUNG BÌNH" : "MEDIUM";
+        default:
+            return vi ? "THẤP" : "LOW";
+    }
+}
+std::string phaseName(CasePhase phase, bool vi) {
+    switch (phase) {
+        case CasePhase::Confirm:
+            return vi ? "Xác nhận" : "Confirm";
+        case CasePhase::Preserve:
+            return vi ? "Giữ bằng chứng" : "Keep evidence";
+        case CasePhase::Analyse:
+            return vi ? "Phân tích" : "Analyse";
+        case CasePhase::Check:
+            return vi ? "Kiểm tra dịch vụ" : "Check services";
+        case CasePhase::Contain:
+            return vi ? "Ngăn chặn" : "Contain";
+        case CasePhase::Recover:
+            return vi ? "Khắc phục và theo dõi" : "Recover and watch";
+    }
+    return {};
+}
+std::vector<std::string> caseLines(const ToolAdvisor& advisor, const InvestigationCase& item,
+                                   bool vi) {
+    std::vector<std::string> out{"=== " + item.subject + " [" + severityName(item.severity, vi) +
+                                 "]"};
+    for (const auto& reason : vi ? item.reasonsVi : item.reasonsEn)
+        out.push_back("  ! " + reason);
+    int number = 0;
+    const CaseStep* last = nullptr;
+    for (const auto& step : item.steps) {
+        if (!last || last->phase != step.phase)
+            out.push_back("  " + std::to_string(++number) + ". " + phaseName(step.phase, vi));
+        last = &step;
+        out.push_back("     - " + (vi ? step.textVi : step.textEn));
+        if (!step.command.empty())
+            out.push_back("         " + step.command);
+        if (!step.undo.empty())
+            out.push_back((vi ? "         Hoàn tác: " : "         Undo: ") + step.undo);
+        const auto* tool = ToolAdvisor::find(step.tool);
+        if (tool && !step.installed) {
+            const auto install = advisor.installCommand(*tool);
+            out.push_back("         " + step.tool + (vi ? " chưa cài" : " is not installed") +
+                          (install.empty() ? "" : ": " + install));
+        }
+    }
+    return out;
+}
+std::vector<std::string> investigationLines(const ToolAdvisor& advisor,
+                                            const std::vector<InvestigationCase>& cases, bool vi) {
+    constexpr std::size_t kShown = 20;
+    std::vector<std::string> out{systemLine(advisor, vi), permission(vi),
+                                 vi ? "Làm theo thứ tự. Eye Horus không tự chạy lệnh nào."
+                                    : "Follow the order. Eye Horus runs none of the commands."};
+    if (cases.empty())
+        out.push_back(vi ? "Không có cảnh báo, cổng rủi ro hay phát hiện nào cần điều tra."
+                         : "No alert, risky port or finding needs an investigation.");
+    for (std::size_t i = 0; i < cases.size() && i < kShown; ++i) {
+        out.push_back("");
+        const auto lines = caseLines(advisor, cases[i], vi);
+        out.insert(out.end(), lines.begin(), lines.end());
+    }
+    if (cases.size() > kShown) {
+        out.push_back("");
+        out.push_back(std::to_string(cases.size() - kShown) +
+                      (vi ? " thiết bị ít nghiêm trọng hơn không hiện ở đây; xem từng máy bằng "
+                            "eye_horus --advisor trace <địa chỉ>"
+                          : " less severe devices are not shown; see each with "
+                            "eye_horus --advisor trace <address>"));
     }
     return out;
 }
@@ -124,5 +207,21 @@ std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context)
 void printLines(std::ostream& out, const std::vector<std::string>& lines) {
     for (const auto& line : lines)
         out << line << '\n';
+}
+std::vector<std::string> oasmReportLines(const std::vector<OasmReport>& reports, bool vi) {
+    std::vector<std::string> out;
+    if (reports.empty())
+        out.push_back(vi ? "Không có cảnh báo hay cổng rủi ro nào để gửi."
+                         : "There is no alert or risky port to send.");
+    for (const auto& item : reports) {
+        out.push_back(item.address + " [" + severityName(item.severity, vi) + "]");
+        for (const auto* text : {&item.description, &item.solution}) {
+            std::istringstream lines(*text);
+            std::string line;
+            while (std::getline(lines, line))
+                out.push_back((text == &item.description ? "  ! " : "  - ") + line);
+        }
+    }
+    return out;
 }
 } // namespace eyehorus

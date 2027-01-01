@@ -533,8 +533,77 @@ AdvisorContext WebConsole::observed() const {
     const auto snapshot = controller_.getSnapshot();
     return advisorContext(snapshot.getRecentProbes(), snapshot.getAlerts());
 }
-void WebConsole::writeAdvisor(const HttpRequest&, Json& json) const {
+void WebConsole::readOasm(Json& json) {
+    auto result = OasmClient::fetch();
+    json.field("count", result.findings.size()).field("complete", result.complete);
+    json.field("ports", result.services.size()).field("portsRead", result.servicesRead);
+    const std::lock_guard<std::mutex> lock(oasmMutex_);
+    oasm_ = std::move(result);
+}
+void WebConsole::previewReports(const HttpRequest& request, Json& json) {
+    auto reports = Investigation::reports(ToolAdvisor(), observed(), request.value("lang") != "en");
+    json.field("host", OasmClient::reportHost()).field("count", reports.size());
+    json.key("lines").open('[');
+    for (const auto& line : oasmReportLines(reports, request.value("lang") != "en"))
+        json.value(line);
+    json.close(']');
+    const std::lock_guard<std::mutex> lock(oasmMutex_);
+    reports_ = std::move(reports);
+}
+void WebConsole::sendReports(Json& json) {
+    std::vector<OasmReport> reports;
+    {
+        const std::lock_guard<std::mutex> lock(oasmMutex_);
+        reports.swap(reports_);
+    }
+    if (reports.empty())
+        throw std::invalid_argument("Look at what will be sent first");
+    const auto sent = OasmClient::send(reports);
+    json.field("created", sent.created).field("updated", sent.updated);
+    json.field("rejected", sent.rejected);
+}
+void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const InvestigationCase& item) {
+    static constexpr const char* levels[] = {"info", "low", "medium", "high", "critical"};
+    json.open('{').field("subject", item.subject);
+    json.field("severity", levels[static_cast<std::size_t>(item.severity)]);
+    json.key("reasonsVi").open('[');
+    for (const auto& text : item.reasonsVi)
+        json.value(text);
+    json.close(']').key("reasonsEn").open('[');
+    for (const auto& text : item.reasonsEn)
+        json.value(text);
+    json.close(']').key("steps").open('[');
+    for (const auto& step : item.steps) {
+        const auto* tool = ToolAdvisor::find(step.tool);
+        json.open('{').field("phaseVi", phaseName(step.phase, true));
+        json.field("phaseEn", phaseName(step.phase, false));
+        json.field("textVi", step.textVi).field("textEn", step.textEn);
+        json.field("tool", step.tool).field("command", step.command).field("undo", step.undo);
+        json.field("installed", step.installed);
+        json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
+    }
+    json.close(']').close('}');
+}
+void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     const ToolAdvisor advisor;
+    OasmResult oasm;
+    {
+        const std::lock_guard<std::mutex> lock(oasmMutex_);
+        oasm = oasm_;
+    }
+    const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
+    if (request.values.count("trace")) {
+        json.key("case");
+        writeCase(json, advisor, work.trace(request.value("trace")));
+        return;
+    }
+    json.key("cases").open('[');
+    for (const auto& item : work.cases())
+        writeCase(json, advisor, item);
+    json.close(']');
+    json.field("oasm", OasmClient::supported() && OasmClient::configured());
+    json.field("oasmBuilt", OasmClient::supported());
+    json.field("oasmReports", OasmClient::supported() && OasmClient::reportsConfigured());
     json.field("system", advisor.system()).field("security", advisor.securitySystem());
     json.field("ai", netops::AiAssistant::supported() && netops::AiAssistant::configured());
     json.field("aiBuilt", netops::AiAssistant::supported());
@@ -649,6 +718,11 @@ void WebConsole::registerActions() {
             .field("links", links.front().remote.id.empty() ? 0U : links.size());
     };
     actions_["tool"] = [this](const HttpRequest& r, Json& json) { runTool(r, json); };
+    actions_["advisor/oasm"] = [this](const HttpRequest&, Json& json) { readOasm(json); };
+    actions_["advisor/oasm/preview"] = [this](const HttpRequest& r, Json& json) {
+        previewReports(r, json);
+    };
+    actions_["advisor/oasm/send"] = [this](const HttpRequest&, Json& json) { sendReports(json); };
     actions_["advisor/ask"] = [this](const HttpRequest& r, Json& json) {
         const auto question = r.value("question");
         if (question.empty() || question.size() > 4000)

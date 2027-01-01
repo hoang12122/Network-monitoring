@@ -16,6 +16,7 @@ try() { # program
     if grep -q '^ID=kali' /etc/os-release; then
         grep -q 'made for security testing' /tmp/tools.txt || fail "Kali not recognised"
     fi
+    "$1" --advisor trace 192.168.1.5 --en | grep -q 'Keep evidence' || fail "$1 --advisor trace"
     "$1" --advisor ask test > /tmp/ask.txt 2>&1 && fail "AI must be off by default"
     grep -q 'AI is off' /tmp/ask.txt || fail "no HTTPS client built in"
     # A wrong key shows whether the certificates of this system are found.

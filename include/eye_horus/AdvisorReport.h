@@ -1,6 +1,7 @@
 #pragma once
 #include "AlertRecord.h"
 #include "ProbeResult.h"
+#include "eye_horus/Investigation.h"
 #include "eye_horus/ToolAdvisor.h"
 #include <iosfwd>
 
@@ -10,10 +11,19 @@ AdvisorContext advisorContext(const std::vector<ProbeResult>& probes,
                               const std::vector<AlertRecord>& events);
 std::vector<std::string> suggestionLines(const ToolAdvisor& advisor, const AdvisorContext& context,
                                          bool vietnamese);
+std::string severityName(Severity severity, bool vietnamese);
+std::string phaseName(CasePhase phase, bool vietnamese);
+std::vector<std::string> caseLines(const ToolAdvisor& advisor, const InvestigationCase& item,
+                                   bool vietnamese);
+std::vector<std::string> investigationLines(const ToolAdvisor& advisor,
+                                            const std::vector<InvestigationCase>& cases,
+                                            bool vietnamese);
 std::vector<std::string> toolLines(const ToolAdvisor& advisor, bool vietnamese);
 std::vector<std::string> explainLines(const ToolAdvisor& advisor, const SecurityTool& tool,
                                       bool vietnamese);
 // What an AI question carries: tool names and port numbers, no address and no name.
 std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context);
 void printLines(std::ostream& out, const std::vector<std::string>& lines);
+// Exactly what would be sent to OASM.
+std::vector<std::string> oasmReportLines(const std::vector<OasmReport>& reports, bool vi);
 } // namespace eyehorus
