@@ -22,7 +22,7 @@ foreach ($number in 1..$adapters.Count) {
         Check ($LASTEXITCODE -eq 0) 'saved file is readable'
         $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file))
         Check (-not $raw.Contains('Example Domain') -and -not $raw.Contains('Host: example')) 'no content saved'
-        if ($report -match 'TCP') { $seen = $true; $report | Select-Object -First 12 }
+        if ($report -match '->80 TCP') { $seen = $true; $report | Select-Object -First 12 }
     }
 }
 Check $seen 'TCP traffic captured'

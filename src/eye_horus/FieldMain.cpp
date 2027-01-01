@@ -96,7 +96,9 @@ netops::CaptureInterface selectInterface(const std::string& choice) {
     }
     throw std::invalid_argument("unknown interface; see eye_horus --field interfaces");
 }
-int capture(const std::string& name, unsigned duration, const std::string& path, bool promiscuous) {
+int capture(const std::string& choice, unsigned duration, const std::string& path,
+            bool promiscuous) {
+    const auto name = selectInterface(choice).name;
     netops::PcapWriter writer(path);
     netops::CaptureOptions options;
     options.seconds = duration;
