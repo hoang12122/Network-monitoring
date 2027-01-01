@@ -23,6 +23,11 @@ public:
     Severity severity = Severity::Medium;
     std::vector<std::string> reasonsVi, reasonsEn;
     std::vector<CaseStep> steps;
+    std::vector<std::uint16_t> riskyPorts;
+    bool weakness = false; // more than a lost or slow connection
+
+    // For OASM: what was seen and how to fix it, without any command.
+    OasmReport report(bool vi) const;
 };
 // What the commands need to know about the computer they are typed on.
 class ThisComputer {
@@ -41,6 +46,9 @@ public:
                   OasmResult oasm = {});
     // Most severe first.
     std::vector<InvestigationCase> cases() const;
+    // What Eye Horus itself saw, for OASM: at most OasmClient::kMostReports, worst first.
+    static std::vector<OasmReport> reports(const ToolAdvisor& advisor,
+                                           const AdvisorContext& context, bool vi);
     // For an address the user finds suspicious. Throws std::invalid_argument.
     InvestigationCase trace(const std::string& address) const;
 

@@ -34,10 +34,21 @@ public:
     bool complete = true;      // false: the server holds more than was read
     bool servicesRead = false; // false: the key has no asset.read
 };
-// Reads open vulnerabilities and risky open ports from the user's own OASM server (Open Attack
-// Surface Management, https://github.com/oasm-platform/open-asm) through its REST API. Read-only:
-// it starts no scan and sends nothing about this network. OASM stays a separate program; none of
-// its code is part of Eye Horus.
+// One device of this network as OASM will see it, in its review queue.
+class OasmReport {
+public:
+    std::string name, address, description, solution;
+    std::vector<std::uint16_t> ports;
+    Severity severity = Severity::Info;
+};
+class OasmSent {
+public:
+    unsigned created = 0, updated = 0, rejected = 0; // rejected: earlier, by a reviewer in OASM
+};
+// Talks to the user's own OASM server (Open Attack Surface Management,
+// https://github.com/oasm-platform/open-asm) through its REST API: reads open vulnerabilities and
+// risky open ports, and sends reports only when the user asks for it. It starts no scan. OASM
+// stays a separate program; none of its code is part of Eye Horus.
 class OasmClient {
 public:
     static bool supported(); // built with libcurl
@@ -49,5 +60,16 @@ public:
     static std::vector<OasmService> readServices(const std::string& json);
     // Most severe first. Uses EYE_HORUS_OASM_URL and EYE_HORUS_OASM_KEY.
     static OasmResult fetch();
+
+    // Reports are attached to one host that the user already has in OASM and names in
+    // EYE_HORUS_OASM_ASSET, because OASM accepts no private address as a target.
+    static constexpr std::size_t kMostReports = 20;
+    static bool reportsConfigured();
+    static std::string reportHost(); // throws when it is not set or not valid
+    static std::string reportHostId(const std::string& json, const std::string& host);
+    static std::string reportBody(const OasmReport& report, const std::string& hostId);
+    // The same device is updated, not added again. Throws std::runtime_error, which tells how
+    // many were sent before the problem.
+    static OasmSent send(const std::vector<OasmReport>& reports);
 };
 } // namespace eyehorus

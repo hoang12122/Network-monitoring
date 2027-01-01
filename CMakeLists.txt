@@ -237,6 +237,7 @@ add_library(netmonitor_core STATIC
     src/eye_horus/ToolAdvisor.cpp
     src/eye_horus/AdvisorReport.cpp
     src/eye_horus/Investigation.cpp
+    src/eye_horus/Json.cpp
     src/eye_horus/OasmClient.cpp
 )
 

@@ -24,4 +24,6 @@ std::vector<std::string> explainLines(const ToolAdvisor& advisor, const Security
 // What an AI question carries: tool names and port numbers, no address and no name.
 std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context);
 void printLines(std::ostream& out, const std::vector<std::string>& lines);
+// Exactly what would be sent to OASM.
+std::vector<std::string> oasmReportLines(const std::vector<OasmReport>& reports, bool vi);
 } // namespace eyehorus

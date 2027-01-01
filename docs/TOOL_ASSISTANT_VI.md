@@ -16,6 +16,8 @@ eye_horus --advisor investigate      # các bước điều tra cho từng thi�
 eye_horus --advisor trace 192.168.1.5  # các bước cho một địa chỉ bạn nghi ngờ
 eye_horus --advisor tools            # công cụ đã cài [x] và chưa cài [ ]
 eye_horus --advisor explain nmap     # dùng để làm gì, bắt đầu thế nào, cách cài
+eye_horus --advisor oasm-preview     # xem những gì sẽ gửi sang OASM, chưa gửi gì
+eye_horus --advisor oasm-send        # gửi các mục đó sang OASM của bạn
 ```
 
 Lệnh `--advisor` đọc `probes.csv` và `events.csv`. Hãy lưu dữ liệu từ giao diện trước bằng phím `H`. Nếu cài từ `.deb` hoặc `.rpm`, thêm thư mục dữ liệu: `eye_horus --advisor suggest ~/.local/share/eye-horus`.
@@ -28,7 +30,13 @@ Lệnh `--advisor` đọc `probes.csv` và `events.csv`. Hãy lưu dữ liệu t
 | SSH | `ssh-audit`, bật `fail2ban` |
 | HTTP, HTTPS | `nikto`, `sslscan` |
 | SMB, Remote Desktop, cơ sở dữ liệu | `nmap` để kiểm tra cấu hình, chặn cổng từ mạng ngoài |
+| Docker không mật khẩu, VNC, LDAP, rsync, camera RTSP | `nmap` với script chỉ đọc thông tin của dịch vụ |
+| NFS, DNS | `showmount`, `dig` |
+| MQTT, MikroTik Winbox, thư điện tử, máy in | `nmap` để xác nhận dịch vụ |
 | Cảnh báo đang mở | `tcpdump` để xem lưu lượng của thiết bị |
+| Thiết bị không trả lời | `arp-scan` để biết máy tắt hay chỉ chặn ping |
+| Thiết bị phản hồi chậm | `mtr` để tìm chặng bị chậm |
+| Máy Linux chưa có tường lửa, giám sát ARP hoặc giám sát file | `ufw`, `arpwatch`, `aide` |
 | Máy chưa có IDS | `suricata` |
 
 ## Điều tra từng bước
@@ -63,7 +71,7 @@ export EYE_HORUS_OASM_KEY=<khóa oasm_...>
 
 Lệnh `investigate` và `trace` tự đọc OASM. Trong giao diện đồ họa, bấm **Đọc phát hiện từ OASM**. Giao diện terminal (phím `O`) không đọc OASM.
 
-- Eye Horus chỉ đọc: không ra lệnh quét và không gửi dữ liệu mạng của bạn sang OASM.
+- Eye Horus không ra lệnh quét. Nó cũng không gửi dữ liệu mạng của bạn sang OASM, trừ khi bạn tự bật và bấm gửi như ở phần dưới.
 - Chỉ lỗ hổng từ mức trung bình trở lên, hoặc đang bị khai thác ngoài thực tế, mới thành hồ sơ. Mỗi lần đọc tối đa 300 lỗ hổng, nghiêm trọng nhất trước.
 - Cổng rủi ro là Telnet, FTP, SMB, Remote Desktop, cơ sở dữ liệu và các cổng tương tự mà trợ lý có lời khuyên. Mỗi lần đọc tối đa 100 cổng. Với máy ở địa chỉ công khai, trợ lý xếp mức cao và chỉ hướng dẫn khắc phục, không đưa lệnh quét.
 - OASM chỉ nhận mục tiêu là địa chỉ công khai hoặc tên miền khi thêm trực tiếp, còn Eye Horus xem mạng nội bộ. Hai phần mềm bổ sung cho nhau.
@@ -73,11 +81,26 @@ Lệnh `investigate` và `trace` tự đọc OASM. Trong giao diện đồ họa
 
 Bản tự build cần thêm `-DNETMON_ENABLE_WEBHOOKS=ON` và libcurl. Các gói tải về đã có sẵn.
 
+### Gửi cảnh báo của Eye Horus sang OASM
+
+Phần này **mặc định tắt**, vì nó đưa địa chỉ nội bộ và điểm yếu của thiết bị trong mạng bạn sang máy chủ OASM. Nên dùng OASM do bạn tự quản lý. Để bật:
+
+1. Trong OASM, chọn một máy chủ đã có để gắn cảnh báo vào, ví dụ tên miền của văn phòng. OASM không nhận địa chỉ nội bộ làm mục tiêu nên cần bước này.
+2. Tạo API key có `asset.read`, `vulnerability.read` và `vulnerability.write`. Quyền ghi của OASM cũng cho phép ra lệnh quét và duyệt lỗ hổng, nên hãy giữ khóa này cẩn thận. Eye Horus không dùng các chức năng đó.
+3. Đặt thêm `export EYE_HORUS_OASM_ASSET=<tên máy chủ đó>` rồi mở lại Eye Horus.
+
+Trong giao diện đồ họa, bấm **Gửi cảnh báo sang OASM** để xem đúng những dòng sẽ gửi, rồi bấm **Gửi**. Bằng lệnh, dùng `oasm-preview` rồi `oasm-send`; lệnh `oasm-send` gửi ngay, không hỏi lại. Không có gì được gửi tự động.
+
+- Mỗi thiết bị là một mục: địa chỉ, cổng rủi ro, lý do và cách khắc phục. Tên thiết bị, địa chỉ MAC và lưu lượng mạng không được gửi.
+- Thiết bị mất kết nối hoặc chậm được gửi ở mức `info`, vì đó không phải lỗ hổng.
+- Mục mới nằm trong hàng chờ duyệt của OASM. Gửi lại thì mục cũ được cập nhật, không tạo thêm.
+- Mỗi lần gửi tối đa 20 thiết bị, nghiêm trọng nhất trước. OASM nhận tối đa 60 mục mỗi giờ từ một khóa.
+
 ### Các connector của OASM
 
 [oasm-connectors](https://github.com/oasm-platform/oasm-connectors) (giấy phép Apache-2.0) là các bộ quét của OASM, ví dụ nuclei, nmap, naabu, httpx, nikto và trivy, đóng gói dạng container. Chúng chỉ chạy dưới một OASM worker, nên bạn cài và bật chúng trong OASM, không phải trong Eye Horus. Kết quả của chúng về OASM rồi Eye Horus đọc từ đó: hồ sơ điều tra ghi tên bộ quét đã báo lỗi, ví dụ `OASM / nuclei: ...`.
 
-Danh mục của trợ lý cũng có nuclei, httpx, naabu, rustscan và gitleaks để bạn tự chạy trên hệ thống của mình. Kali có sẵn gói cho cả năm; trên bản Linux khác, trợ lý dẫn tới trang chính thức cho bốn công cụ đầu. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm tra.
+Danh mục của trợ lý cũng có nuclei, httpx, naabu, rustscan, gitleaks và trivy để bạn tự chạy trên hệ thống của mình. Kali có sẵn gói cho năm công cụ đầu. Với trivy, và với bốn công cụ đầu trên bản Linux khác, trợ lý dẫn tới trang chính thức. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm tra.
 
 ## Giới hạn có chủ ý
 

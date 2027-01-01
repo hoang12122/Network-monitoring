@@ -16,9 +16,6 @@ template <typename Item> std::string subjectOf(const Item& item) {
 bool worthACase(const OasmFinding& finding) {
     return finding.severity >= Severity::Medium || finding.knownExploited;
 }
-bool slow(const OpenAlert& alert) {
-    return alert.message.rfind("High RTT", 0) == 0;
-}
 // Interface names come from the system, yet end up in a command line.
 std::string safeCard(const std::string& name) {
     const bool good = !name.empty() && name.size() < 64 && name[0] != '-' &&
@@ -117,6 +114,20 @@ ThisComputer ThisComputer::look() {
     };
     return out;
 }
+OasmReport InvestigationCase::report(bool vi) const {
+    OasmReport out;
+    out.name = subject;
+    out.address = subject;
+    out.ports = riskyPorts;
+    // A lost connection is no vulnerability: it goes along as information only.
+    out.severity = weakness ? severity : Severity::Info;
+    for (const auto& reason : vi ? reasonsVi : reasonsEn)
+        out.description += reason + '\n';
+    for (const auto& step : steps)
+        if (step.phase == CasePhase::Recover && step.command.empty())
+            out.solution += (vi ? step.textVi : step.textEn) + '\n';
+    return out;
+}
 Investigation::Investigation(const ToolAdvisor& advisor, AdvisorContext context,
                              ThisComputer computer, OasmResult oasm)
     : advisor_(advisor), context_(std::move(context)), computer_(std::move(computer)),
@@ -143,6 +154,20 @@ std::vector<InvestigationCase> Investigation::cases() const {
         return a.severity != b.severity ? a.severity > b.severity
                                         : a.reasonsVi.size() > b.reasonsVi.size();
     });
+    return out;
+}
+std::vector<OasmReport> Investigation::reports(const ToolAdvisor& advisor,
+                                               const AdvisorContext& context, bool vi) {
+    std::vector<OasmReport> out;
+    ThisComputer computer;
+    computer.card = [](const std::string&) { return std::string(); }; // commands are not sent
+    for (const auto& item : Investigation(advisor, context, computer).cases())
+        if (NetworkDevice::isValidIPv4(item.subject))
+            out.push_back(item.report(vi));
+    std::stable_sort(out.begin(), out.end(),
+                     [](const auto& a, const auto& b) { return a.severity > b.severity; });
+    if (out.size() > OasmClient::kMostReports)
+        out.resize(OasmClient::kMostReports);
     return out;
 }
 InvestigationCase Investigation::trace(const std::string& address) const {
@@ -175,7 +200,7 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
     for (const auto& alert : context_.alerts) {
         if (alert.address != subject)
             continue;
-        (slow(alert) ? delay : outage) = true;
+        (alert.slow() ? delay : outage) = true;
         reason("Cảnh báo từ " + alert.time + ": " + alert.message,
                "Alert since " + alert.time + ": " + alert.message, Severity::Medium);
     }
@@ -188,9 +213,10 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         if (!advice.risky)
             continue;
         security = true;
+        out.riskyPorts.push_back(service.port);
         const auto front = "TCP " + std::to_string(service.port) + ": ";
         reason(front + advice.reasonVi, front + advice.reasonEn,
-               service.port == 23 ? Severity::High : Severity::Medium);
+               advice.severe ? Severity::High : Severity::Medium);
     }
     std::vector<const OasmFinding*> found;
     for (const auto& finding : oasm_.findings)
@@ -350,6 +376,8 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
                  "Do not scan addresses outside the local network from here. If the server is "
                  "yours, check it on the server itself");
     }
+
+    out.weakness = security && !asked;
 
     // --- 5. Contain ---
     if (security && own)

@@ -14,6 +14,8 @@ void help() {
                  "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
                  "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
                  "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (tắt cho đến khi bạn đặt khóa)\n"
+                 "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
+                 "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
                  "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
                  "  Không lệnh nào ở đây tự chạy công cụ / nothing here starts a tool.\n";
 }
@@ -70,6 +72,19 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         const ToolAdvisor advisor;
         const Investigation work(advisor, observed(2), ThisComputer::look(), findings());
         printLines(std::cout, investigationLines(advisor, {work.trace(args[1])}, vi));
+        return 0;
+    }
+    if ((mode == "oasm-preview" || mode == "oasm-send") && count <= 2) {
+        const auto reports = Investigation::reports(ToolAdvisor(), observed(1), vi);
+        printLines(std::cout, oasmReportLines(reports, vi));
+        if (mode == "oasm-preview" || reports.empty())
+            return 0;
+        const auto sent = OasmClient::send(reports);
+        std::cout << (vi ? "Đã gửi sang OASM: " : "Sent to OASM: ") << sent.created
+                  << (vi ? " mục mới, " : " new, ") << sent.updated
+                  << (vi ? " mục cập nhật, " : " updated, ") << sent.rejected
+                  << (vi ? " mục bạn đã từ chối trước đó.\nVào OASM để duyệt.\n"
+                         : " rejected earlier.\nReview them in OASM.\n");
         return 0;
     }
     if (mode == "tools" && count == 1) {

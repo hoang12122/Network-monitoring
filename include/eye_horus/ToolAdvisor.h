@@ -29,6 +29,10 @@ public:
 class OpenAlert {
 public:
     std::string address, message, time;
+
+    bool slow() const {
+        return message.rfind("High RTT", 0) == 0; // otherwise the device does not answer
+    }
 };
 class AdvisorContext {
 public:
@@ -43,6 +47,7 @@ public:
     bool risky = false; // worth an investigation even without an alert
     std::string tool, command;
     std::string reasonVi, reasonEn, actionVi, actionEn;
+    bool severe = false; // readable passwords or full control without a login
 
     std::string commandFor(const std::string& address, std::uint16_t port) const;
 };

@@ -2,6 +2,7 @@
 #include "HttpCall.h"
 #include "JsonReader.h"
 #include "NetworkDevice.h"
+#include "eye_horus/Json.h"
 #include "eye_horus/ToolAdvisor.h"
 
 #include <array>
@@ -16,6 +17,7 @@ namespace eyehorus {
 namespace {
 constexpr unsigned kPages = 3;
 constexpr std::size_t kLongestText = 400;
+const std::string kOurReports = "Eye Horus: "; // how the names of our own reports start
 
 std::string setting(const char* name) {
     const char* value = std::getenv(name);
@@ -33,10 +35,10 @@ std::string shortText(const std::string& text) {
         --end; // not inside a character
     return out.substr(0, end) + "...";
 }
+constexpr std::array<const char*, 5> kSeverities{"info", "low", "medium", "high", "critical"};
 Severity severity(const std::string& name) {
-    static constexpr std::array<const char*, 5> names{"info", "low", "medium", "high", "critical"};
-    for (std::size_t i = 0; i < names.size(); ++i)
-        if (name == names[i])
+    for (std::size_t i = 0; i < kSeverities.size(); ++i)
+        if (name == kSeverities[i])
             return static_cast<Severity>(i);
     return Severity::Info;
 }
@@ -56,10 +58,15 @@ bool isTrue(const netops::JsonValue& item, const std::string& name) {
 void pause() {
     std::this_thread::sleep_for(std::chrono::milliseconds(1200));
 }
-netops::HttpAnswer get(const std::string& base, const std::string& key, const std::string& what) {
+// GET without a body, otherwise POST.
+netops::HttpAnswer request(const std::string& base, const std::string& key, const std::string& what,
+                           const std::string& body = "") {
     netops::HttpCall call;
     call.url = base + "/api/" + what;
     call.headers = {"Accept: application/json", "x-oasm-api-key: " + key};
+    if (!body.empty())
+        call.headers.push_back("Content-Type: application/json");
+    call.body = body;
     call.proxy = base.rfind("https://", 0) == 0;
     auto answer = call.send("OASM");
     if (answer.status == 429) {
@@ -73,8 +80,20 @@ void check(const netops::HttpAnswer& answer) {
         throw std::runtime_error("OASM does not accept this key");
     if (answer.status == 429)
         throw std::runtime_error("OASM is busy with this key; try again in a few seconds");
-    if (answer.status != 200)
+    if (answer.status != 200 && answer.status != 201)
         throw std::runtime_error("OASM answered with status " + std::to_string(answer.status));
+}
+std::string checkedKey() {
+    if (!OasmClient::supported())
+        throw std::runtime_error("This build has no HTTPS client; the ready-made packages do");
+    if (!OasmClient::configured())
+        throw std::runtime_error("OASM is off. To turn it on, set EYE_HORUS_OASM_URL and "
+                                 "EYE_HORUS_OASM_KEY (see docs/TOOL_ASSISTANT_VI.md)");
+    const auto key = setting("EYE_HORUS_OASM_KEY");
+    if (key.size() > 512 || key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
+                                                  "TUVWXYZ0123456789_-.") != std::string::npos)
+        throw std::invalid_argument("EYE_HORUS_OASM_KEY is not valid");
+    return key;
 }
 const std::vector<netops::JsonValue>& rows(const netops::JsonValue& root) {
     const auto* data = root.field("data");
@@ -126,8 +145,8 @@ OasmPage OasmClient::readPage(const std::string& json) {
     for (const auto& item : rows(root)) {
         OasmFinding finding;
         finding.name = shortText(item.string("name"));
-        if (finding.name.empty())
-            continue;
+        if (finding.name.empty() || finding.name.rfind(kOurReports, 0) == 0)
+            continue; // what this program sent is no news to it
         finding.host = shortText(item.string("host"));
         for (const auto& text : {item.string("ipAddress"), item.string("host")})
             if (finding.address.empty() && NetworkDevice::isValidIPv4(text))
@@ -172,23 +191,16 @@ std::vector<OasmService> OasmClient::readServices(const std::string& json) {
     return out;
 }
 OasmResult OasmClient::fetch() {
-    if (!supported())
-        throw std::runtime_error("This build has no HTTPS client; the ready-made packages do");
-    if (!configured())
-        throw std::runtime_error("OASM is off. To turn it on, set EYE_HORUS_OASM_URL and "
-                                 "EYE_HORUS_OASM_KEY (see docs/TOOL_ASSISTANT_VI.md)");
-    const auto key = setting("EYE_HORUS_OASM_KEY");
-    if (key.size() > 512 || key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
-                                                  "TUVWXYZ0123456789_-.") != std::string::npos)
-        throw std::invalid_argument("EYE_HORUS_OASM_KEY is not valid");
+    const auto key = checkedKey();
     const auto base = server(setting("EYE_HORUS_OASM_URL"));
     OasmResult result;
     for (unsigned number = 1; number <= kPages; ++number) {
         if (number > 1)
             pause();
-        const auto answer = get(base, key,
-                                "vulnerabilities?limit=100&sortBy=severity&sortOrder=DESC&page=" +
-                                    std::to_string(number));
+        const auto answer =
+            request(base, key,
+                    "vulnerabilities?limit=100&sortBy=severity&sortOrder=DESC&page=" +
+                        std::to_string(number));
         if (answer.status == 403)
             throw std::runtime_error("The OASM key needs the permission vulnerability.read");
         check(answer);
@@ -205,15 +217,79 @@ OasmResult OasmClient::fetch() {
     for (const auto port : ToolAdvisor::riskyPorts())
         ports += (ports.empty() ? "%22" : ",%22") + std::to_string(port) + "%22";
     // {"logic":"and","items":[{"field":"port","op":"in","value":[...]}]}
-    const auto answer = get(base, key,
-                            "assets?limit=100&filter=%7B%22logic%22:%22and%22,%22items%22:%5B%7B"
-                            "%22field%22:%22port%22,%22op%22:%22in%22,%22value%22:%5B" +
-                                ports + "%5D%7D%5D%7D");
+    const auto answer =
+        request(base, key,
+                "assets?limit=100&filter=%7B%22logic%22:%22and%22,%22items%22:%5B%7B"
+                "%22field%22:%22port%22,%22op%22:%22in%22,%22value%22:%5B" +
+                    ports + "%5D%7D%5D%7D");
     if (answer.status != 403) { // optional permission asset.read
         check(answer);
         result.services = readServices(answer.body);
         result.servicesRead = true;
     }
     return result;
+}
+bool OasmClient::reportsConfigured() {
+    return configured() && !setting("EYE_HORUS_OASM_ASSET").empty();
+}
+std::string OasmClient::reportHost() {
+    const auto host = setting("EYE_HORUS_OASM_ASSET");
+    if (host.empty())
+        throw std::runtime_error("Set EYE_HORUS_OASM_ASSET to a host that is already in OASM, such "
+                                 "as the domain of your office (see docs/TOOL_ASSISTANT_VI.md)");
+    if (host.size() > 253 || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
+                                                    "TUVWXYZ0123456789.-") != std::string::npos)
+        throw std::invalid_argument("EYE_HORUS_OASM_ASSET must be a host name or an IPv4 address");
+    return host;
+}
+std::string OasmClient::reportHostId(const std::string& json, const std::string& host) {
+    const auto root = netops::JsonValue::parse(json, "OASM");
+    for (const auto& item : rows(root)) {
+        const auto id = item.string("id");
+        if (item.string("host") == host && id.size() == 36 &&
+            id.find_first_not_of("0123456789abcdefABCDEF-") == std::string::npos)
+            return id;
+    }
+    throw std::runtime_error("OASM has no host " + host + "; add it there as a target first");
+}
+std::string OasmClient::reportBody(const OasmReport& report, const std::string& hostId) {
+    Json json;
+    json.open('{').field("assetId", hostId).field("name", kOurReports + report.name);
+    json.field("severity", kSeverities.at(static_cast<std::size_t>(report.severity)));
+    json.field("description", report.description).field("solution", report.solution);
+    json.field("ipAddress", report.address);
+    json.key("ports").open('[');
+    for (const auto port : report.ports)
+        json.value(std::to_string(port));
+    json.close(']').key("tags").open('[').value("eye-horus").close(']');
+    return json.close('}').text();
+}
+OasmSent OasmClient::send(const std::vector<OasmReport>& reports) {
+    const auto key = checkedKey();
+    const auto base = server(setting("EYE_HORUS_OASM_URL"));
+    const auto host = reportHost();
+    const auto hosts = request(base, key, "assets/host?limit=100&value=" + host);
+    if (hosts.status == 403)
+        throw std::runtime_error("The OASM key needs the permission asset.read");
+    check(hosts);
+    const auto id = reportHostId(hosts.body, host);
+    OasmSent sent;
+    for (std::size_t i = 0; i < reports.size() && i < kMostReports; ++i) {
+        pause();
+        try {
+            const auto answer = request(base, key, "vulnerabilities", reportBody(reports[i], id));
+            if (answer.status == 403)
+                throw std::runtime_error("The OASM key needs the permission vulnerability.write");
+            check(answer);
+            const auto status = netops::JsonValue::parse(answer.body, "OASM").string("status");
+            ++(status == "created"               ? sent.created
+               : status == "previously_rejected" ? sent.rejected
+                                                 : sent.updated);
+        } catch (const std::exception& e) {
+            throw std::runtime_error(std::string(e.what()) + " (" + std::to_string(i) + " of " +
+                                     std::to_string(reports.size()) + " were sent)");
+        }
+    }
+    return sent;
 }
 } // namespace eyehorus

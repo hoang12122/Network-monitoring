@@ -76,7 +76,13 @@ void suggestions() {
         require(item.tool.empty() || tool, "known tool: " + item.tool);
         require(!tool || tool->side != ToolSide::Exploit, "attack tools are never suggested");
     }
+    context.alerts = {{"192.168.1.7", "TIMEOUT", ""},
+                      {"192.168.1.8", "High RTT: 300 ms", ""},
+                      {"8.8.8.8", "TIMEOUT", ""}};
     const auto lines = suggestionLines(kali, context, false);
+    require(contains(lines, "sudo arp-scan 192.168.1.7") &&
+                contains(lines, "mtr -rwc 20 192.168.1.8") && !contains(lines, "8.8.8.8"),
+            "a tool for each alert");
     require(contains(lines, "nmap -sV -p 23 192.168.1.5") && contains(lines, "Telnet") &&
                 contains(lines, "nmap -sV -p 9999 192.168.1.5") &&
                 contains(lines, "2 open alerts") && contains(lines, "1 addresses outside") &&
@@ -237,6 +243,46 @@ void investigation() {
     require(contains(investigationLines(kali, {}, false), "needs an investigation"),
             "nothing found");
 }
+void reports() {
+    const auto kali = advisorOn(kKali, {});
+    AdvisorContext context;
+    context.services = {{"192.168.1.5", 23}, {"192.168.1.5", 22}, {"192.168.1.6", 2375}};
+    context.alerts = {{"192.168.1.7", "TIMEOUT \"x\"", "2027-01-01T00:00:00Z"}};
+    const auto list = Investigation::reports(kali, context, false);
+    require(list.size() == 3 && list[0].severity == Severity::High &&
+                list[1].severity == Severity::High && list[2].address == "192.168.1.7" &&
+                list[2].severity == Severity::Info,
+            "weaknesses first, an outage as information");
+    for (const auto& item : list)
+        require(!has(item.description + item.solution, "sudo ") && !item.description.empty(),
+                "no command is sent");
+    require(list[0].ports == std::vector<std::uint16_t>{23} && has(list[0].solution, "SSH"),
+            "risky ports only");
+    const std::string id = "23c0609a-c376-47a2-ab2b-a49d689eab5d";
+    const auto body = OasmClient::reportBody(list[2], id);
+    require(has(body, "\"assetId\":\"" + id + "\"") && has(body, "\"severity\":\"info\"") &&
+                has(body, "\\\"x\\\"") && has(body, "\"name\":\"Eye Horus: 192.168.1.7\""),
+            body);
+    require(OasmClient::readPage("{\"data\":[" + body + "]}").findings.empty(),
+            "own reports are not read back");
+    const std::string hosts = "{\"data\":[{\"id\":\"bad\",\"host\":\"a.example\"},{\"id\":\"" + id +
+                              "\",\"host\":\"b.a.example\"}]}";
+    require(OasmClient::reportHostId(hosts, "b.a.example") == id, "host");
+    for (const std::string missing : {"a.example", "example"}) {
+        bool rejected = false;
+        try {
+            (void)OasmClient::reportHostId(hosts, missing);
+        } catch (const std::runtime_error&) {
+            rejected = true;
+        }
+        require(rejected, "no such host: " + missing);
+    }
+    context.services.clear();
+    for (int i = 1; i < 60; ++i)
+        context.services.push_back({"10.0.0." + std::to_string(i), 23});
+    require(Investigation::reports(kali, context, true).size() == OasmClient::kMostReports,
+            "limit");
+}
 void oasm() {
     const auto page = OasmClient::readPage(
         R"({"data":[{"name":"SMB\u001b[2J signing\noff","severity":"high","ipAddress":"10.0.0.5",)"
@@ -331,6 +377,8 @@ int main(int argc, char** argv) {
             investigation();
         else if (name == "oasm")
             oasm();
+        else if (name == "reports")
+            reports();
         else if (name == "assistant")
             assistant();
         else

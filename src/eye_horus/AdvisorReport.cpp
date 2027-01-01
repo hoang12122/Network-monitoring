@@ -3,6 +3,7 @@
 #include <map>
 #include <ostream>
 #include <set>
+#include <sstream>
 #include <utility>
 
 namespace eyehorus {
@@ -206,5 +207,21 @@ std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context)
 void printLines(std::ostream& out, const std::vector<std::string>& lines) {
     for (const auto& line : lines)
         out << line << '\n';
+}
+std::vector<std::string> oasmReportLines(const std::vector<OasmReport>& reports, bool vi) {
+    std::vector<std::string> out;
+    if (reports.empty())
+        out.push_back(vi ? "Không có cảnh báo hay cổng rủi ro nào để gửi."
+                         : "There is no alert or risky port to send.");
+    for (const auto& item : reports) {
+        out.push_back(item.address + " [" + severityName(item.severity, vi) + "]");
+        for (const auto* text : {&item.description, &item.solution}) {
+            std::istringstream lines(*text);
+            std::string line;
+            while (std::getline(lines, line))
+                out.push_back((text == &item.description ? "  ! " : "  - ") + line);
+        }
+    }
+    return out;
 }
 } // namespace eyehorus

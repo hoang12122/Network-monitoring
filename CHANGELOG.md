@@ -10,8 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Graphical interface (`eye_horus --gui`): live traffic charts, devices, alerts, network map, packet capture with PCAP download, Wi-Fi, diagnostics and the security assistant, in Vietnamese and English. It opens in a window of its own or in the browser and answers this computer only. See `docs/GUI_VI.md`.
 - View-only access from the internet through a Cloudflare Tunnel, on a temporary address or an own domain. Each invited person has a code that can be withdrawn.
 - Step-by-step investigation in the security assistant (`--advisor investigate`, `--advisor trace <IPv4>`, key `3`, and the graphical interface): alerts and risky ports of each device become ordered steps to confirm, keep evidence, analyse, contain and recover, with an undo for each change. Nothing is run, and addresses outside the local network are never probed.
-- Open vulnerabilities, with the connector that found each, and risky open ports from a self-hosted OASM server (Open Attack Surface Management) in those steps, read-only through its REST API. Off until `EYE_HORUS_OASM_URL` and `EYE_HORUS_OASM_KEY` are set.
-- nuclei, httpx, naabu, rustscan and gitleaks in the tool catalogue of the security assistant.
+- Open vulnerabilities, with the connector that found each, and risky open ports from a self-hosted OASM server (Open Attack Surface Management) in those steps, through its REST API. Off until `EYE_HORUS_OASM_URL` and `EYE_HORUS_OASM_KEY` are set.
+- Alerts and risky ports can be sent to that OASM server for review (`--advisor oasm-preview`, `--advisor oasm-send`, and a button with a preview in the graphical interface). Off until `EYE_HORUS_OASM_ASSET` is set, and never sent automatically: it includes addresses of the local network.
+- More advice in the security assistant: exposed Docker, VNC, NFS, rsync, LDAP, cameras, MQTT, MikroTik, mail, DNS and printers; a tool for each open alert; missing firewall, ARP and file monitoring on Linux.
+- 19 more tools in its catalogue, among them nuclei, httpx, naabu, testssl, trivy, yara, aide, arpwatch and sleuthkit.
 
 ### Changed
 - The packaged launchers open the graphical interface. The terminal interface stays available with `--terminal` and is used when there is no desktop.
