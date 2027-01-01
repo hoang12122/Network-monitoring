@@ -48,12 +48,12 @@ Thiết bị chỉ mất kết nối hoặc chậm thì có ít bước hơn và
 
 Dấu hiệu nêu ở đây là lý do để kiểm tra, không phải kết luận rằng thiết bị đã bị tấn công.
 
-## Lấy lỗ hổng từ OASM
+## Lấy lỗ hổng và cổng mở từ OASM
 
 [OASM](https://github.com/oasm-platform/open-asm) (Open Attack Surface Management) là phần mềm nguồn mở tự cài, chuyên tìm và theo dõi lỗ hổng của các máy chủ bạn đưa ra Internet. Eye Horus đọc danh sách lỗ hổng đang mở từ OASM và đưa vào các bước điều tra ở trên.
 
 1. Cài OASM theo hướng dẫn của họ và quét các máy chủ của bạn.
-2. Trong OASM, tạo API key chỉ có quyền `vulnerability.read`.
+2. Trong OASM, tạo API key có quyền `vulnerability.read`. Thêm `asset.read` nếu muốn Eye Horus đọc cả các cổng rủi ro mà OASM thấy đang mở; không có quyền này thì phần còn lại vẫn chạy.
 3. Trước khi mở Eye Horus, đặt:
 
 ```bash
@@ -65,12 +65,19 @@ Lệnh `investigate` và `trace` tự đọc OASM. Trong giao diện đồ họa
 
 - Eye Horus chỉ đọc: không ra lệnh quét và không gửi dữ liệu mạng của bạn sang OASM.
 - Chỉ lỗ hổng từ mức trung bình trở lên, hoặc đang bị khai thác ngoài thực tế, mới thành hồ sơ. Mỗi lần đọc tối đa 300 lỗ hổng, nghiêm trọng nhất trước.
+- Cổng rủi ro là Telnet, FTP, SMB, Remote Desktop, cơ sở dữ liệu và các cổng tương tự mà trợ lý có lời khuyên. Mỗi lần đọc tối đa 100 cổng. Với máy ở địa chỉ công khai, trợ lý xếp mức cao và chỉ hướng dẫn khắc phục, không đưa lệnh quét.
 - OASM chỉ nhận mục tiêu là địa chỉ công khai hoặc tên miền khi thêm trực tiếp, còn Eye Horus xem mạng nội bộ. Hai phần mềm bổ sung cho nhau.
 - Máy chủ OASM ngoài mạng nội bộ phải dùng `https://`. Trong mạng nội bộ, `http://` được chấp nhận nhưng khóa đi qua mạng ở dạng đọc được, nên `https://` vẫn tốt hơn.
 - OASM dùng giấy phép AGPL-3.0 và là chương trình riêng. Eye Horus nói chuyện với nó qua API, không chứa mã của OASM và không cài OASM giúp bạn.
 - Đã thử với OASM bản `oasm/oasm-api:latest` ngày 01/01/2027. API của họ có thể đổi ở bản sau.
 
 Bản tự build cần thêm `-DNETMON_ENABLE_WEBHOOKS=ON` và libcurl. Các gói tải về đã có sẵn.
+
+### Các connector của OASM
+
+[oasm-connectors](https://github.com/oasm-platform/oasm-connectors) (giấy phép Apache-2.0) là các bộ quét của OASM, ví dụ nuclei, nmap, naabu, httpx, nikto và trivy, đóng gói dạng container. Chúng chỉ chạy dưới một OASM worker, nên bạn cài và bật chúng trong OASM, không phải trong Eye Horus. Kết quả của chúng về OASM rồi Eye Horus đọc từ đó: hồ sơ điều tra ghi tên bộ quét đã báo lỗi, ví dụ `OASM / nuclei: ...`.
+
+Danh mục của trợ lý cũng có nuclei, httpx, naabu, rustscan và gitleaks để bạn tự chạy trên hệ thống của mình. Kali có sẵn gói cho cả năm; trên bản Linux khác, trợ lý dẫn tới trang chính thức cho bốn công cụ đầu. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm tra.
 
 ## Giới hạn có chủ ý
 

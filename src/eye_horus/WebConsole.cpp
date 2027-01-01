@@ -536,8 +536,9 @@ AdvisorContext WebConsole::observed() const {
 void WebConsole::readOasm(Json& json) {
     auto result = OasmClient::fetch();
     json.field("count", result.findings.size()).field("complete", result.complete);
+    json.field("ports", result.services.size()).field("portsRead", result.servicesRead);
     const std::lock_guard<std::mutex> lock(oasmMutex_);
-    oasm_ = std::move(result.findings);
+    oasm_ = std::move(result);
 }
 void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const InvestigationCase& item) {
     static constexpr const char* levels[] = {"info", "low", "medium", "high", "critical"};
@@ -563,12 +564,12 @@ void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const Investi
 }
 void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     const ToolAdvisor advisor;
-    std::vector<OasmFinding> findings;
+    OasmResult oasm;
     {
         const std::lock_guard<std::mutex> lock(oasmMutex_);
-        findings = oasm_;
+        oasm = oasm_;
     }
-    const Investigation work(advisor, observed(), ThisComputer::look(), std::move(findings));
+    const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
     if (request.values.count("trace")) {
         json.key("case");
         writeCase(json, advisor, work.trace(request.value("trace")));

@@ -185,6 +185,25 @@ const std::vector<SecurityTool>& ToolAdvisor::catalog() {
          "Tìm lỗi cấu hình thường gặp của máy chủ web; gửi rất nhiều yêu cầu",
          "Finds common web server mistakes; sends very many requests", "nikto -h http://<host>", "",
          "", "https://github.com/sullo/nikto/wiki"},
+        {"nuclei", "nuclei", "nuclei", Side::Assess,
+         "Tìm lỗ hổng đã biết theo mẫu; gửi rất nhiều yêu cầu",
+         "Finds known weaknesses from templates; sends very many requests",
+         "nuclei -u http://<host>", "", "", "https://docs.projectdiscovery.io/tools/nuclei"},
+        {"httpx", "httpx-toolkit", "httpx-toolkit", Side::Assess,
+         "Xem tiêu đề, công nghệ và mã trả lời của trang web",
+         "Shows the title, technologies and status of a web site",
+         "httpx-toolkit -u <host> -title -tech-detect -status-code", "", "",
+         "https://docs.projectdiscovery.io/tools/httpx"},
+        {"naabu", "naabu", "naabu", Side::Assess, "Tìm cổng TCP mở rất nhanh",
+         "Finds open TCP ports very quickly", "naabu -host <host>", "", "",
+         "https://docs.projectdiscovery.io/tools/naabu"},
+        {"rustscan", "rustscan", "rustscan", Side::Assess,
+         "Tìm cổng mở rất nhanh rồi chuyển cho nmap", "Finds open ports quickly, then runs nmap",
+         "rustscan -a <host>", "", "", "https://github.com/bee-san/RustScan"},
+        {"gitleaks", "gitleaks", "gitleaks", Side::Defend,
+         "Tìm mật khẩu và khóa bị lưu nhầm trong kho Git của bạn",
+         "Finds passwords and keys left in your own Git repository", "gitleaks git -v .", "", "",
+         "https://github.com/gitleaks/gitleaks"},
         {"greenbone", "gvm-start", "gvm", Side::Assess, "Quét lỗ hổng toàn diện (OpenVAS)",
          "Full vulnerability scanner (OpenVAS)", "sudo gvm-check-setup", "", "",
          "https://greenbone.github.io/docs/latest/"},
@@ -244,6 +263,13 @@ const PortAdvice& ToolAdvisor::adviceFor(std::uint16_t port) {
             return advice;
     return other;
 }
+std::vector<std::uint16_t> ToolAdvisor::riskyPorts() {
+    std::vector<std::uint16_t> out;
+    for (const auto& advice : portAdvice())
+        if (advice.risky)
+            out.insert(out.end(), advice.ports.begin(), advice.ports.end());
+    return out;
+}
 const SecurityTool* ToolAdvisor::find(const std::string& name) {
     const auto& all = catalog();
     const auto found = std::find_if(all.begin(), all.end(), [&](const SecurityTool& tool) {
@@ -289,6 +315,7 @@ ToolAdvisor::ToolAdvisor(const Finder& find, std::istream& osRelease) {
     while (words >> id) {
         securitySystem_ = securitySystem_ || id == "kali" || id == "parrot" || id == "blackarch" ||
                           id == "pentoo" || id == "backbox";
+        kali_ = kali_ || id == "kali";
         debian_ = debian_ || id == "debian" || id == "ubuntu" || id == "kali" || id == "parrot";
     }
 }
@@ -300,6 +327,10 @@ bool ToolAdvisor::has(const std::string& tool) const {
     return false;
 }
 std::string ToolAdvisor::installCommand(const SecurityTool& tool) const {
+    // Packaged by Kali, not by Debian or Ubuntu.
+    static const std::set<std::string> kaliOnly{"nuclei", "httpx", "naabu", "rustscan"};
+    if (kaliOnly.count(tool.name) && !kali_)
+        return {};
     return debian_ ? "sudo apt install " + tool.package : std::string();
 }
 std::vector<Suggestion> ToolAdvisor::suggest(const AdvisorContext& context) const {

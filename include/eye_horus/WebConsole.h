@@ -107,7 +107,7 @@ private:
     Clock::time_point saved_ = Clock::now();
     std::atomic<Clock::rep> asked_{0};
     mutable std::mutex oasmMutex_;
-    std::vector<OasmFinding> oasm_; // from the last time the user asked for them
+    OasmResult oasm_; // from the last time the user asked for them
     std::mutex ticketMutex_;
     std::map<std::string, Clock::time_point> tickets_;
     OnlineShare share_; // last: its server asks the members above

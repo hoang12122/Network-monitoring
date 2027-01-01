@@ -36,6 +36,10 @@ void system() {
     const auto fedora = advisorOn("ID=fedora\nPRETTY_NAME=Fedora\n", {});
     require(!fedora.securitySystem() && fedora.installCommand(*ToolAdvisor::find("nmap")).empty(),
             "no apt outside Debian");
+    const auto debian = advisorOn("ID=debian\n", {});
+    require(debian.installCommand(*ToolAdvisor::find("nuclei")).empty() &&
+                kali.installCommand(*ToolAdvisor::find("nuclei")) == "sudo apt install nuclei",
+            "packages that only Kali has");
     require(contains(toolLines(kali, false), "[x] nmap") &&
                 contains(toolLines(kali, false), "[ ] suricata"),
             "installed and missing tools");
@@ -145,7 +149,15 @@ void investigation() {
     named.address.clear();
     named.host = "shop.example.com;id";
     named.knownExploited = false;
-    const Investigation work(kali, context, computer(), {web, minor, named});
+    web.scanner = "nuclei";
+    OasmService remote;
+    remote.host = "db.example.com";
+    remote.address = "203.0.113.20";
+    remote.port = 3306;
+    OasmResult found;
+    found.findings = {web, minor, named};
+    found.services = {remote};
+    const Investigation work(kali, context, computer(), found);
     const auto cases = work.cases();
     const auto of = [&](const std::string& subject) {
         for (const auto& item : cases)
@@ -153,7 +165,7 @@ void investigation() {
                 return item;
         throw std::runtime_error("no case for " + subject);
     };
-    require(cases.size() == 8 && cases.front().subject == "203.0.113.9",
+    require(cases.size() == 9 && cases.front().subject == "203.0.113.9",
             "one case each, worst first");
     for (const auto& item : cases) {
         require(!item.reasonsVi.empty() && item.reasonsVi.size() == item.reasonsEn.size(),
@@ -192,6 +204,11 @@ void investigation() {
     require(commands(of("shop.example.com;id")).find_first_not_of('\n') == std::string::npos,
             "no command for a name");
 
+    const auto database = of("203.0.113.20");
+    require(database.severity == Severity::High && !has(commands(database), "nmap") &&
+                !blocks(database) && contains(database.reasonsEn, "OASM, TCP 3306"),
+            "port seen from outside");
+
     const auto traced = work.trace("198.51.100.7");
     require(has(commands(traced), "198.51.100.7") && !has(commands(traced), "nmap"), "traced");
 #ifndef _WIN32
@@ -224,7 +241,7 @@ void oasm() {
     const auto page = OasmClient::readPage(
         R"({"data":[{"name":"SMB\u001b[2J signing\noff","severity":"high","ipAddress":"10.0.0.5",)"
         R"("host":"files.lan","ports":["445","0","99999","x"],"cveId":["CVE-2026-1"],)"
-        R"("solution":"Turn it on","isKnownExploited":true},)"
+        R"("solution":"Turn it on","isKnownExploited":true,"tool":{"name":"nuclei"}},)"
         R"({"name":"By name","severity":"strange","ipAddress":null,"host":"10.0.0.6","ports":null},)"
         R"({"name":"Bad address","severity":"low","ipAddress":"1.2.3.4; id","host":"a.example"},)"
         R"({"severity":"high"}],"total":250,"page":1,"limit":100,"hasNextPage":true,"pageCount":3})");
@@ -232,12 +249,19 @@ void oasm() {
     const auto& first = page.findings[0];
     require(first.name == "SMB[2J signing off" && first.severity == Severity::High &&
                 first.address == "10.0.0.5" && first.ports == std::vector<std::uint16_t>{445} &&
-                first.cves.size() == 1 && first.knownExploited,
+                first.cves.size() == 1 && first.scanner == "nuclei" && first.knownExploited,
             "fields: " + first.name);
     require(page.findings[1].address == "10.0.0.6" && page.findings[1].severity == Severity::Info,
             "host that is an address");
     require(page.findings[2].address.empty() && page.findings[2].host == "a.example",
             "bad address");
+    const auto services = OasmClient::readServices(
+        R"({"data":[{"value":"db.example.com:3306","port":3306,"ipAddresses":["::1","203.0.113.20"]},)"
+        R"({"value":"old.example.com:23","port":23,"ipAddresses":[]},)"
+        R"({"value":"x:99999","port":99999},{"value":"y","port":null}]})");
+    require(services.size() == 2 && services[0].address == "203.0.113.20" &&
+                services[1].host == "old.example.com" && services[1].address.empty(),
+            "services");
     const auto rejects = [](const auto& work) {
         try {
             work();

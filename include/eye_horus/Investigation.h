@@ -38,7 +38,7 @@ public:
 class Investigation {
 public:
     Investigation(const ToolAdvisor& advisor, AdvisorContext context, ThisComputer computer,
-                  std::vector<OasmFinding> findings = {});
+                  OasmResult oasm = {});
     // Most severe first.
     std::vector<InvestigationCase> cases() const;
     // For an address the user finds suspicious. Throws std::invalid_argument.
@@ -49,6 +49,6 @@ private:
     const ToolAdvisor& advisor_;
     AdvisorContext context_;
     ThisComputer computer_;
-    std::vector<OasmFinding> findings_;
+    OasmResult oasm_;
 };
 } // namespace eyehorus

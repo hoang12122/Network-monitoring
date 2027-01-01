@@ -41,19 +41,24 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
     const auto findings = [&] {
         OasmResult result;
         if (!OasmClient::configured())
-            return result.findings;
+            return result;
         try {
             result = OasmClient::fetch();
             std::cerr << "OASM: " << result.findings.size()
-                      << (vi ? " lỗ hổng đang mở" : " open vulnerabilities")
+                      << (vi ? " lỗ hổng đang mở" : " open vulnerabilities") << ", "
+                      << result.services.size()
+                      << (vi ? " cổng rủi ro đang mở" : " risky open ports")
                       << (result.complete ? ""
                           : vi            ? " (chỉ đọc phần nghiêm trọng nhất)"
                                           : " (only the most severe were read)")
+                      << (result.servicesRead ? ""
+                          : vi ? "; khóa chưa có quyền asset.read nên chưa đọc được cổng"
+                               : "; the key has no asset.read, so ports were not read")
                       << '\n';
         } catch (const std::exception& e) {
             std::cerr << (vi ? "Không đọc được OASM: " : "OASM was not read: ") << e.what() << '\n';
         }
-        return result.findings;
+        return result;
     };
     if (mode == "investigate" && count <= 2) {
         const ToolAdvisor advisor;

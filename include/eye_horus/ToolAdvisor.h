@@ -63,6 +63,7 @@ private:
     std::string system_;
     bool securitySystem_ = false;
     bool debian_ = false;
+    bool kali_ = false;
 
 public:
     // The default looks for each program in PATH and reads /etc/os-release.
@@ -73,6 +74,7 @@ public:
     static const SecurityTool* find(const std::string& name);
     // Advice for any port; the last resort is to identify the service.
     static const PortAdvice& adviceFor(std::uint16_t port);
+    static std::vector<std::uint16_t> riskyPorts();
     // Private, loopback and link-local IPv4: the only addresses put into a command that
     // sends anything to them.
     static bool localAddress(const std::string& ipv4);

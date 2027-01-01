@@ -10,8 +10,8 @@ namespace eyehorus {
 namespace {
 constexpr std::size_t kReasons = 6;
 
-std::string subjectOf(const OasmFinding& finding) {
-    return finding.address.empty() ? finding.host : finding.address;
+template <typename Item> std::string subjectOf(const Item& item) {
+    return item.address.empty() ? item.host : item.address;
 }
 bool worthACase(const OasmFinding& finding) {
     return finding.severity >= Severity::Medium || finding.knownExploited;
@@ -118,9 +118,9 @@ ThisComputer ThisComputer::look() {
     return out;
 }
 Investigation::Investigation(const ToolAdvisor& advisor, AdvisorContext context,
-                             ThisComputer computer, std::vector<OasmFinding> findings)
+                             ThisComputer computer, OasmResult oasm)
     : advisor_(advisor), context_(std::move(context)), computer_(std::move(computer)),
-      findings_(std::move(findings)) {}
+      oasm_(std::move(oasm)) {}
 
 std::vector<InvestigationCase> Investigation::cases() const {
     std::set<std::string> subjects;
@@ -129,9 +129,12 @@ std::vector<InvestigationCase> Investigation::cases() const {
     for (const auto& service : context_.services)
         if (ToolAdvisor::adviceFor(service.port).risky)
             subjects.insert(service.address);
-    for (const auto& finding : findings_)
+    for (const auto& finding : oasm_.findings)
         if (worthACase(finding))
             subjects.insert(subjectOf(finding));
+    for (const auto& service : oasm_.services)
+        if (ToolAdvisor::adviceFor(service.port).risky)
+            subjects.insert(subjectOf(service));
     subjects.erase("");
     std::vector<InvestigationCase> out;
     for (const auto& subject : subjects)
@@ -190,7 +193,7 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
                service.port == 23 ? Severity::High : Severity::Medium);
     }
     std::vector<const OasmFinding*> found;
-    for (const auto& finding : findings_)
+    for (const auto& finding : oasm_.findings)
         if (subjectOf(finding) == subject && worthACase(finding))
             found.push_back(&finding);
     std::stable_sort(found.begin(), found.end(), [](const auto* a, const auto* b) {
@@ -200,13 +203,26 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
     for (const auto* finding : found) {
         security = true;
         ports.insert(ports.end(), finding->ports.begin(), finding->ports.end());
-        auto text = "OASM: " + finding->name;
+        auto text = "OASM" + (finding->scanner.empty() ? "" : " / " + finding->scanner) + ": " +
+                    finding->name;
         for (std::size_t i = 0; i < finding->cves.size() && i < 3; ++i)
             text += (i == 0 ? " (" : ", ") + finding->cves[i];
         text += finding->cves.empty() ? "" : ")";
         reason(text + (finding->knownExploited ? " - đang bị khai thác ngoài thực tế" : ""),
                text + (finding->knownExploited ? " - exploited in the wild" : ""),
                finding->knownExploited ? Severity::Critical : finding->severity);
+    }
+    bool exposed = false;
+    for (const auto& service : oasm_.services) {
+        const auto& advice = ToolAdvisor::adviceFor(service.port);
+        if (subjectOf(service) != subject || !advice.risky ||
+            std::find(ports.begin(), ports.end(), service.port) != ports.end())
+            continue;
+        security = exposed = true;
+        ports.push_back(service.port);
+        const auto front = "OASM, TCP " + std::to_string(service.port) + ": ";
+        reason(front + advice.reasonVi, front + advice.reasonEn,
+               local ? Severity::Medium : Severity::High);
     }
     if (asked && out.reasonsVi.empty())
         reason("Bạn yêu cầu truy vết địa chỉ này", "You asked to trace this address",
@@ -348,11 +364,11 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
                  "quản trị, cập nhật firmware và tắt quản trị từ xa",
                  "This is the gateway, so do not block it: this computer would lose the internet. "
                  "Change its admin password, update its firmware and turn remote admin off");
-    else if (security && !local && !found.empty())
+    else if (security && !local && (exposed || !found.empty()))
         step.add(Phase::Contain,
-                 "Cho tới khi vá xong: giới hạn ai được vào dịch vụ bị lỗi, bằng tường lửa của máy "
+                 "Cho tới khi sửa xong: giới hạn ai được vào dịch vụ này, bằng tường lửa của máy "
                  "chủ hoặc của nhà cung cấp đám mây",
-                 "Until it is patched: limit who can reach the affected service, with the firewall "
+                 "Until it is fixed: limit who can reach this service, with the firewall "
                  "of the server or of the cloud provider");
     else if (security && address) {
         if (local)
@@ -373,7 +389,7 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         step.add(Phase::Recover,
                  "Kiểm tra băng thông, sóng Wi-Fi và tải của thiết bị ở chặng bị chậm",
                  "Check the bandwidth, Wi-Fi signal and load at the slow hop");
-    if (security && (local || own))
+    if (security && (local || own || exposed))
         for (const auto port : ports) {
             const auto& advice = ToolAdvisor::adviceFor(port);
             const auto front = "TCP " + std::to_string(port) + ": ";
