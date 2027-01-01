@@ -27,7 +27,7 @@ try() { # program
 }
 screen() { # command, file: opens the dashboard in a terminal for a few seconds
     if ! command -v script > /dev/null; then echo "(no script command: dashboard not opened)"; return; fi
-    TERM=xterm-256color script -qec "stty rows 45 cols 150; timeout -s TERM 4 $1" "$2" \
+    TERM=xterm-256color script -qec "stty rows 45 cols 150; timeout --foreground -s TERM 4 $1" "$2" \
         < /dev/null > /dev/null 2>&1 || true
     grep -q 'Cloudflare' "$2" || fail "dashboard of $1 does not show the sample devices"
     echo "dashboard OK: $1"
@@ -46,7 +46,7 @@ if command -v dpkg > /dev/null; then
     dpkg -i "$dist"/*.deb
     remove='dpkg -r eye-horus'
 else
-    rpm -i "$dist"/*.rpm
+    dnf install -y -q "$dist"/*.rpm
     remove='rpm -e eye-horus'
 fi
 cd /

@@ -99,6 +99,8 @@ set(CPACK_STRIP_FILES ON)
 string(REPLACE "-" "~" _eye_horus_ordered "${NETMON_RELEASE_VERSION}")
 set(CPACK_DEBIAN_PACKAGE_VERSION "${_eye_horus_ordered}")
 set(CPACK_DEBIAN_PACKAGE_SECTION net)
+# Build machines without dpkg cannot work this out; CPack would leave it empty.
+set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE amd64)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6 (>= 2.28)")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "ca-certificates")
 set(CPACK_RPM_PACKAGE_VERSION "${_eye_horus_ordered}")
