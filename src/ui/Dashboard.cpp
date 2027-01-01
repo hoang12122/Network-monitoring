@@ -909,7 +909,7 @@ private:
             case nethealth::Health::Degraded:
                 return "Bat thuong";
             case nethealth::Health::Unreachable:
-                return "Khong phan hoi";
+                return "Mat phan hoi";
             case nethealth::Health::MonitoringError:
                 return "Loi phep do";
             case nethealth::Health::Disabled:
@@ -1093,7 +1093,8 @@ private:
                              ftxui::vbox({headerRow, ftxui::separator(),
                                           ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator |
                                               ftxui::yframe | ftxui::flex})) |
-               ftxui::flex;
+               // Grow only: on narrow terminals the side pane gives way, not the RTT column.
+               ftxui::yflex | ftxui::xflex_grow;
     }
 
     ftxui::Element buildSidePane(const AppSnapshot& snap) const {

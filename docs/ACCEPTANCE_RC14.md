@@ -27,3 +27,9 @@ Status vocabulary: **PASS** only for an actually executed and successful check; 
 ## Internal review scope (not an independent audit)
 
 Review source-level bounds, SQLite transaction rollback, cycle loss detection, no false verified topology promotion, capture backend unavailable handling, and sanitizer regression. These checks do not establish overall security. Remaining review areas: parsing of untrusted metadata, privilege boundaries, OS-specific capture and Wi-Fi backends, credentials, database permissions, concurrency and cancellation, dependency provenance, update distribution, storage retention, authentication and authorization. Do not mark the independent-audit gate PASS on the basis of these notes.
+
+## RC15 update
+
+- Gate 7: the Full build runs in CI on Linux, macOS and Windows. The terminal UI was also exercised by hand on Linux: start, navigation, manual and automatic cycles, discovery, an alert after three failed cycles, CSV save and load, language switch and clean exit. Interactive use on Windows and macOS is still unverified.
+- Gate 4: the libpcap backend is compiled in CI on Linux and captured header metadata in an isolated container. Comparison against a physical lab is still pending.
+- Gates 5, 6 and 8 are unchanged.

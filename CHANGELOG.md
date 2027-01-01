@@ -1,10 +1,3 @@
-## 2.0.0 RC14 Unified
-
-- Consolidated the uploaded Full Source; removed old build caches and parallel source copies.
-- Explicit Visual Studio 2022 x64 and Ninja presets; single public executable dispatches Core, diagnostics, administration and optional FTXUI.
-- Extended actual AppController publication regression beyond the display history rollover; updated packaging and CI.
-- Hardware and Full acceptance remain pending.
-
 # Changelog
 
 All notable changes to this project are documented in this file.
@@ -12,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [2.0.0-rc15] - 2027-01-01
+
+Eye Horus 2.0 is merged into `main`. Hardware checks (real Wi-Fi, live capture, physical topology, RF registers) and an independent audit are still pending, so this stays a release candidate.
+
+### Added
+- Automatic monitoring every 5/15/30/60 s, six device health states, P95 RTT, jitter and ICMP loss.
+- SQLite operations journal with per-service SLI, alert state and 90-day retention.
+- Network, packet, SNMP, ICMP, MAC, Wi-Fi and RF diagnostics, and the single `eye_horus` executable that starts every mode.
+- Full Vietnamese text for the network screen, device health and cycle status.
+- CI for Core and Full builds on Linux, macOS and Windows, with packaged downloads.
+
+### Fixed
+- SLI error budget was not exactly zero on ARM64 and newer x86-64 builds.
+- The journal could not be opened below a symlinked directory, which broke every journal feature in the macOS temp directory.
+- Windows build: `winsock2.h` and `ws2tcpip.h` now come before `iphlpapi.h`.
+- `--smoke` no longer writes simulated samples into the real journal.
+- Vietnamese status text was cut off in the device table.
 
 ## [1.0.0] - 2026-12-14
 

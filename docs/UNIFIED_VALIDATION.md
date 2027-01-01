@@ -26,4 +26,6 @@ Nguồn chính: `Network Monitoring/EyeHorus_v2_RC14_FullSource/EyeHorus-RC14` t
 | Wi-Fi thiết bị thật / topology vật lý | PENDING | Cần bằng chứng lab được phép; fixture không thay thế thiết bị thật |
 | Independent security audit | PENDING | Sanitizer và rà soát nội bộ không thay thế đánh giá độc lập |
 
-Bản này không được gọi là Stable. Source Full đã hợp nhất không đồng nghĩa installer Windows self-contained hoặc Full Build đã nghiệm thu. Xem log trong `docs/unified_validation/` (các log RC14 cũ trong `docs/rc14_validation/` chỉ mang tính lịch sử).
+Bản này không được gọi là Stable. Source Full đã hợp nhất không đồng nghĩa installer Windows self-contained hoặc Full Build đã nghiệm thu.
+
+Tài liệu này ghi lại kết quả của gói RC14 Unified. Từ RC15, kết quả build và kiểm thử trên ba hệ điều hành nằm ở tab Actions của repository.
