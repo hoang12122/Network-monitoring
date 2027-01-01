@@ -31,6 +31,8 @@ find_package(Threads REQUIRED)
 function(netmon_apply_warnings target_name)
     if(MSVC)
         target_compile_options(${target_name} PRIVATE /W4 /utf-8 /EHsc)
+        # std::getenv is standard C++; the suggested replacement exists only on Windows.
+        target_compile_definitions(${target_name} PRIVATE _CRT_SECURE_NO_WARNINGS)
         if(NETMON_WARNINGS_AS_ERRORS)
             target_compile_options(${target_name} PRIVATE /WX)
         endif()

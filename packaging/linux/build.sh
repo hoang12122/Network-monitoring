@@ -26,7 +26,7 @@ configure() {
         -DNETMON_SNMP_INCLUDE="$deps/net-snmp/include" \
         -DNETMON_SNMP_LIBRARY="$deps/net-snmp/lib/libnetsnmp.a" \
         -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON -DNETMON_ENABLE_NETSNMP=ON \
-        -DNETMON_ENABLE_WEBHOOKS=ON -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON \
+        -DNETMON_ENABLE_WEBHOOKS=ON -DPKG_CONFIG_EXECUTABLE=/bin/false \
         -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
         -DCMAKE_CXX_STANDARD_LIBRARIES="-ldl -lm" \
         -DNETMON_LICENSE_DIR="$build/licenses" "$@"

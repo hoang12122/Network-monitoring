@@ -15,8 +15,6 @@
 
 namespace netops {
 namespace {
-constexpr std::size_t kLargestAnswer = 1024U * 1024U;
-
 std::string quoted(const std::string& text) {
     constexpr char digits[] = "0123456789abcdef";
     std::string out = "\"";
@@ -272,6 +270,7 @@ std::string AiAssistant::ask(const std::string& question, const std::string& con
     if (question.empty() || question.size() > 4000)
         throw std::invalid_argument("The question must have 1 to 4000 characters");
 #ifdef NETMON_HAVE_CURL
+    constexpr std::size_t kLargestAnswer = 1024U * 1024U;
     const std::string key = std::getenv("ANTHROPIC_API_KEY");
     if (key.size() > 512 || key.find_first_of("\r\n \t") != std::string::npos)
         throw std::invalid_argument("ANTHROPIC_API_KEY is not valid");

@@ -22,7 +22,7 @@ try() { # program
     if [ -e /etc/ssl/certs/ca-certificates.crt ] || [ -e /etc/pki/tls/certs/ca-bundle.crt ]; then
         ANTHROPIC_API_KEY=wrong EYE_HORUS_AI_MODEL=none "$1" --advisor ask test > /tmp/ask.txt 2>&1 || true
         cat /tmp/ask.txt
-        grep -Eqi 'certificate|SSL' /tmp/ask.txt && fail "certificates of this system not found"
+        if grep -Eqi 'certificate|SSL' /tmp/ask.txt; then fail "certificates of this system not found"; fi
     fi
 }
 screen() { # command, file: opens the dashboard in a terminal for a few seconds

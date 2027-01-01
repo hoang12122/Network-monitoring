@@ -22,5 +22,7 @@ grep -q 'SHA256' "$work/configure.log" || { echo "OpenSSL was not found by Net-S
 make -C snmplib -j"$(nproc)" > "$work/make.log" 2>&1 || { tail -40 "$work/make.log"; exit 1; }
 make -C snmplib install > /dev/null 2>&1
 make installheaders > /dev/null 2>&1
+# installheaders leaves out transport headers that the public ones include.
+cp include/net-snmp/library/*.h "$prefix/include/net-snmp/library/"
 install -D -m 644 COPYING "$prefix/COPYING"
 test -f "$prefix/lib/libnetsnmp.a"
