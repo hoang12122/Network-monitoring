@@ -156,9 +156,9 @@ void pktmon() {
                 adapters[1].mac == "7c:ed:8d:83:7a:fe" &&
                 adapters[1].name == "Microsoft NetVsc Nic #3",
             "adapter table");
-    Bytes wifi{0x88, 0x42, 0, 0}; // QoS data from the access point, security header kept
-    for (const unsigned char last : {1, 2, 3}) // receiver, BSSID, source
-        wifi.insert(wifi.end(), {2, 0, 0, 0, 0, last});
+    Bytes wifi{0x88, 0x42, 0, 0};            // QoS data from the access point, security header kept
+    for (const unsigned last : {1U, 2U, 3U}) // receiver, BSSID, source
+        wifi.insert(wifi.end(), {2, 0, 0, 0, 0, static_cast<unsigned char>(last)});
     wifi.insert(wifi.end(), {0, 0, 0, 0});                // sequence, QoS
     wifi.insert(wifi.end(), {1, 0, 0, 0x20, 0, 0, 0, 0}); // CCMP header
     wifi.insert(wifi.end(), {0xaa, 0xaa, 3, 0, 0, 0, 8, 6, 0x55});

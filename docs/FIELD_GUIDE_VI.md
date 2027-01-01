@@ -18,7 +18,7 @@ Lệnh này liệt kê card Wi-Fi, tín hiệu đang đo được, và card mạ
 |---|---|---|
 | Quét Wi-Fi, đo RSSI | Máy có card Wi-Fi, chạy thẳng trên máy (máy ảo thường không thấy card) | Windows 11: bật Location. macOS: cho phép Location với Terminal. Linux: quyền root để quét mới |
 | Đo nhiễu (noise, SNR) | Card và driver có báo noise | Linux và macOS. Windows không cung cấp số này nên luôn hiện N/A |
-| Bắt gói của chính máy | Card mạng bất kỳ | Windows: cài [Npcap](https://npcap.com) |
+| Bắt gói của chính máy | Card mạng bất kỳ | Windows 10 bản 2004 trở lên: không cần cài gì, chỉ cần quyền Administrator |
 | Bắt gói giữa các máy khác | Switch có cổng mirror (SPAN), máy cắm vào cổng đó | Thêm `promisc` vào lệnh |
 | Biết máy đang cắm vào cổng switch nào | Switch quản lý được, có LLDP hoặc CDP; dây mạng | Bật LLDP trên switch. Sóng Wi-Fi và switch không quản lý không cho biết thông tin này |
 | Vẽ dây giữa các switch | Từ hai switch quản lý được, có LLDP và SNMP | Bật LLDP, tạo tài khoản SNMP chỉ đọc |
@@ -42,7 +42,20 @@ Cách kiểm tra kết quả: so với `netsh wlan show networks mode=bssid` (Wi
 ./eye_horus --field capture <card> 30 mirror.pcap promisc
 ```
 
+`<card>` là tên hoặc số thứ tự do lệnh `interfaces` in ra.
+
 File mở được bằng Wireshark. Chương trình chỉ lưu phần header; nội dung như mật khẩu hay tin nhắn bị cắt trước khi ghi xuống đĩa. Chương trình không ghi đè file đã có.
+
+### Windows không cần Npcap
+
+Giấy phép của [Npcap](https://github.com/nmap/npcap/blob/master/LICENSE) không cho đóng gói Npcap vào phần mềm khác, trừ khi mua bản OEM. Vì vậy Eye Horus dùng Packet Monitor (`pktmon`), bộ bắt gói đã ký có sẵn trong Windows. Máy nào đã cài Npcap thì chương trình tự dùng Npcap.
+
+Khi dùng Packet Monitor:
+
+- Trong lúc bắt, Windows ghi một file tạm chứa tối đa 256 byte đầu của mỗi gói. Chương trình xóa file này ngay sau khi lọc lấy header.
+- Mỗi lúc chỉ chạy được một phiên Packet Monitor. Nếu máy đang có phiên khác, chương trình báo lỗi và không động vào phiên đó.
+- `promisc` cần card có địa chỉ IPv4. Một số card Wi-Fi không hỗ trợ chế độ này.
+- CDP có thể không tới nếu card không vào được chế độ promiscuous. LLDP thì Windows tự nghe sẵn.
 
 Cách kiểm tra kết quả: chạy Wireshark song song trên cùng card, rồi ping một máy khác. Số gói ICMP và địa chỉ phải khớp.
 
@@ -94,7 +107,8 @@ LLDP và CDP không có xác thực, nên một thiết bị có thể tự khai
 
 | Phần | Đã chạy thật | Chưa chạy |
 |---|---|---|
-| Bắt gói, lưu PCAP | Linux, trên card mạng ảo; `tcpdump` đọc được file | Card mạng vật lý, cổng mirror, Npcap trên Windows, macOS |
+| Bắt gói, lưu PCAP | Linux, trên card mạng ảo; `tcpdump` đọc được file | Card mạng vật lý, cổng mirror, macOS |
+| Bắt gói trên Windows không cần Npcap | Máy ảo Windows Server 2022 và 2025 với lưu lượng thật; CI chạy lại bài này (`tests/lab/windows_capture.ps1`) | Windows 10/11, card Wi-Fi, LLDP từ switch thật, Npcap |
 | LLDP, CDP, SNMP v2c và v3 | Linux, giữa các tác tử `lldpd` và `snmpd` thật nối bằng dây ảo; CI chạy lại bài này (`tests/lab/lldp_lab.sh`) | Switch vật lý |
 | Wi-Fi | Bộ giải mã trên dữ liệu mẫu; máy không có card trả lời đúng là không có card | Card Wi-Fi thật trên cả ba hệ điều hành |
 | Thanh ghi PHY | Bộ phân tích trên dữ liệu mẫu | Card AR9280 thật |
