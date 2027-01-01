@@ -63,6 +63,7 @@ add_library(netmonitor_native STATIC
     src/monitoring/NetworkDiagnostics.cpp
     src/monitoring/PcapInspector.cpp
     src/monitoring/PcapRuntime.cpp
+    src/monitoring/PacketMonitor.cpp
     src/monitoring/PcapWriter.cpp
     src/monitoring/TrafficCounters.cpp
     src/storage/OperationsJournal.cpp

@@ -32,6 +32,7 @@ Review source-level bounds, SQLite transaction rollback, cycle loss detection, n
 
 - Gate 7: the Full build runs in CI on Linux, macOS and Windows. The terminal UI was also exercised by hand on Linux: start, navigation, manual and automatic cycles, discovery, an alert after three failed cycles, CSV save and load, language switch and clean exit. Interactive use on Windows and macOS is still unverified.
 - Gate 4: the libpcap backend is compiled in CI on Linux and captured header metadata in an isolated container. Comparison against a physical lab is still pending.
+- Gate 4: on Windows, capture through the built-in Packet Monitor recorded real traffic on Windows Server 2022 and 2025 virtual machines (`tests/lab/windows_capture.ps1`, run in CI). Windows 10/11, Wi-Fi adapters and the Npcap path are still pending.
 - Gates 4 and 6: LLDP, CDP, SNMPv2c and SNMPv3 were exercised between real `lldpd`/`snmpd` agents on virtual cables (`tests/lab/lldp_lab.sh`, also run in CI). Links are marked as agreed only when both ends report each other. Physical switches and mirrored ports are still pending.
 - Gate 5: access point survey, RSSI, noise and frequency are implemented for Linux, Windows and macOS; no run on a physical adapter yet.
 - Gate 8 is unchanged. Equipment needed for the pending gates is listed in [FIELD_GUIDE_VI.md](FIELD_GUIDE_VI.md).

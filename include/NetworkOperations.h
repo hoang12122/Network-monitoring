@@ -147,6 +147,9 @@ public:
     std::uint64_t applicationCount(AppProtocol app) const;
     std::uint64_t count(PacketKind kind) const;
     const std::string& error() const;
+    const std::string& source() const {
+        return source_;
+    }
     std::vector<std::string> describe() const;
 };
 
@@ -181,7 +184,8 @@ public:
     // Explicit interface; no promiscuous/monitor mode, payload storage or transmit.
     static CaptureReport capture(const std::string& interfaceName, unsigned seconds = 5);
     static CaptureReport capture(const std::string& interfaceName, const CaptureOptions& options);
-    static std::vector<CaptureInterface> describedInterfaces();
+    // Empty result: problem, when given, receives what the user can do about it.
+    static std::vector<CaptureInterface> describedInterfaces(std::string* problem = nullptr);
 };
 
 // One availability sample per observed TCP check, not a claim about time uptime.

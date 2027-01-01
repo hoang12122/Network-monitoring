@@ -17,7 +17,7 @@ Eye Horus 2.0 is merged into `main`. Checks on physical hardware (Wi-Fi adapters
 - Full Vietnamese text for the network screen, device health and cycle status.
 - `eye_horus --field`: Wi-Fi survey of access points in range, capture to PCAP files without application content, and a physical link map from LLDP, CDP and the LLDP-MIB of switches. See `docs/FIELD_GUIDE_VI.md`.
 - RSSI and frequency on Windows, noise floor and receive rate on Linux, frequency on macOS.
-- Windows builds support Npcap and still start when it is not installed.
+- Packet capture on Windows without installing anything, through the built-in Packet Monitor (Windows 10 2004 or later, Administrator). Npcap is used when present.
 - RF screen: nearby access points (`S` scans) and the physical link map (`3`).
 - CI for Core and Full builds on Linux, macOS and Windows, with packaged downloads.
 
