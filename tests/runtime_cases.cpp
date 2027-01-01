@@ -27,7 +27,7 @@ int main() {
         using namespace netops;
         SnmpMonitor snmp(SnmpProfile("127.0.0.1", SnmpVersion::V3), std::make_unique<Fixture>());
         auto reading = snmp.poll();
-        require(reading.memoryPercent() == 60 && reading.value(SnmpMetric::CpuPercent) == 55);
+        require(reading.memoryPercent() == 60 && reading.value(SnmpMetric::CpuPercent) == 55U);
         require(snmp.check(Target("127.0.0.1", 161, Protocol::Snmp)).isResponding());
         require(snmp.check(Target("127.0.0.2", 161, Protocol::Snmp)).getStatus() ==
                 ProbeStatus::Error);

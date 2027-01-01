@@ -1,6 +1,7 @@
 #include "PcapInspector.h"
 #include "eye_horus/Replay.h"
 #include "eye_horus/Runtime.h"
+#include <cstdint>
 #include <iostream>
 #ifdef EYE_HORUS_PERSISTENCE
 #include "eye_horus/LiveLayer2.h"
@@ -36,8 +37,10 @@ DeviceProfile profile(std::string id, std::string ip) {
 ProbeBatch sample(const DeviceProfile& p, bool fault) {
     ProbeBatch b;
     b.ports = {443};
-    b.history.emplace_back(p.address, 0, Protocol::Icmp, ProbeStatus::Responding, fault ? 180 : 10);
-    b.history.emplace_back(p.address, 443, Protocol::Tcp, ProbeStatus::Responding, 10);
+    b.history.emplace_back(p.address, std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding,
+                           fault ? 180 : 10);
+    b.history.emplace_back(p.address, std::uint16_t{443}, Protocol::Tcp, ProbeStatus::Responding,
+                           10);
     b.utilization = fault ? 92 : 20;
     if (p.snmpV3) {
         SnmpValues v;

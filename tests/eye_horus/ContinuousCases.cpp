@@ -76,12 +76,13 @@ void rolling() {
     PersistentStore db(t.db());
     Runtime r({profile()}, {});
     for (unsigned i = 1; i <= 40; ++i) {
-        r.cycle(
-            DeviceScheduler::Clock::now() + std::chrono::seconds(i), i, [](const DeviceProfile& p) {
-                ProbeBatch b;
-                b.history.emplace_back(p.address, 0, Protocol::Icmp, ProbeStatus::Responding, 10);
-                return b;
-            });
+        r.cycle(DeviceScheduler::Clock::now() + std::chrono::seconds(i), i,
+                [](const DeviceProfile& p) {
+                    ProbeBatch b;
+                    b.history.emplace_back(p.address, std::uint16_t{0}, Protocol::Icmp,
+                                           ProbeStatus::Responding, 10);
+                    return b;
+                });
         db.saveCheckpoint("live", i, r.checkpoint(), true);
     }
     auto saved = db.loadRun("live");
@@ -177,7 +178,8 @@ void delta() {
     std::vector<ProbeResult> old{
         {"192.0.2.10", 0, Protocol::Icmp, ProbeStatus::Responding, 10, "old"}};
     auto current = old;
-    current.emplace_back("192.0.2.10", 0, Protocol::Icmp, ProbeStatus::Responding, 11, "new");
+    current.emplace_back("192.0.2.10", std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding,
+                         11, "new");
     require(freshCoreResults(old, current).size() == 1, "append delta");
     current[0].setTimestamp("changed");
     bool caught = false;

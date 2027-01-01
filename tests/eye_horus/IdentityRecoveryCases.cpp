@@ -1,6 +1,7 @@
 #include "eye_horus/NativeNeighbors.h"
 #include "eye_horus/Persistence.h"
 #include "eye_horus/Runtime.h"
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <sqlite3.h>
@@ -41,7 +42,8 @@ DeviceProfile profile() {
 }
 ProbeBatch batch(const DeviceProfile& p, double delay) {
     ProbeBatch b;
-    b.history.emplace_back(p.address, 0, Protocol::Icmp, ProbeStatus::Responding, delay);
+    b.history.emplace_back(p.address, std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding,
+                           delay);
     return b;
 }
 void neighbors() {
@@ -122,7 +124,7 @@ void recovery() {
         Runtime r({p, q}, {{p.id, q.id, "1", "2", Evidence::Declared}});
         auto now = DeviceScheduler::Clock::now();
         r.cycle(now, 100,
-                [](const DeviceProfile& p) { return batch(p, p.id == "lab" ? 200 : 10); });
+                [](const DeviceProfile& d) { return batch(d, d.id == "lab" ? 200 : 10); });
         require(r.transition("operator", "lab", IncidentState::Acknowledged, 101), "ack");
         PersistentStore db(t.db());
         db.saveRun("first", "runtime-checkpoint", 1000, r.service());
@@ -144,14 +146,14 @@ void recovery() {
         bool rejected = false;
         try {
             r.cycle(DeviceScheduler::Clock::now(), 100,
-                    [](const DeviceProfile& p) { return batch(p, 10); });
+                    [](const DeviceProfile& d) { return batch(d, 10); });
         } catch (const std::exception&) {
             rejected = true;
         }
         require(rejected, "old cycle denied");
         require(r.transition("operator", "lab", IncidentState::Investigating, 102), "investigate");
         auto result = r.cycle(DeviceScheduler::Clock::now(), 103,
-                              [](const DeviceProfile& p) { return batch(p, 10); });
+                              [](const DeviceProfile& d) { return batch(d, 10); });
         require(result.completed == 2, "new samples");
         require(r.transition("operator", "lab", IncidentState::Resolved, 104), "resolved");
         db.saveRun("second", "runtime-checkpoint", 1002, r.service());
@@ -169,7 +171,7 @@ void corrupt() {
     {
         Runtime r({p}, {});
         r.cycle(DeviceScheduler::Clock::now(), 100,
-                [](const DeviceProfile& p) { return batch(p, 10); });
+                [](const DeviceProfile& d) { return batch(d, 10); });
         PersistentStore db(t.db());
         db.saveRun("first", "runtime-checkpoint", 1000, r.service());
     }

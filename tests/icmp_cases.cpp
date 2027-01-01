@@ -95,7 +95,7 @@ void errors() {
     b[17] = 17;
     put16(b, 2, referenceChecksum(b));
     auto a = IcmpDecoder::inspect(b.data(), b.size(), 4, true, 64);
-    require(a.mtu() == 1400 && a.hasQuotedHeader() && a.quotedProtocol() == 17,
+    require(a.mtu() == 1400U && a.hasQuotedHeader() && a.quotedProtocol() == 17,
             "IPv4 fragmentation required quote");
     b.assign(48, 0);
     b[0] = 2;
@@ -104,7 +104,7 @@ void errors() {
     b[14] = 6;
     sign6(b);
     a = IcmpDecoder::inspect(b.data(), b.size(), 6, true, 64, &source, &destination);
-    require(a.mtu() == 1280 && a.hasQuotedHeader() && a.quotedVersion() == 6 &&
+    require(a.mtu() == 1280U && a.hasQuotedHeader() && a.quotedVersion() == 6 &&
                 a.quotedProtocol() == 6,
             "IPv6 Packet Too Big");
 }
@@ -132,7 +132,7 @@ void nd() {
     sign6(b);
     auto a = IcmpDecoder::inspect(b.data(), b.size(), 6, true, 255, &source, &destination);
     require(a.neighborDiscovery() && a.ndHeaderValid() && a.routerLifetime() == 1800 &&
-                a.mtu() == 1500 && a.ndOptions() == 1,
+                a.mtu() == 1500U && a.ndOptions() == 1,
             "RA fields");
     require(!IcmpDecoder::inspect(b.data(), b.size(), 6, true, 64, &source, &destination)
                  .ndHeaderValid(),

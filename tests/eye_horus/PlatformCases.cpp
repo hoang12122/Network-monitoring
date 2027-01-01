@@ -141,8 +141,8 @@ void snmp() {
     v.uptime = 12;
     v.inOctets = 42;
     auto h = mergeSnmp(s, v);
-    check(h.path.cpuPercent == 35 && h.memoryPercent == 25 && h.uptimeTicks == 12 &&
-              h.inOctets == 42,
+    check(h.path.cpuPercent == 35 && h.memoryPercent == 25 && h.uptimeTicks == 12U &&
+              h.inOctets == 42U,
           "SNMP values");
     v.cpu = 101;
     v.memorySize = 0;

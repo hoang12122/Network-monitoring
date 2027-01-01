@@ -134,9 +134,9 @@ int main(int argc, char** argv) {
                            netops::SnmpMetric::MemoryUnits, netops::SnmpMetric::MemorySize,
                            netops::SnmpMetric::MemoryUsed, netops::SnmpMetric::InOctets,
                            netops::SnmpMetric::OutOctets}) {
-                const auto v = r.value(m);
-                std::cout << static_cast<int>(m) << ": " << (v ? std::to_string(*v) : "N/A")
-                          << '\n';
+                const auto metric = r.value(m);
+                std::cout << static_cast<int>(m) << ": "
+                          << (metric ? std::to_string(*metric) : "N/A") << '\n';
             }
             return r.status() == ProbeStatus::Responding ? 0 : 2;
         }

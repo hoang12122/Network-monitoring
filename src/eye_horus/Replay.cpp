@@ -1,6 +1,7 @@
 #include "eye_horus/Replay.h"
 #include "eye_horus/Runtime.h"
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -79,7 +80,8 @@ Entry parse(const std::vector<std::string>& x) {
     const auto rtt = number(x[4], 3600000);
     if (ping == ProbeStatus::Refused || ((ping == ProbeStatus::Responding) != rtt.has_value()))
         throw std::invalid_argument("ICMP RTT/status mismatch");
-    e.batch.history.emplace_back(*address, 0, Protocol::Icmp, ping, rtt.value_or(-1));
+    e.batch.history.emplace_back(*address, std::uint16_t{0}, Protocol::Icmp, ping,
+                                 rtt.value_or(-1));
     const auto port = integer(x[5], 65535);
     if (port) {
         e.batch.ports.push_back(static_cast<std::uint16_t>(port));

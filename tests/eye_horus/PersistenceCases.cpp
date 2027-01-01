@@ -78,9 +78,10 @@ void snapshot() {
     p.snmpV3 = true;
     Runtime r({p}, {});
     auto now = DeviceScheduler::Clock::now();
-    auto source = [](const DeviceProfile& p) {
+    auto source = [](const DeviceProfile& d) {
         ProbeBatch b;
-        b.history.emplace_back(p.address, 0, Protocol::Icmp, ProbeStatus::Responding, 10);
+        b.history.emplace_back(d.address, std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding,
+                               10);
         SnmpValues v;
         v.responding = true;
         v.cpu = 20;
@@ -136,7 +137,7 @@ void incidents() {
     const auto now = DeviceScheduler::Clock::now();
     r.cycle(now, 100, [](const DeviceProfile& d) {
         ProbeBatch b;
-        b.history.emplace_back(d.address, 0, Protocol::Icmp, ProbeStatus::Responding,
+        b.history.emplace_back(d.address, std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding,
                                d.id == "a" ? 200 : 10);
         return b;
     });
@@ -145,7 +146,8 @@ void incidents() {
             "incident transitions");
     r.cycle(now + std::chrono::seconds(1), 103, [](const DeviceProfile& d) {
         ProbeBatch b;
-        b.history.emplace_back(d.address, 0, Protocol::Icmp, ProbeStatus::Responding, 10);
+        b.history.emplace_back(d.address, std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding,
+                               10);
         return b;
     });
     require(r.transition("operator", "a", IncidentState::Resolved, 104), "recovery");
@@ -167,9 +169,9 @@ void legacy() {
                                 {2, "B", "192.0.2.2", false, {}},
                                 {3, "C", "192.0.2.3", true, {}}};
     std::vector<ProbeResult> p;
-    p.emplace_back("192.0.2.1", 0, Protocol::Icmp, ProbeStatus::Responding, 10);
-    p.emplace_back("192.0.2.1", 443, Protocol::Tcp, ProbeStatus::Responding, 10);
-    p.emplace_back("192.0.2.2", 0, Protocol::Icmp, ProbeStatus::Timeout);
+    p.emplace_back("192.0.2.1", std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Responding, 10);
+    p.emplace_back("192.0.2.1", std::uint16_t{443}, Protocol::Tcp, ProbeStatus::Responding, 10);
+    p.emplace_back("192.0.2.2", std::uint16_t{0}, Protocol::Icmp, ProbeStatus::Timeout);
     {
         PersistentStore db(t.db());
         archiveLegacy(db, "legacy", 100, d, p);

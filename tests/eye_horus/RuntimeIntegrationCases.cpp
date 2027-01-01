@@ -1,4 +1,5 @@
 #include "eye_horus/Runtime.h"
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -19,14 +20,14 @@ DeviceProfile profile(std::string id = "a", std::string ip = "::1") {
 ProbeBatch batch(const DeviceProfile& p, ProbeStatus status = ProbeStatus::Responding,
                  double rtt = 10) {
     ProbeBatch b;
-    b.history.emplace_back(p.address, 0, Protocol::Icmp, status, rtt);
+    b.history.emplace_back(p.address, std::uint16_t{0}, Protocol::Icmp, status, rtt);
     return b;
 }
 void normalize() {
     auto p = profile();
     auto b = batch(p);
     b.ports = {443};
-    b.history.emplace_back(p.address, 443, Protocol::Tcp, ProbeStatus::Refused);
+    b.history.emplace_back(p.address, std::uint16_t{443}, Protocol::Tcp, ProbeStatus::Refused);
     b.snmp = SnmpValues{true, 20, 10, 100, 42, 1, 2};
     auto s = normalizeBatch(p, b, 1);
     check(s.path.lossPercent == 0 && s.path.latencyMs == 10 && s.path.serviceAvailable == false &&

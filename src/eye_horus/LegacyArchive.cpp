@@ -1,6 +1,7 @@
 #include "eye_horus/CoreBridge.h"
 #include "eye_horus/Runtime.h"
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -126,7 +127,7 @@ void checkpointLegacyCycle(PersistentStore& db, const std::string& run, std::uin
     if (batches.empty())
         throw std::invalid_argument("no enabled devices");
     for (const auto& b : batches) {
-        if (!unique.count({b.first, static_cast<int>(Protocol::Icmp), 0}))
+        if (!unique.count({b.first, static_cast<int>(Protocol::Icmp), std::uint16_t{0}}))
             throw std::invalid_argument("incomplete cycle; missing ICMP result");
         for (auto port : b.second.ports)
             if (!unique.count({b.first, static_cast<int>(Protocol::Tcp), port}))
