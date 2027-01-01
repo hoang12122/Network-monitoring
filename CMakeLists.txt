@@ -253,6 +253,12 @@ if(NETMON_ENABLE_NETSNMP)
     target_include_directories(netmonitor_core PRIVATE ${NETMON_SNMP_INCLUDE})
     target_link_libraries(netmonitor_core PRIVATE ${NETMON_SNMP_LIBRARY} OpenSSL::Crypto)
     target_compile_definitions(netmonitor_core PRIVATE NETMON_HAVE_NETSNMP=1)
+    if(MSVC)
+        # The static Net-SNMP of packaging/net-snmp/build.ps1 needs these as well.
+        find_package(OpenSSL 3.0 REQUIRED COMPONENTS SSL)
+        target_link_libraries(netmonitor_core PRIVATE OpenSSL::SSL OpenSSL::Crypto
+            ws2_32 iphlpapi advapi32 user32 gdi32 crypt32)
+    endif()
 endif()
 if(NETMON_ENABLE_WEBHOOKS)
     find_package(PkgConfig QUIET)

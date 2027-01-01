@@ -2,6 +2,7 @@ name: Eye Horus CI
 on:
   push:
     branches: [main, develop, 'release/**', 'develop/**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -112,18 +113,47 @@ jobs:
         run: |
           Invoke-WebRequest https://npcap.com/dist/npcap-sdk-1.15.zip -OutFile npcap-sdk.zip
           Expand-Archive npcap-sdk.zip -DestinationPath npcap-sdk
+      - name: Cache Net-SNMP
+        uses: actions/cache@v4
+        with:
+          path: net-snmp
+          key: net-snmp-${{ runner.os }}-${{ hashFiles('packaging/net-snmp/build.ps1') }}
+      - name: Build the Net-SNMP client library and collect licences
+        shell: pwsh
+        run: |
+          $libs = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static"
+          if (-not (Test-Path net-snmp/lib/netsnmp.lib)) {
+            $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+            & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+            ./packaging/net-snmp/build.ps1 "$PWD/net-snmp" $libs
+          }
+          New-Item -ItemType Directory licenses | Out-Null
+          foreach ($name in 'sqlite3', 'openssl') { Copy-Item "$libs/share/$name/copyright" "licenses/$name.txt" }
+          Copy-Item net-snmp/COPYING licenses/net-snmp.txt
       - name: Configure
         shell: pwsh
-        run: cmake --preset windows-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON "-DNETMON_PCAP_INCLUDE_DIR=$PWD/npcap-sdk/Include" "-DNETMON_PCAP_LIBRARY=$PWD/npcap-sdk/Lib/x64/wpcap.lib" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+        run: cmake --preset windows-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON "-DNETMON_PCAP_INCLUDE_DIR=$PWD/npcap-sdk/Include" "-DNETMON_PCAP_LIBRARY=$PWD/npcap-sdk/Lib/x64/wpcap.lib" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static -DNETMON_ENABLE_NETSNMP=ON "-DNETMON_SNMP_INCLUDE=$PWD/net-snmp/include" "-DNETMON_SNMP_LIBRARY=$PWD/net-snmp/lib/netsnmp.lib" "-DNETMON_LICENSE_DIR=$PWD/licenses"
       - run: cmake --build --preset windows-full
       - run: ctest --preset windows-full
       - run: ./build/windows-full/Release/eye_horus.exe --demo
       - run: ./build/windows-full/Release/eye_horus.exe --field check
       - run: cpack --config build/windows-full/CPackConfig.cmake -G ZIP -C Release -B dist
+      - name: Installer
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item dist/*.zip) -DestinationPath payload
+          $source = (Get-ChildItem payload -Directory)[0].FullName
+          $version = (Get-Item $source).Name -replace '^EyeHorus-(.*)-windows-x64$', '$1'
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DSource=$source" "/DOutput=$PWD/dist" "/DVersion=$version" packaging/windows/eye-horus.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: EyeHorus-windows-full
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.exe
   windows-capture:
     # Real capture with the driver that is part of Windows; Npcap is not installed here.
     needs: full-windows
@@ -142,3 +172,96 @@ jobs:
         run: |
           Expand-Archive (Get-Item package/*.zip) -DestinationPath app
           ./tests/lab/windows_capture.ps1 (Get-ChildItem app -Recurse -Filter eye_horus.exe).FullName
+      - name: Installer
+        shell: pwsh
+        run: ./tests/package/windows_installer.ps1 (Get-Item package/*-setup.exe).FullName
+      - name: SNMPv2c and SNMPv3 against a simulated switch
+        shell: pwsh
+        run: |
+          python -m pip install --quiet snmpsim==1.3.0 cryptography
+          python tests/package/snmp_client.py (Get-ChildItem app -Recurse -Filter eye_horus.exe).FullName
+
+  package-linux:
+    # Built on an old C library (2.28) so that it runs on every newer distribution.
+    runs-on: ubuntu-latest
+    container: almalinux:8
+    env:
+      VCPKG_ROOT: /opt/vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: /opt/vcpkg-cache
+      VCPKG_DISABLE_METRICS: 1
+    steps:
+      - name: Tools
+        run: |
+          dnf install -y -q dnf-plugins-core
+          dnf config-manager --set-enabled powertools
+          dnf install -y -q gcc-toolset-13-gcc-c++ gcc-toolset-13-libstdc++-devel cmake ninja-build make git perl-core \
+            perl-IPC-Cmd kernel-headers flex bison curl zip unzip tar rpm-build file diffutils python3
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: /opt/vcpkg-cache
+          key: vcpkg-linux-package-v1
+      - name: Build and test
+        run: |
+          git clone --quiet --depth 1 --branch 2026.10.16 https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics > /dev/null
+          source /opt/rh/gcc-toolset-13/enable
+          packaging/linux/build.sh dist
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EyeHorus-linux-packages
+          path: dist/*
+  test-linux-package:
+    needs: package-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:20.04', 'ubuntu:24.04', 'debian:12', 'almalinux:8', 'fedora:latest']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: EyeHorus-linux-packages
+          path: dist
+      - name: Clean ${{ matrix.image }}
+        run: docker run --rm -v "$PWD:/w:ro" ${{ matrix.image }} sh /w/tests/package/linux_package.sh /w/dist
+  lab-linux-package:
+    needs: package-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: EyeHorus-linux-packages
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y lldpd snmpd iproute2 ./dist/*.deb
+      - name: Packaged program against real LLDP and SNMP agents
+        run: |
+          sudo aa-teardown || true
+          sudo ./tests/lab/lldp_lab.sh /usr/bin/eye_horus
+
+  release:
+    # A "v*" tag publishes what the jobs above built and tested.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [format, core-linux, full-linux, full-macos, full-windows, windows-capture, test-linux-package, lab-linux-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'EyeHorus-{windows-full,linux-packages}'
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+          kind=()
+          case "$GITHUB_REF_NAME" in *-*) kind=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${kind[@]}" \
+            --title "Eye Horus ${GITHUB_REF_NAME#v}" --notes-file ../docs/RELEASE_NOTES_VI.md ./*

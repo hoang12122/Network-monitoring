@@ -87,7 +87,9 @@ export NETMON_SNMP_COMMUNITY=<ten-rieng>
 
 SNMPv3 dùng `NETMON_SNMP_USER`, `NETMON_SNMP_AUTH` (SHA-256), `NETMON_SNMP_PRIV` (AES-128), và số `3` thay cho `2c`.
 
-Bản Windows và macOS tải sẵn không có SNMP trực tiếp. Hãy lưu kết quả của Net-SNMP rồi nhập vào:
+Trong PowerShell, đặt biến bằng `$env:NETMON_SNMP_COMMUNITY = "<ten-rieng>"` thay cho `export`.
+
+Bản macOS tự build chưa bật SNMP. Hãy lưu kết quả của Net-SNMP rồi nhập vào:
 
 ```
 snmpwalk -On -v2c -c <ten-rieng> 192.168.1.2 1.0.8802.1.1.2 > sw1.txt
@@ -109,6 +111,7 @@ LLDP và CDP không có xác thực, nên một thiết bị có thể tự khai
 |---|---|---|
 | Bắt gói, lưu PCAP | Linux, trên card mạng ảo; `tcpdump` đọc được file | Card mạng vật lý, cổng mirror, macOS |
 | Bắt gói trên Windows không cần Npcap | Máy ảo Windows Server 2022 và 2025 với lưu lượng thật; CI chạy lại bài này (`tests/lab/windows_capture.ps1`) | Windows 10/11, card Wi-Fi, LLDP từ switch thật, Npcap |
+| SNMP v2c và v3 trên Windows | Máy ảo Windows Server 2022 và 2025, đọc một switch mô phỏng (`tests/package/snmp_client.py`) | Switch vật lý |
 | LLDP, CDP, SNMP v2c và v3 | Linux, giữa các tác tử `lldpd` và `snmpd` thật nối bằng dây ảo; CI chạy lại bài này (`tests/lab/lldp_lab.sh`) | Switch vật lý |
 | Wi-Fi | Bộ giải mã trên dữ liệu mẫu; máy không có card trả lời đúng là không có card | Card Wi-Fi thật trên cả ba hệ điều hành |
 | Thanh ghi PHY | Bộ phân tích trên dữ liệu mẫu | Card AR9280 thật |

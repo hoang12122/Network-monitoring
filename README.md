@@ -37,6 +37,13 @@
 | `9` | Nhật ký dài hạn và SLI từng dịch vụ TCP | `OperationsJournal` | SQLite, giao dịch `BEGIN IMMEDIATE`, giữ dữ liệu 90 ngày |
 | `10` | Chẩn đoán mạng, gói tin, SNMP, Wi-Fi, MAC | `NetworkEnvironment`, `PcapInspector`, `SnmpDecoder`, `WifiTelemetry`, `MacResolver` | CIDR, định tuyến, DNS, traceroute, đọc PCAP, bộ đếm RX/TX |
 
+## Tải về và chạy ngay
+
+Vào [trang phát hành](https://github.com/hoang12122/Network-monitoring/releases) và chọn một file, không cần build hay cài thêm thư viện:
+
+- **Windows 10/11:** bộ cài `…-windows-x64-setup.exe`, hoặc `…-windows-x64.zip` (giải nén rồi mở `eye-horus.cmd`).
+- **Linux:** `.deb` (Ubuntu, Debian, Kali), `.rpm` (Fedora, RHEL) rồi gõ `eye-horus`; hoặc `.tar.gz` rồi chạy `./eye-horus.sh`.
+
 ## Cài đặt và chạy thử
 
 Máy chỉ cần `Git`, trình biên dịch `C++17` (`GCC 11+`, `Clang 14+` hoặc `MSVC`),
@@ -286,6 +293,10 @@ It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), nat
 | `8` | Automatic monitoring every 5/15/30/60 s with six health states | `MonitoringScheduler`, `HealthEvaluator` | Background worker with `std::condition_variable`, mean/P95 RTT, jitter, loss |
 | `9` | Long-term journal and per-service TCP SLI | `OperationsJournal` | SQLite, `BEGIN IMMEDIATE` transactions, 90-day retention |
 | `10` | Network, packet, SNMP, Wi-Fi, and MAC diagnostics | `NetworkEnvironment`, `PcapInspector`, `SnmpDecoder`, `WifiTelemetry`, `MacResolver` | CIDR, routes, DNS, traceroute, PCAP reader, RX/TX counters |
+
+## Download and run
+
+Pick a file from the [releases page](https://github.com/hoang12122/Network-monitoring/releases); nothing else has to be installed. Windows: the `-setup.exe` installer, or the `.zip` and its `eye-horus.cmd`. Linux: `.deb` or `.rpm`, then `eye-horus`; or the `.tar.gz`, then `./eye-horus.sh`.
 
 ## Build and run
 

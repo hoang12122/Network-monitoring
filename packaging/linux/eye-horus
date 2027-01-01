@@ -1,0 +1,9 @@
+#!/bin/sh
+# Opens the Eye Horus dashboard with a data directory of its own for each user.
+set -e
+data="${XDG_DATA_HOME:-$HOME/.local/share}/eye-horus"
+if [ ! -e "$data/devices.csv" ]; then
+    mkdir -p "$data"
+    cp /usr/share/eye-horus/devices.csv "$data/devices.csv"
+fi
+exec /usr/bin/eye_horus --dashboard --data-dir "$data" "$@"

@@ -19,7 +19,9 @@ Eye Horus 2.0 is merged into `main`. Checks on physical hardware (Wi-Fi adapters
 - RSSI and frequency on Windows, noise floor and receive rate on Linux, frequency on macOS.
 - Packet capture on Windows without installing anything, through the built-in Packet Monitor (Windows 10 2004 or later, Administrator). Npcap is used when present.
 - RF screen: nearby access points (`S` scans) and the physical link map (`3`).
-- CI for Core and Full builds on Linux, macOS and Windows, with packaged downloads.
+- Packages that run without installing anything else: a Windows installer and ZIP, and `.deb`, `.rpm` and `.tar.gz` for Linux. CI installs and runs them on clean systems.
+- SNMPv2c and SNMPv3 queries in the Windows build.
+- CI for Core and Full builds on Linux, macOS and Windows.
 
 ### Fixed
 - SLI error budget was not exactly zero on ARM64 and newer x86-64 builds.

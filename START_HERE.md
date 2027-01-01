@@ -54,7 +54,13 @@ Cả hai preset đặt PCAP OFF để dễ kiểm thử không phụ thuộc SDK
 cpack --config build/windows-full/CPackConfig.cmake -C Release -G ZIP -B dist
 ```
 
-Thay đường dẫn build theo preset đã thành công. CPack xuất một executable chính cùng tài liệu và fixture. Không phải installer tự chứa toàn bộ runtime/SDK; chạy trên máy có thư viện cần thiết. Các target cũ còn để tương thích test, không đóng gói riêng.
+Thay đường dẫn build theo preset đã thành công. CPack xuất một executable chính cùng tài liệu và fixture. Gói tạo theo cách này trên Linux vẫn cần thư viện của máy build.
+
+Các gói phát hành (chạy được ngay, không cần thư viện ngoài) do CI tạo:
+
+- Linux: `VCPKG_ROOT=<vcpkg> packaging/linux/build.sh dist` tạo `.tar.gz`, `.deb` và `.rpm`. Chạy trên máy có glibc cũ nhất mà bạn muốn hỗ trợ; CI dùng AlmaLinux 8 (glibc 2.28).
+- Windows: job `full-windows` trong `.github/workflows/ci.yml` build Net-SNMP tĩnh (`packaging/net-snmp/build.ps1`), tạo `.zip`, rồi tạo bộ cài bằng Inno Setup (`packaging/windows/eye-horus.iss`).
+- Đẩy tag `v*` lên GitHub thì CI build, thử các gói rồi tạo trang phát hành.
 
 ## Dùng với thiết bị thật
 

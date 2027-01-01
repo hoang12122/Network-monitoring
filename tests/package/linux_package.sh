@@ -1,0 +1,49 @@
+#!/bin/sh
+# Runs inside a clean distribution, without compiler or libraries of ours.
+# Usage: linux_package.sh <directory with the .tar.gz, .deb and .rpm>
+set -eu
+dist=$(cd "$1" && pwd)
+fail() { echo "FAIL: $1"; exit 1; }
+try() { # program
+    "$1" --version
+    "$1" --demo > /dev/null || fail "$1 --demo"
+    "$1" --dashboard --smoke || fail "$1 --smoke"
+    "$1" --field check | tee /tmp/check.txt
+    grep -q 'Packet capture: [1-9]' /tmp/check.txt || fail "no capture interface"
+    "$1" --ops --help | grep -q snmp || fail "$1 --ops"
+}
+screen() { # command, file: opens the dashboard in a terminal for a few seconds
+    if ! command -v script > /dev/null; then echo "(no script command: dashboard not opened)"; return; fi
+    TERM=xterm-256color script -qec "stty rows 45 cols 150; timeout -s TERM 4 $1" "$2" \
+        < /dev/null > /dev/null 2>&1 || true
+    grep -q 'Cloudflare' "$2" || fail "dashboard of $1 does not show the sample devices"
+    echo "dashboard OK: $1"
+}
+
+mkdir /tmp/portable
+tar xzf "$dist"/*.tar.gz -C /tmp/portable --strip-components=1
+ldd /tmp/portable/bin/eye_horus
+ldd /tmp/portable/bin/eye_horus | grep -q 'not found' && fail "missing library"
+ldd /tmp/portable/bin/eye_horus | grep -Eq 'libstdc|ssl|crypto|pcap|snmp|sqlite' && fail "library not built in"
+ls /tmp/portable/licenses
+try /tmp/portable/bin/eye_horus
+screen /tmp/portable/eye-horus.sh /tmp/portable.txt
+
+if command -v dpkg > /dev/null; then
+    dpkg -i "$dist"/*.deb
+    remove='dpkg -r eye-horus'
+else
+    rpm -i "$dist"/*.rpm
+    remove='rpm -e eye-horus'
+fi
+cd /
+try eye_horus
+export HOME=/tmp/home
+mkdir "$HOME"
+screen eye-horus /tmp/system.txt
+if command -v script > /dev/null; then
+    test -s "$HOME/.local/share/eye-horus/devices.csv" || fail "no data directory for the user"
+fi
+$remove
+[ -e /usr/bin/eye_horus ] && fail "program left after removal"
+echo "PACKAGE OK"

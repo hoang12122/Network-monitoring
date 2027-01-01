@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Eye Horus
+Comment=Network monitoring
+Comment[vi]=Giám sát mạng
+Exec=eye-horus
+Icon=utilities-system-monitor
+Terminal=true
+Categories=System;Network;Monitor;
