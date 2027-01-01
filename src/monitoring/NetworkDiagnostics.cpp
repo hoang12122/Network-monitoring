@@ -11,10 +11,13 @@
 #include <sstream>
 #include <utility>
 #if defined(_WIN32)
-#include <icmpapi.h>
-#include <iphlpapi.h>
 #include <winsock2.h>
+
 #include <ws2tcpip.h>
+
+#include <iphlpapi.h>
+
+#include <icmpapi.h>
 #else
 #include <arpa/inet.h>
 #include <sys/select.h>

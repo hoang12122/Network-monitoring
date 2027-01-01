@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+
 #include <objbase.h>
 #include <setupapi.h>
 #include <wlanapi.h>

@@ -24,9 +24,11 @@
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #elif defined(_WIN32)
-#include <iphlpapi.h>
 #include <winsock2.h>
+
 #include <ws2tcpip.h>
+
+#include <iphlpapi.h>
 #endif
 namespace eyehorus {
 std::vector<MacEvidence> normalizeNeighbors(const std::vector<CachedNeighbor>& rows, unsigned index,

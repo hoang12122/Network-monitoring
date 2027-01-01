@@ -7,6 +7,7 @@
 
 #if defined(_WIN32)
 #include <winsock2.h>
+
 #include <ws2tcpip.h>
 #if defined(_MSC_VER)
 #pragma comment(lib, "ws2_32.lib")

@@ -6,10 +6,13 @@
 #include <sstream>
 #include <thread>
 #if defined(_WIN32)
-#include <iphlpapi.h>
-#include <netioapi.h>
 #include <winsock2.h>
+
 #include <ws2tcpip.h>
+
+#include <iphlpapi.h>
+
+#include <netioapi.h>
 #elif defined(__APPLE__)
 #include <ifaddrs.h>
 #include <net/if.h>
