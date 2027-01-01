@@ -31,8 +31,19 @@ public:
     }
     std::vector<std::string> describe() const;
 };
+// Totals of one interface since it came up, read without waiting.
+class InterfaceCounters {
+public:
+    std::string name;  // stable key, the same as in interfaces()
+    std::string label; // what the user calls it; equal to name where the OS has no other
+    std::uint64_t rx = 0, tx = 0, rxErrors = 0, txErrors = 0, rxPackets = 0, txPackets = 0;
+};
 class TrafficCounters {
 public:
+    static std::vector<InterfaceCounters> snapshot();
+    // Difference of two readings; error() is set after a counter reset.
+    static CounterWindow between(const InterfaceCounters& before, const InterfaceCounters& after,
+                                 std::uint64_t durationMs);
     static std::vector<std::string> interfaces();
     static CounterWindow sample(const std::string& name, unsigned milliseconds = 5000);
 };

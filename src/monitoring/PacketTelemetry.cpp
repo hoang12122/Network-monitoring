@@ -425,6 +425,9 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
     // Bounded transient bytes; enough for standard Ethernet and some L7 envelopes.
     constexpr std::size_t snaplen = 2048;
     const std::uint64_t frameLimit = options.frameLimit;
+    const auto running = [&] {
+        return std::chrono::steady_clock::now() < end && !(options.stopped && options.stopped());
+    };
     const auto accept = [&](const unsigned char* bytes, std::size_t captured, std::size_t wire,
                             int link, std::uint64_t micros) {
         // The fallback below has no kernel filter, so discovery frames are selected here too.
@@ -441,6 +444,13 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
     if (!npcapReady()) {
         report.error_ = PacketMonitor::capture(name, options, accept, report.source_);
         report.durationMs_ = std::uint64_t{options.seconds} * 1000U;
+        if (options.stopped && options.stopped()) {
+            report.durationMs_ = std::min(
+                report.durationMs_,
+                static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                               std::chrono::steady_clock::now() - start)
+                                               .count()));
+        }
         if (report.error_.empty() && report.frames_ >= frameLimit) {
             report.error_ = "Frame limit reached; capture stopped early";
         }
@@ -484,7 +494,7 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
             return report;
         }
     }
-    while (std::chrono::steady_clock::now() < end && report.frames_ < frameLimit) {
+    while (running() && report.frames_ < frameLimit) {
         pcap_pkthdr* hdr = nullptr;
         const unsigned char* data = nullptr;
         const int r = pcap_next_ex(handle.get(), &hdr, &data);
@@ -541,7 +551,7 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
         }
     }
     std::array<unsigned char, snaplen> buf{};
-    while (std::chrono::steady_clock::now() < end && report.frames_ < frameLimit) {
+    while (running() && report.frames_ < frameLimit) {
         pollfd pfd{};
         pfd.fd = fd;
         pfd.events = POLLIN;
@@ -576,7 +586,7 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
         report.dropped_ = stats.tp_drops;
     }
 #else
-    (void)end;
+    (void)running;
     (void)snaplen;
     (void)frameLimit;
     (void)accept;

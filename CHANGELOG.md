@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Graphical interface (`eye_horus --gui`): live traffic charts, devices, alerts, network map, packet capture with PCAP download, Wi-Fi, diagnostics and the security assistant, in Vietnamese and English. It opens in a window of its own or in the browser and answers this computer only. See `docs/GUI_VI.md`.
+- View-only access from the internet through a Cloudflare Tunnel, on a temporary address or an own domain. Each invited person has a code that can be withdrawn.
+
+### Changed
+- The packaged launchers open the graphical interface. The terminal interface stays available with `--terminal` and is used when there is no desktop.
+- "Eye Horus (Administrator)" on Windows opens the graphical interface; `eye-horus-admin.cmd --prompt` still opens a command window.
+
 ## [2.0.0-rc15] - 2027-01-01
 
 Eye Horus 2.0 is merged into `main`. Checks on physical hardware (Wi-Fi adapters, lab switches, RF registers) and an independent audit are still pending, so this stays a release candidate.

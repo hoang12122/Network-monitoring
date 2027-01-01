@@ -59,3 +59,8 @@ data/events.csv
 *.pcap
 *.pcapng
 !tests/eye_horus/mac_sample.pcap
+
+# Secrets and session of the graphical interface
+data/gui-session*
+data/share.conf*
+data/cloudflared.yml

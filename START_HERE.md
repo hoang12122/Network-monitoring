@@ -17,7 +17,7 @@ ctest --preset windows-core
 ./build/windows-core/Release/eye_horus.exe --demo
 ```
 
-Nếu dùng vcpkg, thay dòng configure đầu tiên bằng `cmake --preset windows-core -DCMAKE_TOOLCHAIN_FILE="D:/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static`. Thay `windows-core` bằng `windows-full` trong cả ba lệnh để build Full. Chỉ Full mới có `--dashboard`. Để chạy GUI: `./build/windows-full/Release/eye_horus.exe --dashboard`.
+Nếu dùng vcpkg, thay dòng configure đầu tiên bằng `cmake --preset windows-core -DCMAKE_TOOLCHAIN_FILE="D:/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static`. Thay `windows-core` bằng `windows-full` trong cả ba lệnh để build Full. Chỉ Full mới có `--dashboard`. Giao diện đồ họa: `./build/windows-full/Release/eye_horus.exe --gui`; trong terminal: `--dashboard`.
 
 Không dùng thư mục build từ ZIP/RAR cũ. Nếu đã cấu hình sai generator, dùng thư mục build mới hoặc xóa riêng thư mục build đã xác minh không chứa source/dữ liệu cần giữ. Không xóa source hay `.git`.
 
@@ -32,7 +32,7 @@ ctest --preset unix-core
 ./build/unix-core/eye_horus --demo
 ```
 
-`unix-full` cùng quy trình nếu có dependency. `--dashboard` chạy GUI terminal FTXUI.
+`unix-full` cùng quy trình nếu có dependency. `--gui` mở giao diện đồ họa (có cả trong Core, xem [docs/GUI_VI.md](docs/GUI_VI.md)); `--dashboard` chạy giao diện terminal FTXUI.
 
 ## Một chương trình, các chế độ sử dụng
 
@@ -44,7 +44,7 @@ ctest --preset unix-core
 - `eye_horus --dashboard --version`: xác minh Full đã liên kết FTXUI; `--dashboard` mở giao diện.
 - `eye_horus --continuous-replay tests/eye_horus/replay.tsv lab.db lab`: kiểm tra SQLite bằng fixture. Dùng database lab mới.
 
-Các chế độ giám sát chỉ dùng trong môi trường được phép. Tệp devices.csv đi kèm có ba thiết bị mẫu (127.0.0.1, 1.1.1.1, 8.8.8.8); chương trình chỉ đo khi bạn nhấn S hoặc Space. Không có dữ liệu thực tế/credential. Cấp quyền tối thiểu.
+Các chế độ giám sát chỉ dùng trong môi trường được phép. Tệp devices.csv đi kèm có ba thiết bị mẫu (127.0.0.1, 1.1.1.1, 8.8.8.8); giao diện terminal chỉ đo khi bạn nhấn S hoặc Space, giao diện đồ họa tự đo mỗi 15 giây cho đến khi bạn tắt. Không có dữ liệu thực tế/credential. Cấp quyền tối thiểu.
 
 ## Tùy chọn nâng cao và đóng gói
 

@@ -16,8 +16,10 @@ Check ($LASTEXITCODE -eq 0) 'installed program starts'
 Check ($LASTEXITCODE -eq 0) 'installed program works'
 & (Join-Path $folder 'eye-horus.cmd') --version
 Check ($LASTEXITCODE -eq 0) 'launcher works from a folder with spaces'
+& (Join-Path $PSScriptRoot 'gui.ps1') $app
+Check ($LASTEXITCODE -eq 0) 'graphical interface answers'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Eye Horus'
-Check ((Get-ChildItem $menu -Filter *.lnk).Count -eq 2) 'Start menu entries'
+Check ((Get-ChildItem $menu -Filter *.lnk).Count -eq 3) 'Start menu entries'
 
 Add-Content (Join-Path $folder 'data\devices.csv') '4,Mine,192.0.2.1,80,1,kept'
 $p = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER', "/DIR=`"$folder`"" -Wait -PassThru

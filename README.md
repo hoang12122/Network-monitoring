@@ -44,6 +44,10 @@ Vào [trang phát hành](https://github.com/hoang12122/Network-monitoring/releas
 - **Windows 10/11:** bộ cài `…-windows-x64-setup.exe`, hoặc `…-windows-x64.zip` (giải nén rồi mở `eye-horus.cmd`).
 - **Linux:** `.deb` (Ubuntu, Debian, Kali), `.rpm` (Fedora, RHEL) rồi gõ `eye-horus`; hoặc `.tar.gz` rồi chạy `./eye-horus.sh`.
 
+Eye Horus mở giao diện đồ họa trong cửa sổ riêng (hoặc trình duyệt với `--browser`), và có thể chia sẻ cho người được mời xem qua Cloudflare. Hướng dẫn: [docs/GUI_VI.md](docs/GUI_VI.md).
+
+<img alt="Giao diện đồ họa: lưu lượng trực tiếp, độ trễ và tình trạng thiết bị" src="./assets/gui-overview.png" width="100%">
+
 ## Cài đặt và chạy thử
 
 Máy chỉ cần `Git`, trình biên dịch `C++17` (`GCC 11+`, `Clang 14+` hoặc `MSVC`),
@@ -96,7 +100,8 @@ brew install ninja sqlite openssl@3
 cmake --preset unix-full      # macOS: thêm -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
 cmake --build --preset unix-full
 ctest --preset unix-full
-./build/unix-full/eye_horus --dashboard
+./build/unix-full/eye_horus --gui         # graphical interface
+./build/unix-full/eye_horus --dashboard   # inside the terminal
 ```
 
 Trên Windows, cài SDK bằng [vcpkg](https://github.com/microsoft/vcpkg) rồi chạy `BUILD_WINDOWS.cmd`. Hướng dẫn từng bước nằm trong [START_HERE.md](./START_HERE.md).
@@ -135,10 +140,10 @@ Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir 
 - `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
 - Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) khi gặp lỗi quyền `EPERM`/`EACCES`. Trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`.
 
-Các phân hệ miền, đo mạng, quét LAN, cảnh báo và lưu trữ đã hoàn thiện với 66 ca kiểm thử GoogleTest (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20, `mac_cases.cpp`: 3, `wifi_cases.cpp`: 3, `rf_register_cases.cpp`: 5). Cùng các ca CTest cho lõi, SNMP, ICMP và SQLite, bản đầy đủ trên Linux có 177 ca. Phần giao diện `Dashboard` và khởi chạy CLI được kiểm tra qua `netmonitor --smoke`, cùng 1 ca dọn cảnh báo tích hợp trong `scan_alert_cases.cpp`.
+Các phân hệ miền, đo mạng, quét LAN, cảnh báo và lưu trữ đã hoàn thiện với 66 ca kiểm thử GoogleTest (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20, `mac_cases.cpp`: 3, `wifi_cases.cpp`: 3, `rf_register_cases.cpp`: 5). Cùng các ca CTest cho lõi, SNMP, ICMP và SQLite, bản đầy đủ trên Linux có 205 ca. Phần giao diện `Dashboard` và khởi chạy CLI được kiểm tra qua `netmonitor --smoke`, cùng 1 ca dọn cảnh báo tích hợp trong `scan_alert_cases.cpp`.
 Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
 
-### Phím tắt
+### Phím tắt (giao diện terminal)
 
 | Phím | Tác dụng |
 |---|---|
@@ -300,6 +305,8 @@ It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), nat
 
 Pick a file from the [releases page](https://github.com/hoang12122/Network-monitoring/releases); nothing else has to be installed. Windows: the `-setup.exe` installer, or the `.zip` and its `eye-horus.cmd`. Linux: `.deb` or `.rpm`, then `eye-horus`; or the `.tar.gz`, then `./eye-horus.sh`.
 
+A graphical interface opens in a window of its own (or in the browser with `--browser`). It can be shown to invited people online through a Cloudflare Tunnel, view only. Details: [docs/GUI_VI.md](docs/GUI_VI.md) (Vietnamese).
+
 ## Build and run
 
 Requires `Git`, a `C++17` compiler (`GCC 11+`, `Clang 14+`, or `MSVC`),
@@ -352,7 +359,8 @@ brew install ninja sqlite openssl@3
 cmake --preset unix-full      # macOS: add -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
 cmake --build --preset unix-full
 ctest --preset unix-full
-./build/unix-full/eye_horus --dashboard
+./build/unix-full/eye_horus --gui         # graphical interface
+./build/unix-full/eye_horus --dashboard   # inside the terminal
 ```
 
 On Windows, install the SDKs with [vcpkg](https://github.com/microsoft/vcpkg) and run `BUILD_WINDOWS.cmd`; see [START_HERE.md](./START_HERE.md).
@@ -391,7 +399,7 @@ Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `
 - `--smoke`: runs a fast non-interactive check using `SimulationMonitor`.
 - OS ICMP permissions: Windows uses `IcmpSendEcho` (no Administrator privileges needed); Linux and macOS try `SOCK_RAW` first and automatically fall back to unprivileged `SOCK_DGRAM` (`IPPROTO_ICMP`) when `EPERM`/`EACCES` occurs (on Linux hosts where `ping_group_range` blocks `SOCK_DGRAM`, grant capability with `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
-Domain, probe, scanner, alert, and storage modules are covered by 66 GoogleTest cases (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20, `mac_cases.cpp`: 3, `wifi_cases.cpp`: 3, `rf_register_cases.cpp`: 5); with the core, SNMP, ICMP, and SQLite checks, the full Linux build runs 177 CTest cases. `Dashboard` and CLI startup (`TV1`) are verified via `netmonitor --smoke` (and one cleanup integration test in `scan_alert_cases.cpp`).
+Domain, probe, scanner, alert, and storage modules are covered by 66 GoogleTest cases (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20, `mac_cases.cpp`: 3, `wifi_cases.cpp`: 3, `rf_register_cases.cpp`: 5); with the core, SNMP, ICMP, and SQLite checks, the full Linux build runs 205 CTest cases. `Dashboard` and CLI startup (`TV1`) are verified via `netmonitor --smoke` (and one cleanup integration test in `scan_alert_cases.cpp`).
 In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, run `CMake: Configure` first, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to run `CMake: Build (Debug)`.
 
 ### Keyboard shortcuts

@@ -164,6 +164,7 @@ public:
     bool discoveryOnly = false; // keep LLDP and CDP frames only
     std::uint64_t frameLimit = 100000;
     Sink sink;
+    std::function<bool()> stopped; // optional; polled while capturing, true ends it early
 };
 class CaptureInterface {
 public:
@@ -223,6 +224,13 @@ public:
     bool active() const;
 };
 
+// Stored RX/TX bytes of one interface window, ended at ts.
+class CounterPoint {
+public:
+    std::int64_t ts = 0; // UTC seconds
+    std::uint64_t durationMs = 0, rx = 0, tx = 0;
+};
+
 enum class HistoryStatus { Ok, Empty, Invalid, Unavailable, ReadError };
 class HistoryResult {
 public:
@@ -256,6 +264,10 @@ public:
                                                       const std::string& ip, unsigned days = 30);
     static std::string recordCounters(const std::string& dataDir, const std::string& interfaceName,
                                       const CounterWindow& window);
+    // Oldest first; empty without SQLite or stored windows.
+    static std::vector<CounterPoint> counterHistory(const std::string& dataDir,
+                                                    const std::string& interfaceName,
+                                                    std::uint64_t seconds);
     static std::string recordTraffic(const std::string& dataDir, const std::string& interfaceName,
                                      const CaptureReport& report);
     static std::vector<std::string> trafficHistory(const std::string& dataDir,

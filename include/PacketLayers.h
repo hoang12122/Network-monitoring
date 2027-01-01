@@ -93,6 +93,9 @@ public:
         return layer2_ + layer3_ + layer4_;
     }
     std::string neighborMac() const;
+    // Empty for frames without an IP header.
+    std::string sourceAddress() const;
+    std::string destinationAddress() const;
     std::vector<std::string> describe() const;
 };
 class PacketLayers {

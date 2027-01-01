@@ -37,4 +37,5 @@ public:
     void loadRecords(const std::vector<AlertRecord>& records);
     bool removeByIp(const std::string& ipAddress);
     void clear();
+    std::size_t removeResolved();
 };

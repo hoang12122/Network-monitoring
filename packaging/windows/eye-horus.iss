@@ -19,6 +19,8 @@ OutputBaseFilename=EyeHorus-{#Version}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=Eye Horus
+UninstallDisplayIcon={app}\eye-horus.ico
+SetupIconFile={#Source}\eye-horus.ico
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"
@@ -28,9 +30,11 @@ Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "\data\*"; Flags: recursesubd
 Source: "{#Source}\data\devices.csv"; DestDir: "{app}\data"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
-Name: "{group}\Eye Horus"; Filename: "{app}\eye-horus.cmd"; WorkingDir: "{app}"
-Name: "{group}\Eye Horus (Administrator)"; Filename: "{app}\eye-horus-admin.cmd"; WorkingDir: "{app}"
-Name: "{autodesktop}\Eye Horus"; Filename: "{app}\eye-horus.cmd"; WorkingDir: "{app}"; Tasks: desktopicon
+; The command window behind the interface starts minimised.
+Name: "{group}\Eye Horus"; Filename: "{app}\eye-horus.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\eye-horus.ico"; Flags: runminimized
+Name: "{group}\Eye Horus (browser)"; Filename: "{app}\eye-horus.cmd"; Parameters: "--browser"; WorkingDir: "{app}"; IconFilename: "{app}\eye-horus.ico"; Flags: runminimized
+Name: "{group}\Eye Horus (Administrator)"; Filename: "{app}\eye-horus-admin.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\eye-horus.ico"
+Name: "{autodesktop}\Eye Horus"; Filename: "{app}\eye-horus.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\eye-horus.ico"; Flags: runminimized; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\eye-horus.cmd"; Description: "{cm:LaunchProgram,Eye Horus}"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{app}\eye-horus.cmd"; Description: "{cm:LaunchProgram,Eye Horus}"; Flags: postinstall nowait skipifsilent shellexec runminimized

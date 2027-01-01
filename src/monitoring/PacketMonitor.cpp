@@ -394,7 +394,10 @@ std::string PacketMonitor::capture(const std::string& name, const CaptureOptions
         return "Packet Monitor could not start (pktmon status shows its state)";
     }
     recording = true;
-    std::this_thread::sleep_for(std::chrono::seconds(options.seconds));
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(options.seconds);
+    while (std::chrono::steady_clock::now() < end && !(options.stopped && options.stopped())) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
     if (!session.stop()) {
         return "Packet Monitor did not stop cleanly";
     }

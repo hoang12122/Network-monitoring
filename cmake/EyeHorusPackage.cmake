@@ -22,6 +22,31 @@ if(TARGET netmonitor_core)
     target_link_libraries(eye_horus PRIVATE netmonitor_core)
     target_compile_definitions(eye_horus PRIVATE EYE_HORUS_EMBEDDED_OPS=1)
 endif()
+# Graphical interface in the browser; the files of web/ become part of the program.
+if(TARGET netmonitor_core)
+    set(_eye_horus_web ${CMAKE_CURRENT_BINARY_DIR}/WebAssets.cpp)
+    set(_eye_horus_web_files)
+    foreach(_file index.html login.html style.css charts.js app.js logo.svg)
+        list(APPEND _eye_horus_web_files ${CMAKE_CURRENT_SOURCE_DIR}/web/${_file})
+    endforeach()
+    add_custom_command(OUTPUT ${_eye_horus_web}
+        COMMAND ${CMAKE_COMMAND} "-DFILES=${_eye_horus_web_files}" -DOUTPUT=${_eye_horus_web}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedWeb.cmake
+        DEPENDS ${_eye_horus_web_files} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedWeb.cmake
+        VERBATIM)
+    add_library(eye_horus_web STATIC
+        src/eye_horus/HttpServer.cpp src/eye_horus/TrafficRecorder.cpp
+        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp
+        src/eye_horus/LocalPrograms.cpp src/eye_horus/OnlineShare.cpp ${_eye_horus_web})
+    target_link_libraries(eye_horus_web PUBLIC netmonitor_core eye_horus_layer2)
+    if(WIN32)
+        target_compile_definitions(eye_horus_web PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
+        target_link_libraries(eye_horus_web PRIVATE ws2_32 shell32)
+    endif()
+    netmon_apply_warnings(eye_horus_web)
+    target_sources(eye_horus PRIVATE src/eye_horus/WebMain.cpp)
+    target_link_libraries(eye_horus PRIVATE eye_horus_web)
+endif()
 if(TARGET netmonitor)
     target_sources(eye_horus PRIVATE src/main.cpp src/ui/Dashboard.cpp)
     target_link_libraries(eye_horus PRIVATE ftxui::component)
@@ -39,6 +64,7 @@ install(TARGETS ${_eye_horus_targets} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR
 if(NETMON_SYSTEM_PACKAGE)
     install(PROGRAMS packaging/linux/eye-horus DESTINATION bin)
     install(FILES packaging/linux/eye-horus.desktop DESTINATION share/applications)
+    install(FILES web/logo.svg DESTINATION share/icons/hicolor/scalable/apps RENAME eye-horus.svg)
     install(FILES data/devices.csv DESTINATION share/eye-horus)
     install(FILES docs/RUN_PACKAGE.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
     set(_eye_horus_licenses ${CMAKE_INSTALL_DOCDIR}/licenses)
@@ -48,6 +74,7 @@ else()
     install(FILES data/devices.csv DESTINATION data)
     if(WIN32)
         install(FILES packaging/windows/eye-horus.cmd packaging/windows/eye-horus-admin.cmd
+                      packaging/windows/eye-horus.ico
                 DESTINATION .)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET netmonitor)
         install(PROGRAMS packaging/linux/eye-horus.sh DESTINATION .)
@@ -73,7 +100,7 @@ if(TARGET netmonitor AND NETMON_BUILD_TESTS)
     add_test(NAME unified_dashboard_version COMMAND eye_horus --dashboard --version)
     set_tests_properties(unified_dashboard_version PROPERTIES PASS_REGULAR_EXPRESSION "Eye Horus" TIMEOUT 10)
 endif()
-foreach(_doc LICENSE README.md docs/FIELD_GUIDE_VI.md docs/TOOL_ASSISTANT_VI.md docs/EYE_HORUS_RC8.md docs/EYE_HORUS_RC9.md docs/EYE_HORUS_RC10.md docs/EYE_HORUS_RC11.md docs/EYE_HORUS_RC12.md docs/EYE_HORUS_RC13.md docs/EYE_HORUS_RC14.md docs/ACCEPTANCE_RC14.md tests/eye_horus/replay.tsv tests/eye_horus/replay_continue.tsv tests/eye_horus/mac_evidence.tsv tests/eye_horus/mac_sample.pcap)
+foreach(_doc LICENSE README.md docs/GUI_VI.md docs/FIELD_GUIDE_VI.md docs/TOOL_ASSISTANT_VI.md docs/EYE_HORUS_RC8.md docs/EYE_HORUS_RC9.md docs/EYE_HORUS_RC10.md docs/EYE_HORUS_RC11.md docs/EYE_HORUS_RC12.md docs/EYE_HORUS_RC13.md docs/EYE_HORUS_RC14.md docs/ACCEPTANCE_RC14.md tests/eye_horus/replay.tsv tests/eye_horus/replay_continue.tsv tests/eye_horus/mac_evidence.tsv tests/eye_horus/mac_sample.pcap)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_doc}")
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/${_doc}" DESTINATION ${CMAKE_INSTALL_DOCDIR})
     endif()
@@ -93,7 +120,7 @@ set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/hoang12122/Network-monitoring
 set(CPACK_PACKAGE_VERSION "${NETMON_RELEASE_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "EyeHorus-${NETMON_RELEASE_VERSION}-${_eye_horus_system}-${_eye_horus_processor}")
 set(CPACK_GENERATOR "ZIP;TGZ")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Network monitoring in the terminal (release candidate)")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Network monitoring with a graphical interface (release candidate)")
 set(CPACK_STRIP_FILES ON)
 # "~" sorts a candidate before the final release.
 string(REPLACE "-" "~" _eye_horus_ordered "${NETMON_RELEASE_VERSION}")
@@ -102,11 +129,13 @@ set(CPACK_DEBIAN_PACKAGE_SECTION net)
 # Build machines without dpkg cannot work this out; CPack would leave it empty.
 set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE amd64)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6 (>= 2.28)")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "ca-certificates")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "ca-certificates, xdg-utils")
 set(CPACK_RPM_PACKAGE_VERSION "${_eye_horus_ordered}")
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-only")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Internet")
-set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/share/applications)
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/share/applications
+    /usr/share/icons /usr/share/icons/hicolor /usr/share/icons/hicolor/scalable
+    /usr/share/icons/hicolor/scalable/apps)
 include(CPack)
 
 # Real controller integration gate, only in a complete checkout.
@@ -133,4 +162,17 @@ if(TARGET netmonitor_core AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     endforeach()
     add_test(NAME advisor_tools COMMAND eye_horus --advisor tools --en)
     set_tests_properties(advisor_tools PROPERTIES PASS_REGULAR_EXPRESSION "suricata" TIMEOUT 15)
+endif()
+
+# Graphical interface.
+if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
+    add_executable(eye_horus_web_checks tests/eye_horus/WebCases.cpp)
+    target_link_libraries(eye_horus_web_checks PRIVATE eye_horus_web)
+    netmon_apply_warnings(eye_horus_web_checks)
+    foreach(case json requests access devices traffic journal capture server share child)
+        add_test(NAME web_${case} COMMAND eye_horus_web_checks ${case})
+        set_tests_properties(web_${case} PROPERTIES TIMEOUT 30)
+    endforeach()
+    add_test(NAME web_help COMMAND eye_horus --gui --help)
+    set_tests_properties(web_help PROPERTIES PASS_REGULAR_EXPRESSION "--no-open" TIMEOUT 15)
 endif()

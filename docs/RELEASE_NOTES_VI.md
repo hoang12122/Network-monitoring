@@ -8,7 +8,7 @@ Tải một file rồi chạy, không cần build và không cần cài thêm th
 | Fedora, RHEL/AlmaLinux/Rocky 8+ | `EyeHorus-…-linux-x64.rpm`, cài bằng `sudo dnf install ./<tên file>` |
 | Linux khác (glibc 2.28+) | `EyeHorus-…-linux-x64.tar.gz`, giải nén rồi chạy `./eye-horus.sh` |
 
-Trên Linux, sau khi cài hãy gõ `eye-horus` để mở giao diện.
+Trên Linux, sau khi cài hãy gõ `eye-horus` để mở giao diện đồ họa. Cách dùng và cách cho người khác xem online: [docs/GUI_VI.md](https://github.com/hoang12122/Network-monitoring/blob/main/docs/GUI_VI.md).
 
 File cho Windows chưa có chữ ký số nên SmartScreen có thể cảnh báo: chọn **More info**, rồi **Run anyway**. Bạn có thể đối chiếu file với `SHA256SUMS.txt`.
 

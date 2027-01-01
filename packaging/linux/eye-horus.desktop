@@ -3,7 +3,14 @@ Type=Application
 Name=Eye Horus
 Comment=Network monitoring
 Comment[vi]=Giám sát mạng
-Exec=eye-horus
-Icon=utilities-system-monitor
-Terminal=true
+Exec=eye-horus --gui
+Icon=eye-horus
+Terminal=false
+StartupWMClass=eye-horus
 Categories=System;Network;Monitor;
+Actions=browser;
+
+[Desktop Action browser]
+Name=Open in the browser
+Name[vi]=Mở trong trình duyệt
+Exec=eye-horus --browser

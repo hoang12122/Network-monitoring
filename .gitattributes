@@ -34,3 +34,4 @@ CMakeLists.txt text eol=lf
 *.pcap binary
 *.pcapng binary
 *.gif binary
+*.ico binary

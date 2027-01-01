@@ -1,9 +1,18 @@
 #!/bin/sh
-# Opens the Eye Horus dashboard with a data directory of its own for each user.
+# Opens Eye Horus with a data directory of its own for each user.
+# eye-horus              window of its own; the terminal interface when there is no desktop
+# eye-horus --browser    the same interface in the usual browser
+# eye-horus --terminal   the interface inside the terminal
 set -e
 data="${XDG_DATA_HOME:-$HOME/.local/share}/eye-horus"
 if [ ! -e "$data/devices.csv" ]; then
     mkdir -p "$data"
     cp /usr/share/eye-horus/devices.csv "$data/devices.csv"
 fi
-exec /usr/bin/eye_horus --dashboard --data-dir "$data" "$@"
+mode=--gui
+case "${1:-}" in
+    --terminal) mode=--dashboard; shift ;;
+    --gui) shift ;;
+    "") [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || mode=--dashboard ;;
+esac
+exec /usr/bin/eye_horus $mode --data-dir "$data" "$@"

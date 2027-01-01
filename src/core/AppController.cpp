@@ -682,6 +682,17 @@ std::vector<NetworkDevice> AppController::searchDevices(const std::string& query
     return deviceManager_.search(query);
 }
 
+std::size_t AppController::clearResolvedAlerts() {
+    std::size_t removed = 0;
+    {
+        std::lock_guard<std::mutex> lock(controllerMutex_);
+        removed = alertManager_.removeResolved();
+        syncStateLocked("Removed " + std::to_string(removed) + " resolved alert(s).");
+    }
+    notifyUi();
+    return removed;
+}
+
 void AppController::refreshState() {
     {
         std::lock_guard<std::mutex> lock(controllerMutex_);
