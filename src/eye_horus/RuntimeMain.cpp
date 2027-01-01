@@ -76,7 +76,7 @@ int demo() {
     r.wifi({w}, 100);
     w.setBssid("fixture-b");
     const auto events = r.wifi({w}, 104);
-    std::cout << "Eye Horus 2.0.0 RC14 Unified - SYNTHETIC LAB DATA (no network traffic)\n";
+    std::cout << "Eye Horus 2.0.0 RC15 - SYNTHETIC LAB DATA (no network traffic)\n";
     std::cout << "completed=" << first.completed + second.completed
               << " failed=" << first.failed + second.failed << '\n';
     for (const auto& e : events) {
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
             if (arg == "--wifi-local")
                 return localWifi();
             if (arg == "--version") {
-                std::cout << "Eye Horus 2.0.0 RC14 Unified\n";
+                std::cout << "Eye Horus 2.0.0 RC15\n";
                 return 0;
             }
         }
@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
             return replayFile(argv[2], std::cout);
         if (argc == 3 && std::string(argv[1]) == "--inspect-pcap")
             return netops::PcapInspector::inspectFile(argv[2], std::cout) ? 0 : 2;
-        std::cout << "Eye Horus RC14 unified local application\nUsage: eye_horus --demo | --replay "
+        std::cout << "Eye Horus RC15 local application\nUsage: eye_horus --demo | --replay "
                      "<TSV> | --wifi-local | --inspect-pcap <authorized file> | --version\nNo "
                      "remote listener. Demo is synthetic.\n  --check --help (offline diagnosis)\n  "
                      "--admin --help (synthetic management)\n";

@@ -19,11 +19,11 @@ int eyeHorusCheckMain(int argc, char** argv) {
 int main(int argc, char** argv) {
 #endif
     if (argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "Eye Horus 2.0.0 RC14 Unified\n";
+        std::cout << "Eye Horus 2.0.0 RC15\n";
         return 0;
     }
     if (argc != 6 || std::string(argv[1]) != "--diagnose") {
-        std::cout << "Eye Horus RC14 Unified - offline rule evaluation\nUsage: eye_horus --check "
+        std::cout << "Eye Horus RC15 - offline rule evaluation\nUsage: eye_horus --check "
                      "--diagnose LOSS_PERCENT RTT_MS UTIL_PERCENT CPU_PERCENT\nUse NA for unknown "
                      "values. No network access. Findings are hypotheses.\n";
         return argc == 1 || (argc == 2 && std::string(argv[1]) == "--help") ? 0 : 1;

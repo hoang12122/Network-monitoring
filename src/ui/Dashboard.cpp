@@ -329,6 +329,22 @@ std::string localizeStatusMessage(bool vi, const std::string& msg) {
     if (!vi) {
         return msg;
     }
+    // AppController appends the publication state after " | "; translate both halves.
+    static const std::string kPublished = " | Completed cycle #";
+    static const std::string kUnpublished = " | Cycle not published";
+    if (const auto pos = msg.rfind(kPublished); pos != std::string::npos) {
+        return localizeStatusMessage(true, msg.substr(0, pos)) + " | Chu ky hoan tat #" +
+               msg.substr(pos + kPublished.size());
+    }
+    if (const auto pos = msg.rfind(kUnpublished); pos != std::string::npos) {
+        return localizeStatusMessage(true, msg.substr(0, pos)) +
+               " | Chu ky khong duoc cong bo (chua du phep do hoac danh sach da doi)";
+    }
+    static const std::string kJournal = " Journal unavailable/write errors: ";
+    if (const auto pos = msg.rfind(kJournal); pos != std::string::npos) {
+        return localizeStatusMessage(true, msg.substr(0, pos)) +
+               " Loi ghi nhat ky: " + msg.substr(pos + kJournal.size());
+    }
     if (msg.rfind("Ready.", 0) == 0) {
         return "San sang. Nhan D de tim thiet bi hoac S de kiem tra.";
     }
@@ -939,32 +955,35 @@ private:
     }
 
     ftxui::Element buildHealthDetails(const NetworkDevice& dev, const AppSnapshot& snap) const {
+        const bool vi = vietnameseUi_;
         const auto report = health(dev, snap);
         const std::string loss =
             report.lossPercent() < 0.0 ? "N/A" : formatRate(report.lossPercent());
         ftxui::Elements rows;
         rows.push_back(ftxui::text(
-            "ICMP loss: " + loss + " (" + std::to_string(report.lostChecks()) + "/" +
-            std::to_string(report.validChecks()) + "), errors: " + std::to_string(report.errors()) +
-            ", streak: " + std::to_string(report.failures())));
-        rows.push_back(ftxui::text("Avg: " + formatRtt(report.meanRtt()) +
-                                   " P95: " + formatRtt(report.p95Rtt()) +
-                                   " Jitter: " + formatRtt(report.jitter())));
-        rows.push_back(ftxui::text("Last check: " +
+            std::string(tr(vi, "ICMP loss: ", "Mat goi ICMP: ")) + loss + " (" +
+            std::to_string(report.lostChecks()) + "/" + std::to_string(report.validChecks()) +
+            tr(vi, "), errors: ", "), loi do: ") + std::to_string(report.errors()) +
+            tr(vi, ", streak: ", ", loi lien tiep: ") + std::to_string(report.failures())));
+        rows.push_back(ftxui::text(
+            std::string(tr(vi, "Avg: ", "TB: ")) + formatRtt(report.meanRtt()) +
+            " P95: " + formatRtt(report.p95Rtt()) + " Jitter: " + formatRtt(report.jitter())));
+        rows.push_back(ftxui::text(std::string(tr(vi, "Last check: ", "Lan do cuoi: ")) +
                                    (report.lastCheck().empty() ? "N/A" : report.lastCheck())) |
                        ftxui::dim);
-        rows.push_back(
-            ftxui::text("Last seen: " + (report.lastSeen().empty() ? "N/A" : report.lastSeen())) |
-            ftxui::dim);
+        rows.push_back(ftxui::text(std::string(tr(vi, "Last seen: ", "Phan hoi cuoi: ")) +
+                                   (report.lastSeen().empty() ? "N/A" : report.lastSeen())) |
+                       ftxui::dim);
         std::string services = "TCP: ";
         for (const auto port : dev.getPorts()) {
             const auto it = report.services().find(port);
             services += std::to_string(port) + ":";
             services += it == report.services().end()
                             ? "N/A "
-                            : probeStatusToString(it->second.getStatus()) + " ";
+                            : formatProbeStatus(vi, it->second.getStatus()) + " ";
         }
-        rows.push_back(ftxui::paragraph(services == "TCP: " ? "TCP: not configured" : services));
+        rows.push_back(ftxui::paragraph(
+            services == "TCP: " ? tr(vi, "TCP: not configured", "TCP: chua cau hinh") : services));
         return ftxui::vbox(std::move(rows));
     }
 
@@ -972,7 +991,8 @@ private:
         const bool vi = vietnameseUi_;
         const std::string badge =
             snap.isScanning() ? tr(vi, " BUSY ", " Dang do ") : tr(vi, " IDLE ", " Dang cho ");
-        const std::string autoText = scheduler_.running() ? " AUTO ON " : " AUTO OFF ";
+        const std::string autoText = scheduler_.running() ? tr(vi, " AUTO ON ", " Tu dong BAT ")
+                                                          : tr(vi, " AUTO OFF ", " Tu dong TAT ");
         return ftxui::vbox({
             ftxui::hbox({
                 ftxui::text(tr(vi, " Eye Horus v2 | Operations ", " Eye Horus v2 | Giam sat ")) |
@@ -1534,7 +1554,9 @@ private:
                     const auto result = MacResolver::resolve(device->getIpv4());
                     macResults_.insert_or_assign(device->getIpv4(), result);
                     detailsFeedback_ =
-                        result.found() ? "MAC resolved: " + result.source() : result.message();
+                        result.found() ? tr(vietnameseUi_, "MAC resolved: ", "Da tim thay MAC: ") +
+                                             result.source()
+                                       : result.message();
                 } catch (const std::exception& ex) {
                     detailsFeedback_ = ex.what();
                 }
@@ -1814,13 +1836,16 @@ private:
     }
 
     ftxui::Element buildNetworkScreen() const {
+        const bool vi = vietnameseUi_;
         ftxui::Elements rows;
-        rows.push_back(ftxui::text(" NETMON | LOCAL NETWORK / ROUTES / LOGICAL TOPOLOGY ") |
+        rows.push_back(ftxui::text(tr(vi, " EYE HORUS | LOCAL NETWORK / ROUTES / LOGICAL TOPOLOGY ",
+                                      " EYE HORUS | MANG LOCAL / DINH TUYEN / SO DO LOGIC ")) |
                        ftxui::bold | ftxui::color(ftxui::Color::Cyan));
         rows.push_back(ftxui::separator());
         const auto& interfaces = environment_.interfaces();
         if (interfaces.empty()) {
-            rows.push_back(ftxui::text("No usable IPv4 interface detected"));
+            rows.push_back(ftxui::text(
+                tr(vi, "No usable IPv4 interface detected", "Khong tim thay card mang IPv4 nao")));
         }
         for (std::size_t i = 0; i < interfaces.size(); ++i) {
             const auto& info = interfaces[i];
@@ -1840,21 +1865,26 @@ private:
                                             std::to_string(r.metric())));
         }
         for (const auto& d : environment_.dns()) {
-            rows.push_back(ftxui::paragraph("Configured DNS: " + rfDisplay(d)));
+            rows.push_back(
+                ftxui::paragraph(tr(vi, "Configured DNS: ", "DNS da cau hinh: ") + rfDisplay(d)));
         }
         for (const auto& n : environment_.notes()) {
             rows.push_back(ftxui::paragraph(rfDisplay(n)) | ftxui::dim);
         }
         rows.push_back(
-            ftxui::paragraph("Logical links only; no inferred physical switch topology."));
+            ftxui::paragraph(tr(vi, "Logical links only; no inferred physical switch topology.",
+                                "Chi la lien ket logic, khong suy ra so do switch vat ly.")));
         if (!networkFeedback_.empty()) {
             rows.push_back(ftxui::paragraph(rfDisplay(networkFeedback_)) |
                            ftxui::color(ftxui::Color::Yellow));
         }
         return ftxui::vbox(
                    {ftxui::vbox(std::move(rows)) | ftxui::yframe | ftxui::flex, ftxui::separator(),
-                    ftxui::paragraph("[j/k] Interface  [D] Discover selected local CIDR (<=1024 "
-                                     "hosts)  [R] Reload  [Esc] Back"),
+                    ftxui::paragraph(tr(vi,
+                                        "[j/k] Interface  [D] Discover selected local CIDR (<=1024 "
+                                        "hosts)  [R] Reload  [L] Tieng Viet  [Esc] Back",
+                                        "[j/k] Chon card  [D] Tim thiet bi trong CIDR dang chon "
+                                        "(<=1024 may)  [R] Tai lai  [L] English  [Esc] Quay lai")),
                     ftxui::paragraph(
                         "Packet layers: CLI --inspect-pcap <file> / --capture <interface>") |
                         ftxui::dim,
@@ -1870,6 +1900,9 @@ private:
         if (event == ftxui::Event::Escape || event == ftxui::Event::Character('n') ||
             event == ftxui::Event::Character('N')) {
             showNetworkScreen_ = false;
+        } else if (event == ftxui::Event::Character('l') || event == ftxui::Event::Character('L')) {
+            vietnameseUi_ = !vietnameseUi_;
+            refreshLabels();
         } else if (event == ftxui::Event::Character('r') || event == ftxui::Event::Character('R')) {
             openNetworkScreen();
         } else if (event == ftxui::Event::ArrowDown || event == ftxui::Event::Character('j')) {
@@ -1882,20 +1915,25 @@ private:
             }
         } else if (event == ftxui::Event::Character('d') || event == ftxui::Event::Character('D')) {
             if (environment_.interfaces().empty()) {
-                networkFeedback_ = "No local interface";
+                networkFeedback_ =
+                    tr(vietnameseUi_, "No local interface", "Khong co card mang local");
                 return true;
             }
             const auto scope = environment_.interfaces()[interfaceIndex_].cidr();
             if (!environment_.allowedDiscovery(scope)) {
                 networkFeedback_ =
-                    "Scope exceeds host cap; choose a smaller authorized CIDR via CLI";
+                    tr(vietnameseUi_,
+                       "Scope exceeds host cap; choose a smaller authorized CIDR via CLI",
+                       "Dai mang vuot 1024 may; hay quet dai nho hon bang --discover");
                 return true;
             }
             scheduler_.stop();
             if (controller_.startLanDiscovery(scope.text())) {
                 showNetworkScreen_ = false;
             } else {
-                networkFeedback_ = "Cannot start discovery; check active operation";
+                networkFeedback_ =
+                    tr(vietnameseUi_, "Cannot start discovery; check active operation",
+                       "Khong bat dau duoc; co the dang co tac vu khac chay");
             }
         }
         return true;
@@ -1931,8 +1969,10 @@ private:
         if (event == ftxui::Event::Character('w') || event == ftxui::Event::Character('W')) {
             try {
                 const auto samples = WifiTelemetry::collect();
-                wifiSummary_ = samples.empty() ? "No readable local Wi-Fi adapter"
-                                               : WifiTelemetry::formatSample(samples.front());
+                wifiSummary_ = samples.empty()
+                                   ? tr(vietnameseUi_, "No readable local Wi-Fi adapter",
+                                        "Khong doc duoc card Wi-Fi nao")
+                                   : WifiTelemetry::formatSample(samples.front());
             } catch (const std::exception& ex) {
                 wifiSummary_ = ex.what();
             }

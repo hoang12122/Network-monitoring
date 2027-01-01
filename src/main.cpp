@@ -9,11 +9,13 @@
 #include "Types.h"
 #include "WifiTelemetry.h"
 
+#include <chrono>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace {
@@ -68,7 +70,7 @@ std::string resolveDefaultDataDir(const char* argv0) {
 
 void printUsage() {
     std::cout
-        << "Eye Horus 2.0.0 RC14 Unified\n"
+        << "Eye Horus 2.0.0 RC15\n"
         << "Usage: eye_horus --dashboard [options] (legacy netmonitor also supported)\n\n"
         << "Options:\n"
         << "  -h, --help             Show this help message\n"
@@ -97,7 +99,31 @@ void printUsage() {
         << "  --counter-watch <name> Store up to 60 RX/TX windows\n";
 }
 
-int runSmokeCheck(const std::string& dataDir) {
+// Thu muc tam, tu xoa: du lieu gia lap cua --smoke khong duoc lan vao nhat ky that.
+class ScratchDirectory {
+private:
+    std::filesystem::path path_;
+
+public:
+    ScratchDirectory()
+        : path_(std::filesystem::temp_directory_path() /
+                ("eye-horus-smoke-" +
+                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        std::filesystem::create_directory(path_);
+    }
+    ~ScratchDirectory() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+    ScratchDirectory(const ScratchDirectory&) = delete;
+    ScratchDirectory& operator=(const ScratchDirectory&) = delete;
+    std::string string() const {
+        return path_.string();
+    }
+};
+
+int runSmokeCheck() {
+    const ScratchDirectory scratch;
     auto pingSim = std::make_unique<SimulationMonitor>();
     auto tcpSim = std::make_unique<SimulationMonitor>();
 
@@ -111,7 +137,7 @@ int runSmokeCheck(const std::string& dataDir) {
                                  ProbeResult("192.168.1.1", 80, Protocol::Tcp,
                                              ProbeStatus::Responding, 6.5, currentIsoTimestamp()));
 
-    AppController controller(std::move(pingSim), std::move(tcpSim), dataDir, 3);
+    AppController controller(std::move(pingSim), std::move(tcpSim), scratch.string(), 3);
     controller.addDevice("Gateway", "192.168.1.1", {80}, true, "Primary router");
     controller.addDevice("OfflineNode", "192.168.1.250", {}, true, "Simulated timeout host");
 
@@ -162,7 +188,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         if (arg == "-v" || arg == "--version") {
-            std::cout << "Eye Horus 2.0.0 RC14 Unified\n";
+            std::cout << "Eye Horus 2.0.0 RC15\n";
             return 0;
         }
         if (arg == "--smoke") {
@@ -435,7 +461,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         if (smokeMode) {
-            return runSmokeCheck(dataDir);
+            return runSmokeCheck();
         }
 
         AppController controller(dataDir);

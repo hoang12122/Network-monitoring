@@ -102,12 +102,12 @@ int eyeHorusAdminMain(int argc, char** argv) {
 int main(int argc, char** argv) {
 #endif
     if (argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "Eye Horus 2.0.0 RC14 Unified\n";
+        std::cout << "Eye Horus 2.0.0 RC15\n";
         return 0;
     }
     const bool ipc = argc == 2 && std::string(argv[1]) == "--ipc-demo";
     if (argc != 2 || (std::string(argv[1]) != "--demo" && !ipc)) {
-        std::cout << "Eye Horus RC14 Unified - local synthetic management demo only\nUsage: "
+        std::cout << "Eye Horus RC15 - local synthetic management demo only\nUsage: "
                      "eye_horus --admin --demo | --ipc-demo (POSIX) | --version\nNo network "
                      "connections, credentials or production data.\n";
         return argc == 1 || (argc == 2 && std::string(argv[1]) == "--help") ? 0 : 2;

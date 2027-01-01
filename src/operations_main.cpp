@@ -39,12 +39,12 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             std::string a = argv[i];
             if (a == "--version") {
-                std::cout << "Eye Horus 2.0.0 RC14 Unified\n";
+                std::cout << "Eye Horus 2.0.0 RC15\n";
                 return 0;
             }
             if (a == "--help") {
                 std::cout
-                    << "Eye Horus 2.0.0 RC14 Unified | eye_horus --ops --poll --interval 10 "
+                    << "Eye Horus 2.0.0 RC15 | eye_horus --ops --poll --interval 10 "
                        "[--cycles N] [--data-dir PATH] [--notify telegram|discord|slack] "
                        "[--include-ip]\n--neighbors [--oui PATH]\n--reverse IP\n--snmp IP "
                        "[--snmp-version 1|2c|3] [--cpu-index N --ram-index N --if-index "
