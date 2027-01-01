@@ -146,11 +146,13 @@ bool run(const std::wstring& arguments, std::string* output = nullptr) {
     CloseHandle(process.hProcess);
     return code == 0;
 }
-std::vector<PacketMonitor::Adapter> listAdapters() {
+// oldSyntax is set on the first Windows 10 releases, whose commands differ.
+std::vector<PacketMonitor::Adapter> listAdapters(bool& oldSyntax) {
     std::string text;
-    if (!run(L"list", &text) || PacketMonitor::parseAdapters(text).empty()) {
+    oldSyntax = !run(L"list", &text) || PacketMonitor::parseAdapters(text).empty();
+    if (oldSyntax) {
         text.clear();
-        run(L"comp list", &text); // first Windows 10 releases
+        run(L"comp list", &text);
     }
     return PacketMonitor::parseAdapters(text);
 }
@@ -313,7 +315,8 @@ std::vector<CaptureInterface> PacketMonitor::interfaces(std::string& problem) {
     }
     std::vector<CaptureInterface> result;
     const auto local = localAdapters();
-    for (const auto& adapter : listAdapters()) {
+    bool oldSyntax = false;
+    for (const auto& adapter : listAdapters(oldSyntax)) {
         const auto match = std::find_if(local.begin(), local.end(),
                                         [&](const auto& item) { return item.mac == adapter.mac; });
         result.push_back(
@@ -327,7 +330,8 @@ std::vector<CaptureInterface> PacketMonitor::interfaces(std::string& problem) {
 
 std::string PacketMonitor::capture(const std::string& name, const CaptureOptions& options,
                                    const CaptureOptions::Sink& sink, std::string& source) {
-    const auto adapters = listAdapters();
+    bool oldSyntax = false;
+    const auto adapters = listAdapters(oldSyntax);
     const auto chosen = std::find_if(adapters.begin(), adapters.end(),
                                      [&](const auto& item) { return item.name == name; });
     if (chosen == adapters.end()) {
@@ -363,9 +367,11 @@ std::string PacketMonitor::capture(const std::string& name, const CaptureOptions
     const std::wstring component = std::to_wstring(chosen->id);
     const std::wstring size = options.discoveryOnly ? L"2048" : L"256";
     const std::wstring file = L" --file-name \"" + log.wstring() + L"\" --file-size 64";
-    if (!run(L"start --capture --comp " + component + L" --pkt-size " + size + file) &&
-        !run(L"start --etw -c " + component + L" -p " + size + L" -f \"" + log.wstring() +
-             L"\" -s 64")) {
+    // Never try the old syntax after a refusal: newer versions accept it while another
+    // recording runs, and stopping "ours" would then end that one.
+    if (!run(oldSyntax ? L"start --etw -c " + component + L" -p " + size + L" -f \"" +
+                             log.wstring() + L"\" -s 64"
+                       : L"start --capture --comp " + component + L" --pkt-size " + size + file)) {
         return "Packet Monitor could not start; another capture may be running (pktmon status)";
     }
     recording = true;
@@ -373,8 +379,9 @@ std::string PacketMonitor::capture(const std::string& name, const CaptureOptions
     if (!session.stop()) {
         return "Packet Monitor did not stop cleanly";
     }
-    if (!run(L"etl2pcap \"" + log.wstring() + L"\" --out \"" + converted.wstring() + L"\"") &&
-        !run(L"pcapng \"" + log.wstring() + L"\" -o \"" + converted.wstring() + L"\"")) {
+    if (!run(oldSyntax
+                 ? L"pcapng \"" + log.wstring() + L"\" -o \"" + converted.wstring() + L"\""
+                 : L"etl2pcap \"" + log.wstring() + L"\" --out \"" + converted.wstring() + L"\"")) {
         return "Packet Monitor could not convert its recording";
     }
     std::error_code ec;

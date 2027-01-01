@@ -30,13 +30,16 @@ Check $seen 'TCP traffic captured'
 & $App --field listen 1 3 (Join-Path $env:RUNNER_TEMP 'map')
 Check ($LASTEXITCODE -eq 3) 'listening works; this network sends no LLDP'
 Check (-not (Get-ChildItem $env:TEMP -Filter 'eye_horus_capture_*')) 'temporary recordings removed'
-pktmon status
+$status = pktmon status | Out-String
+Check ($status -match 'not running') 'own recording stopped'
 Check ((pktmon filter list | Out-String) -notmatch 'EyeHorus') 'filters removed'
 pktmon start --capture --counters-only | Out-Null
 Check ($LASTEXITCODE -eq 0) 'no recording left running'
 & $App --field capture 1 2 (Join-Path $env:RUNNER_TEMP 'busy.pcap')
 Check ($LASTEXITCODE -ne 0) 'refuses while another recording runs'
+$status = pktmon status | Out-String
+$status
+Check ($status -notmatch 'not running') 'the other recording was left alone'
 pktmon stop | Out-Null
-Check ($LASTEXITCODE -eq 0) 'the other recording was left alone'
 Write-Host 'WINDOWS CAPTURE OK'
 exit 0
