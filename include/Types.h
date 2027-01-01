@@ -3,7 +3,7 @@
 #include <string>
 
 // Giao thuc va trang thai kiem tra mang dung chung.
-enum class Protocol { Icmp, Tcp };
+enum class Protocol { Icmp, Tcp, Snmp };
 
 enum class ProbeStatus { Responding, NoReply, Refused, Timeout, Error };
 

@@ -6,8 +6,10 @@
 #include "LANScanner.h"
 #include "NetworkMonitor.h"
 #include "PortScanner.h"
+#include "SnmpMonitor.h"
 #include "StatisticsManager.h"
 #include "StorageService.h"
+#include "eye_horus/CyclePublication.h"
 
 #include <atomic>
 #include <cstddef>
@@ -39,7 +41,9 @@ private:
     std::atomic<bool> cancelRequested_{false};
     std::function<void()> onStateChanged_;
     std::vector<ProbeResult> probeHistory_;
+    eyehorus::CyclePublication completedProbeCycle_;
     std::map<std::string, ProbeResult> latestResults_;
+    std::map<int, std::shared_ptr<netops::SnmpMonitor>> snmpMonitors_;
 
     // Cac ham noi bo chay tren luong nen va dong bo AppState.
     void joinWorkerLocked();
@@ -73,6 +77,15 @@ public:
     bool startLanDiscovery(const std::string& subnetPrefix = "", int startHost = 1,
                            int endHost = 254);
     bool startProbeCycle();
+    std::uint64_t completedProbeSequence() const {
+        return completedProbeCycle_.sequence();
+    }
+    std::optional<eyehorus::PublishedCycle> completedProbeCycleAfter(std::uint64_t sequence) const {
+        return completedProbeCycle_.after(sequence);
+    }
+    // Explicit, session-only read-only profile for an enabled configured device.
+    bool configureSnmp(const netops::SnmpProfile& profile,
+                       std::unique_ptr<netops::SnmpBackend> backend);
     void cancelActiveOperation();
 
     NetworkDevice addDevice(const std::string& name, const std::string& ipv4,

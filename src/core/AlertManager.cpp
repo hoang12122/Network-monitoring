@@ -81,6 +81,13 @@ bool AlertManager::processProbeResult(const ProbeResult& result) {
         return false;
     }
 
+    // A local measurement error breaks the consecutive no-response streak.
+    // It does not resolve an existing incident or prove remote unreachability.
+    if (result.getStatus() == ProbeStatus::Error) {
+        failureCounts_.erase(ipAddress);
+        return false;
+    }
+
     // Neu ket qua khong co timestamp thi lay thoi gian hien tai.
     const std::string timestamp =
         result.getTimestamp().empty() ? currentIsoTimestamp() : result.getTimestamp();

@@ -16,7 +16,7 @@
 
 </div>
 
-**Network Monitor** (`netmonitor`) là ứng dụng terminal viết bằng C++17 để quản lý thiết bị trong mạng LAN. Chương trình quét các máy đang bật trên dải IPv4 `/24`, đo độ trễ ICMP Ping và kiểm tra cổng TCP. Giao diện dựng bằng [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (tự tải qua `CMake`), gọi trực tiếp socket của hệ điều hành và lưu dữ liệu CSV chuẩn UTF-8.
+**Eye Horus 2.0** là phiên bản tiếp theo của **Network Monitor** (`netmonitor`), ứng dụng terminal viết bằng C++17 để giám sát mạng LAN. Chương trình quét các máy đang bật trong dải mạng local, đo độ trễ ICMP Ping, kiểm tra cổng TCP theo chu kỳ tự động, cảnh báo khi mất kết nối và lưu lịch sử dài hạn vào SQLite. Giao diện dựng bằng [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (tự tải qua `CMake`), gọi trực tiếp socket của hệ điều hành và lưu dữ liệu CSV chuẩn UTF-8.
 
 <p align="center">
   <img alt="Giao diện Network Monitor" src="./assets/tui-preview.svg" width="100%">
@@ -33,6 +33,9 @@
 | `5` | Thống kê số lượng và độ trễ trung bình | `StatisticsManager` | Đếm máy `Online` / `Offline`, tính tỷ lệ phản hồi và `Mean RTT` (bỏ qua mẫu `N/A`) |
 | `6` | Đọc và xuất lịch sử `CSV` | `StorageService` | Lưu `devices.csv`, `probes.csv`, `events.csv` (`UTF-8`) bằng `std::ifstream` và `std::ofstream` |
 | `7` | Giao diện bảng điều khiển trên terminal | `Dashboard`, `AppController`, `AppState` | Hiển thị bằng `FTXUI`, điều khiển qua phím tắt, đồng bộ dữ liệu bằng `std::mutex` |
+| `8` | Giám sát tự động 5/15/30/60 giây, sáu mức sức khỏe thiết bị | `MonitoringScheduler`, `HealthEvaluator` | Luồng nền với `std::condition_variable`, RTT trung bình/P95, jitter, tỷ lệ mất gói |
+| `9` | Nhật ký dài hạn và SLI từng dịch vụ TCP | `OperationsJournal` | SQLite, giao dịch `BEGIN IMMEDIATE`, giữ dữ liệu 90 ngày |
+| `10` | Chẩn đoán mạng, gói tin, SNMP, Wi-Fi, MAC | `NetworkEnvironment`, `PcapInspector`, `SnmpDecoder`, `WifiTelemetry`, `MacResolver` | CIDR, định tuyến, DNS, traceroute, đọc PCAP, bộ đếm RX/TX |
 
 ## Cài đặt và chạy thử
 
@@ -73,6 +76,26 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 
 </details>
 
+### Bản đầy đủ Eye Horus (khuyên dùng)
+
+Ngoài các công cụ ở trên, bản đầy đủ cần SDK `SQLite 3.38+` và `OpenSSL 3.0+`:
+
+```bash
+# Ubuntu / Debian (thêm libpcap-dev nếu muốn bắt gói tin)
+sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev
+# macOS
+brew install ninja sqlite openssl@3
+
+cmake --preset unix-full      # macOS: thêm -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
+cmake --build --preset unix-full
+ctest --preset unix-full
+./build/unix-full/eye_horus --dashboard
+```
+
+Trên Windows, cài SDK bằng [vcpkg](https://github.com/microsoft/vcpkg) rồi chạy `BUILD_WINDOWS.cmd`. Hướng dẫn từng bước nằm trong [START_HERE.md](./START_HERE.md).
+
+Các preset `debug` và `msvc` dưới đây vẫn chạy được khi máy không có hai SDK này; khi đó nhật ký SQLite và xác thực SNMP bị tắt.
+
 ### Linux, macOS (hoặc Windows với Ninja)
 
 *(Trên Windows dùng preset `debug`, mở từ Developer PowerShell for VS để `cl.exe` có sẵn trong `PATH`.)*
@@ -105,24 +128,59 @@ Các cờ dòng lệnh hỗ trợ: `-h`/`--help`, `-v`/`--version`, `--data-dir 
 - `--smoke`: chạy kiểm tra không tương tác qua `SimulationMonitor` để kiểm thử nhanh chu kỳ đo và cảnh báo.
 - Quyền ICMP theo hệ điều hành: Windows dùng `IcmpSendEcho` và không cần quyền Administrator. Linux và macOS thử `SOCK_RAW` trước rồi tự chuyển sang `SOCK_DGRAM` (`IPPROTO_ICMP`) khi gặp lỗi quyền `EPERM`/`EACCES`. Trên Linux, nếu cấu hình `ping_group_range` chặn `SOCK_DGRAM`, cấp quyền bằng `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`.
 
-Các phân hệ miền, đo mạng, quét LAN, cảnh báo và lưu trữ đã hoàn thiện với 55 ca kiểm thử GoogleTest (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20). Phần giao diện `Dashboard` và khởi chạy CLI được kiểm tra qua `netmonitor --smoke`, cùng 1 ca dọn cảnh báo tích hợp trong `scan_alert_cases.cpp`.
+Các phân hệ miền, đo mạng, quét LAN, cảnh báo và lưu trữ đã hoàn thiện với 66 ca kiểm thử GoogleTest (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20, `mac_cases.cpp`: 3, `wifi_cases.cpp`: 3, `rf_register_cases.cpp`: 5). Cùng các ca CTest cho lõi, SNMP, ICMP và SQLite, bản đầy đủ trên Linux có 177 ca. Phần giao diện `Dashboard` và khởi chạy CLI được kiểm tra qua `netmonitor --smoke`, cùng 1 ca dọn cảnh báo tích hợp trong `scan_alert_cases.cpp`.
 Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vscode/extensions.json`, chạy tác vụ `CMake: Configure` trước rồi nhấn <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> trên macOS) để chạy `CMake: Build (Debug)`.
 
 ### Phím tắt
 
 | Phím | Tác dụng |
 |---|---|
-| `D` | Quét dải mạng nội bộ (ví dụ `192.168.1.0/24`) để tìm thiết bị đang bật |
+| `Space` / `P` | Bật, tắt giám sát tự động / đổi chu kỳ 5, 15, 30, 60 giây |
+| `D` / `N` | Mở màn hình mạng; chọn card rồi nhấn `D` để quét dải mạng đó (tối đa 1024 máy) |
+| `W` / `F` | Thông số Wi-Fi của máy / màn hình chẩn đoán RF |
 | `S` | Chạy lượt kiểm tra `Ping` và cổng `TCP` trên danh sách thiết bị |
 | `C` | Dừng lượt quét đang chạy |
 | `R` | Làm mới màn hình từ `AppState` |
-| `Enter` | Mở hộp thoại chi tiết thiết bị đang chọn (`E` sửa, `T` bật/tắt, `Esc` đóng) |
+| `Enter` | Mở hộp thoại chi tiết thiết bị đang chọn (`E` sửa, `T` bật/tắt, `M` tra MAC, `J` xem SLI, `Esc` đóng) |
 | `A` | Thêm, sửa, xóa hoặc tìm thiết bị `NetworkDevice` |
 | `H` | Lưu hoặc đọc `CSV` (`devices.csv`, `probes.csv`, `events.csv`) |
 | `L` | Chuyển đổi ngôn ngữ giao diện giữa tiếng Anh và tiếng Việt không dấu (`[L] Tieng Viet` / `[L] English`) |
 | `j` / `k`, `↓` / `↑` | Di chuyển dòng đang chọn trong bảng |
 | `Esc` | Đóng hộp thoại hiện tại (`Enter`, `A` hoặc `H`) |
 | `Q` | Thoát chương trình |
+
+### Chẩn đoán MAC, Wi-Fi và RF (C++17)
+
+- `Enter` rồi `M`: tra cứu MAC thiết bị cùng Layer 2 qua ARP/Neighbor.
+- `W`: thông số Wi-Fi của máy local. `F`: mở màn hình RF Diagnostics (Hardware / Wi-Fi).
+- Trong màn hình RF: `1/2` đổi tab, `j/k` chọn card, `←/→` đổi trang register,
+  `R` làm mới, `G` đọc thanh ghi PHY được hỗ trợ, `I` nhập snapshot,
+  `X` bỏ snapshot, `Esc/F` quay lại.
+- CLI: `--mac <IPv4>`, `--wifi`, `--rf`, `--rf-snapshot <path>`.
+- Thư viện `RFRegisterReader` có cơ chế đăng ký backend theo chipset và driver.
+  Backend thử nghiệm Linux ath9k (AR9280 PCIe) đọc báo cáo PHY qua driver;
+  chưa xác minh trên card thật và không đọc thanh ghi RF analog. Snapshot nhập
+  không phải dữ liệu live. Không suy diễn MAC thiết bị ở VLAN khác.
+- Không cần Python runtime. Chi tiết: [Native diagnostics](./docs/NATIVE_WIFI_CXX17_VI.md).
+
+### Network Monitor v2.0 — giám sát liên tục
+
+- Space: bật/tạm dừng tự động kiểm tra các thiết bị đã bật; P: đổi chu kỳ 5/15/30/60 giây (mặc định 15 giây). D/N mở cấu hình mạng; chọn phạm vi local rồi D để quét. C dừng và tắt tự động.
+- Dashboard hiển thị sáu trạng thái sức khỏe theo chu kỳ quan sát gần nhất; Enter hiển thị ICMP loss, RTT trung bình/P95, jitter, thời điểm kiểm tra và trạng thái TCP từng cổng đã cấu hình.
+- Chỉ kết luận Unreachable sau ba chu kỳ đầy đủ không phản hồi; lỗi phép đo không phải bằng chứng mất kết nối. Dữ liệu lịch sử có thể cũ, kiểm tra thời điểm Last check.
+- Chế độ `NETMON_NATIVE_CHECKS_ONLY=ON` kiểm thử lõi và TCP loopback thực không cần FTXUI hay GoogleTest. Chi tiết tại [docs/MONITORING_V2_VI.md](./docs/MONITORING_V2_VI.md).
+
+### Network operations RC2 / RC3
+
+- N/D: IP, CIDR, DNS, route và lựa chọn subnet local. Không tự quét khi khởi động.
+- J trong chi tiết thiết bị: SLI TCP và cảnh báo dịch vụ từ SQLite (nếu có).
+- CLI: `--network-info`, `--route <IPv4>`, `--discover <CIDR>`,
+  `--capture-interfaces`, `--capture <name>`, `--history <IP:port>`.
+- Capture chỉ thống kê header trên interface được chọn, không lưu payload, không promiscuous.
+- RC3: `--inspect-pcap <file>` phân tích từng frame L2–L7 (metadata, không lưu payload), `--dns-check <IPv4:name>`, `--trace <IPv4>`, `--topology-import <file>`, `--traffic-sample`, `--traffic-watch`, `--traffic-history <interface>`; `--counter-interfaces`, `--counter-sample <name>`, `--counter-watch <name>` đọc bộ đếm RX/TX của hệ điều hành.
+- LLDP/CDP là quan sát thụ động không xác minh danh tính; SNMP là nhập dữ liệu từ công cụ quản trị, chưa polling SNMPv3 trực tiếp. Xem [RC3](./docs/NETWORK_OPERATIONS_RC3_VI.md).
+- RC4: phân tích SNMPv1/v2c/v3-USM metadata, Trap 0xA4 và xác thực HMAC-SHA-96 tùy chọn cho phiên quản trị được cấp quyền. Bổ sung traceroute ICMP datagram thử nghiệm macOS; chưa xác minh Windows/macOS. Xem [RC4](./docs/NETWORK_OPERATIONS_RC4_VI.md).
+- SLO 99,9% là mục tiêu đo, không phải cam kết uptime. Xem [docs/NETWORK_OPERATIONS_RC2_VI.md](./docs/NETWORK_OPERATIONS_RC2_VI.md).
 
 ## Cấu trúc mã nguồn
 
@@ -145,7 +203,7 @@ Tất cả đối tượng dữ liệu, bộ kiểm tra mạng, bộ quét và p
 │   ├── scanning/         # LANScanner (/24) và PortScanner (TCP)
 │   ├── storage/          # StorageService đọc, ghi CSV
 │   └── ui/               # Giao diện terminal FTXUI
-├── tests/                # 55 ca kiểm thử GoogleTest
+├── tests/                # 66 ca GoogleTest và các ca CTest cho lõi, SNMP, SQLite
 ├── data/                 # Dữ liệu mẫu (3 thiết bị)
 └── docs/                 # Sơ đồ lớp, ADR và nhật ký phát triển
 ```
@@ -209,9 +267,9 @@ Dự án phát hành theo giấy phép [GNU General Public License v3.0](./LICEN
 
 </div>
 
-**Network Monitor** (`netmonitor`) is a `C++17` terminal application for managing devices on a local IPv4 network,
-scanning active hosts across a `/24` subnet, measuring ICMP Ping latency, and checking TCP ports.
-It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), native OS sockets, and UTF-8 CSV files with no pre-installed C++ libraries required.
+**Eye Horus 2.0** is the next version of **Network Monitor** (`netmonitor`), a `C++17` terminal application for monitoring a local IPv4 network.
+It discovers active hosts, measures ICMP latency, checks TCP ports on a schedule, raises alerts, and keeps long-term history in SQLite.
+It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), native OS sockets, and UTF-8 CSV files.
 
 ## Features
 
@@ -224,6 +282,9 @@ It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), nat
 | `5` | Summary counts and average latency | `StatisticsManager` | `Online` / `Offline` counts, response rate, and `Mean RTT` (ignoring `N/A` timeouts) |
 | `6` | CSV import and export | `StorageService` | UTF-8 `devices.csv`, `probes.csv`, and `events.csv` via `std::ifstream` and `std::ofstream` |
 | `7` | Terminal dashboard | `Dashboard`, `AppController`, `AppState` | `FTXUI` layout, keyboard shortcuts, and `std::mutex` state updates |
+| `8` | Automatic monitoring every 5/15/30/60 s with six health states | `MonitoringScheduler`, `HealthEvaluator` | Background worker with `std::condition_variable`, mean/P95 RTT, jitter, loss |
+| `9` | Long-term journal and per-service TCP SLI | `OperationsJournal` | SQLite, `BEGIN IMMEDIATE` transactions, 90-day retention |
+| `10` | Network, packet, SNMP, Wi-Fi, and MAC diagnostics | `NetworkEnvironment`, `PcapInspector`, `SnmpDecoder`, `WifiTelemetry`, `MacResolver` | CIDR, routes, DNS, traceroute, PCAP reader, RX/TX counters |
 
 ## Build and run
 
@@ -264,6 +325,26 @@ sudo apt-get install -y build-essential cmake ninja-build clang-format clang-tid
 
 </details>
 
+### Full Eye Horus build (recommended)
+
+The full build also needs the `SQLite 3.38+` and `OpenSSL 3.0+` SDKs:
+
+```bash
+# Ubuntu / Debian (add libpcap-dev for packet capture)
+sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev
+# macOS
+brew install ninja sqlite openssl@3
+
+cmake --preset unix-full      # macOS: add -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
+cmake --build --preset unix-full
+ctest --preset unix-full
+./build/unix-full/eye_horus --dashboard
+```
+
+On Windows, install the SDKs with [vcpkg](https://github.com/microsoft/vcpkg) and run `BUILD_WINDOWS.cmd`; see [START_HERE.md](./START_HERE.md).
+
+The `debug` and `msvc` presets below still build without those SDKs, with the SQLite journal and SNMP authentication disabled.
+
 ### Linux, macOS (or Windows with Ninja)
 
 *(For the `debug` Ninja preset on Windows, run from Developer PowerShell for VS so `cl.exe` is on `PATH`.)*
@@ -296,24 +377,38 @@ Supported CLI flags: `-h`/`--help`, `-v`/`--version`, `--data-dir <path>`, and `
 - `--smoke`: runs a fast non-interactive check using `SimulationMonitor`.
 - OS ICMP permissions: Windows uses `IcmpSendEcho` (no Administrator privileges needed); Linux and macOS try `SOCK_RAW` first and automatically fall back to unprivileged `SOCK_DGRAM` (`IPPROTO_ICMP`) when `EPERM`/`EACCES` occurs (on Linux hosts where `ping_group_range` blocks `SOCK_DGRAM`, grant capability with `sudo setcap cap_net_raw+ep ./build/debug/netmonitor`).
 
-Domain, probe, scanner, alert, and storage modules are covered by 55 GoogleTest cases across 4 suites (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20). `Dashboard` and CLI startup (`TV1`) are verified via `netmonitor --smoke` (and one cleanup integration test in `scan_alert_cases.cpp`).
+Domain, probe, scanner, alert, and storage modules are covered by 66 GoogleTest cases (`device_cases.cpp`: 11, `monitor_cases.cpp`: 17, `scan_alert_cases.cpp`: 7, `storage_stats_cases.cpp`: 20, `mac_cases.cpp`: 3, `wifi_cases.cpp`: 3, `rf_register_cases.cpp`: 5); with the core, SNMP, ICMP, and SQLite checks, the full Linux build runs 177 CTest cases. `Dashboard` and CLI startup (`TV1`) are verified via `netmonitor --smoke` (and one cleanup integration test in `scan_alert_cases.cpp`).
 In VS Code, open the project folder, install the recommended extensions from `.vscode/extensions.json`, run `CMake: Configure` first, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS) to run `CMake: Build (Debug)`.
 
 ### Keyboard shortcuts
 
 | Key | Action |
 |---|---|
-| <kbd>D</kbd> | Scan the local subnet (for example `192.168.1.0/24`) for active hosts |
+| <kbd>Space</kbd> / <kbd>P</kbd> | Toggle automatic monitoring / change the 5, 15, 30, 60 s interval |
+| <kbd>D</kbd> / <kbd>N</kbd> | Open the network screen; pick an interface and press <kbd>D</kbd> to scan it (up to 1024 hosts) |
+| <kbd>W</kbd> / <kbd>F</kbd> | Local Wi-Fi telemetry / RF diagnostics screen |
 | <kbd>S</kbd> | Run a Ping and TCP check across configured devices |
 | <kbd>C</kbd> | Stop the active scan |
 | <kbd>R</kbd> | Refresh the view from `AppState` |
-| <kbd>Enter</kbd> | Open Device Details modal for the selected row (`E` edit, `T` toggle, `Esc` close) |
+| <kbd>Enter</kbd> | Open Device Details modal for the selected row (`E` edit, `T` toggle, `M` MAC lookup, `J` SLI, `Esc` close) |
 | <kbd>A</kbd> | Add, edit, remove, or search `NetworkDevice` entries |
 | <kbd>H</kbd> | Save or load CSV files (`devices.csv`, `probes.csv`, `events.csv`) |
 | <kbd>L</kbd> | Toggle dashboard UI language between English and plain ASCII Vietnamese (`[L] Tieng Viet` / `[L] English`) |
 | <kbd>j</kbd> / <kbd>k</kbd>, <kbd>↓</kbd> / <kbd>↑</kbd> | Move the selection up or down |
 | <kbd>Esc</kbd> | Close the active modal dialog (`Enter`, `A`, or `H`) |
 | <kbd>Q</kbd> | Quit |
+
+### Native MAC, Wi-Fi and RF diagnostics (C++17)
+
+Use `Enter` then `M` for on-link MAC lookup, `W` for local Wi-Fi telemetry,
+and `F` to open the full-screen RF diagnostics view. In that view, `1/2` switch
+tabs, `j/k` select adapters, `Left/Right` page registers, `R` refreshes, `I`
+imports a snapshot, `X` clears it and `Esc/F` returns. CLI modes: `--mac <IPv4>`, `--wifi`,
+`--rf`, `--rf-snapshot <path>`. The RF library supports extensible backends
+and imported vendor snapshots. Press `G` for experimental Linux ath9k PHY
+register diagnostics on a matching local adapter; hardware validation is pending.
+Analog RF registers are not supported.
+See [native diagnostics](./docs/NATIVE_WIFI_CXX17_VI.md).
 
 ## Project structure
 

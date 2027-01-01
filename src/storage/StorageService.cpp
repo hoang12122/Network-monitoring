@@ -246,6 +246,9 @@ Protocol toProtocol(const std::string& text) {
     if (text == "ICMP") {
         return Protocol::Icmp;
     }
+    if (text == "SNMP") {
+        return Protocol::Snmp;
+    }
     if (text == "TCP") {
         return Protocol::Tcp;
     }

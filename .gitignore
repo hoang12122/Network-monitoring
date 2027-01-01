@@ -40,3 +40,22 @@ Thumbs.db
 *.vcxproj*
 *.code-workspace
 
+
+# Local Eye Horus operational data (never commit)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+data/probes.csv
+data/events.csv
+
+# Local output and non-fixture captures
+/dist/
+*.pcap
+*.pcapng
+!tests/eye_horus/mac_sample.pcap

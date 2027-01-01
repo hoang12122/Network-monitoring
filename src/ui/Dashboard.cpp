@@ -1,14 +1,24 @@
 #include "Dashboard.h"
 
+#include "MacResolver.h"
+#include "MonitoringEngine.h"
+#include "NetworkOperations.h"
+#include "RFRegisterReader.h"
 #include "Types.h"
+#include "WifiTelemetry.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
+#include <iomanip>
+#include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -187,8 +197,9 @@ ftxui::Color statusColor(ProbeStatus status) {
             return ftxui::Color::Yellow;
         case ProbeStatus::NoReply:
         case ProbeStatus::Timeout:
-        case ProbeStatus::Error:
             return ftxui::Color::Red;
+        case ProbeStatus::Error:
+            return ftxui::Color::Yellow;
     }
     return ftxui::Color::GrayLight;
 }
@@ -206,7 +217,7 @@ std::string formatProbeStatus(bool vi, ProbeStatus status) {
             return "Tu choi";
         case ProbeStatus::NoReply:
         case ProbeStatus::Timeout:
-            return "Mat ket noi";
+            return "Khong phan hoi";
         case ProbeStatus::Error:
             return "Loi";
     }
@@ -318,6 +329,22 @@ std::string localizeStatusMessage(bool vi, const std::string& msg) {
     if (!vi) {
         return msg;
     }
+    // AppController appends the publication state after " | "; translate both halves.
+    static const std::string kPublished = " | Completed cycle #";
+    static const std::string kUnpublished = " | Cycle not published";
+    if (const auto pos = msg.rfind(kPublished); pos != std::string::npos) {
+        return localizeStatusMessage(true, msg.substr(0, pos)) + " | Chu ky hoan tat #" +
+               msg.substr(pos + kPublished.size());
+    }
+    if (const auto pos = msg.rfind(kUnpublished); pos != std::string::npos) {
+        return localizeStatusMessage(true, msg.substr(0, pos)) +
+               " | Chu ky khong duoc cong bo (chua du phep do hoac danh sach da doi)";
+    }
+    static const std::string kJournal = " Journal unavailable/write errors: ";
+    if (const auto pos = msg.rfind(kJournal); pos != std::string::npos) {
+        return localizeStatusMessage(true, msg.substr(0, pos)) +
+               " Loi ghi nhat ky: " + msg.substr(pos + kJournal.size());
+    }
     if (msg.rfind("Ready.", 0) == 0) {
         return "San sang. Nhan D de tim thiet bi hoac S de kiem tra.";
     }
@@ -402,6 +429,202 @@ std::string localizeStatusMessage(bool vi, const std::string& msg) {
     return msg;
 }
 
+// UI-thread state. Hardware and Wi-Fi telemetry are deliberately independent lists.
+class RfScreenState {
+private:
+    rfdiag::RFRegisterReader reader_;
+    std::vector<std::pair<rfdiag::Adapter, rfdiag::Result>> hardware_;
+    std::vector<WifiSample> wifi_;
+    std::size_t hardwareIndex_ = 0;
+    std::size_t wifiIndex_ = 0;
+    std::size_t registerPage_ = 0;
+    bool wifiTab_ = false;
+    bool snapshotLoaded_ = false;
+    std::string hardwareError_;
+    std::string wifiError_;
+    std::string feedback_;
+
+    static std::size_t clamp(std::size_t index, std::size_t count) {
+        return count == 0 ? 0 : std::min(index, count - 1);
+    }
+
+public:
+    static constexpr std::size_t kPageSize = 5;
+
+    void replaceHardware(std::vector<std::pair<rfdiag::Adapter, rfdiag::Result>> rows) {
+        hardware_ = std::move(rows);
+        hardwareIndex_ = clamp(hardwareIndex_, hardware_.size());
+        registerPage_ = 0;
+    }
+
+    void replaceWifi(std::vector<WifiSample> rows) {
+        wifi_ = std::move(rows);
+        wifiIndex_ = clamp(wifiIndex_, wifi_.size());
+    }
+
+    void refresh() {
+        hardwareError_.clear();
+        wifiError_.clear();
+        try {
+            std::vector<std::pair<rfdiag::Adapter, rfdiag::Result>> rows;
+            for (const auto& adapter : rfdiag::RFRegisterReader::enumerateLocal()) {
+                rows.emplace_back(adapter, reader_.read(adapter));
+            }
+            replaceHardware(std::move(rows));
+        } catch (const std::exception& ex) {
+            replaceHardware({});
+            hardwareError_ = ex.what();
+        }
+        try {
+            replaceWifi(WifiTelemetry::collect());
+        } catch (const std::exception& ex) {
+            replaceWifi({});
+            wifiError_ = ex.what();
+        }
+    }
+
+    void readSelectedLive() {
+        if (wifiTab_ || hardware_.empty()) {
+            feedback_ = "Select a local adapter on the Hardware tab first.";
+            return;
+        }
+        try {
+            auto& row = hardware_[hardwareIndex_];
+            row.second = rfdiag::RFRegisterReader::readLive(row.first);
+            registerPage_ = 0;
+            feedback_ = row.second.detail();
+        } catch (const std::exception& ex) {
+            feedback_ = ex.what();
+        }
+    }
+
+    void importSnapshot(const std::string& path) {
+        try {
+            rfdiag::RFRegisterReader replacement;
+            replacement.addSnapshotFile(path);
+            reader_ = std::move(replacement);
+            snapshotLoaded_ = true;
+            refresh();
+            feedback_ = "Snapshot loaded; only exact hardware/driver matches are displayed.";
+        } catch (const std::exception& ex) {
+            feedback_ = std::string("Snapshot rejected: ") + ex.what();
+        }
+    }
+
+    void clearSnapshot() {
+        reader_ = rfdiag::RFRegisterReader();
+        snapshotLoaded_ = false;
+        refresh();
+        feedback_ = "Imported snapshot cleared.";
+    }
+
+    bool wifiTab() const {
+        return wifiTab_;
+    }
+    void setWifiTab(bool value) {
+        wifiTab_ = value;
+    }
+    bool snapshotLoaded() const {
+        return snapshotLoaded_;
+    }
+    const std::string& feedback() const {
+        return feedback_;
+    }
+    const std::string& error() const {
+        return wifiTab_ ? wifiError_ : hardwareError_;
+    }
+    void clearFeedback() {
+        feedback_.clear();
+    }
+    const auto& hardware() const {
+        return hardware_;
+    }
+    const auto& wifi() const {
+        return wifi_;
+    }
+    std::size_t selection() const {
+        return wifiTab_ ? wifiIndex_ : hardwareIndex_;
+    }
+
+    void move(int direction) {
+        auto& index = wifiTab_ ? wifiIndex_ : hardwareIndex_;
+        const auto count = wifiTab_ ? wifi_.size() : hardware_.size();
+        if (direction < 0 && index > 0) {
+            --index;
+        } else if (direction > 0 && count > 0 && index < count - 1) {
+            ++index;
+        }
+        if (!wifiTab_) {
+            registerPage_ = 0;
+        }
+    }
+
+    std::size_t registerCount() const {
+        if (hardware_.empty()) {
+            return 0;
+        }
+        const auto& result = hardware_[hardwareIndex_].second;
+        return result.status() == rfdiag::Status::LiveRead ||
+                       result.status() == rfdiag::Status::ImportedSnapshot
+                   ? result.samples().size()
+                   : 0;
+    }
+
+    std::size_t pageCount() const {
+        const auto count = registerCount();
+        return count == 0 ? 1 : 1 + (count - 1) / kPageSize;
+    }
+
+    std::size_t page() const {
+        return registerPage_;
+    }
+    std::size_t firstRow() const {
+        return registerPage_ * kPageSize;
+    }
+    std::size_t endRow() const {
+        return std::min(firstRow() + kPageSize, registerCount());
+    }
+
+    void movePage(int direction) {
+        if (direction < 0 && registerPage_ > 0) {
+            --registerPage_;
+        } else if (direction > 0 && registerPage_ < pageCount() - 1) {
+            ++registerPage_;
+        }
+    }
+};
+
+std::string rfDisplay(std::string value) {
+    if (value.empty()) {
+        return "N/A";
+    }
+    // Do not send control characters from OS metadata or imported files to a terminal.
+    for (char& ch : value) {
+        const auto byte = static_cast<unsigned char>(ch);
+        if (byte < 32 || byte == 127) {
+            ch = '?';
+        }
+    }
+    return value;
+}
+
+std::string rfHex(std::uint32_t value) {
+    std::ostringstream out;
+    out << "0x" << std::uppercase << std::hex << std::setfill('0') << std::setw(8) << value;
+    return out.str();
+}
+
+std::string rfMetric(int value, const char* unit) {
+    return value == -1 ? "N/A" : std::to_string(value) + unit;
+}
+
+std::string rfSnr(const WifiSample& sample) {
+    if (sample.rssiDbm() == -1 || sample.noiseDbm() == -1) {
+        return "N/A";
+    }
+    return std::to_string(static_cast<long long>(sample.rssiDbm()) - sample.noiseDbm()) + " dB";
+}
+
 // --- Lop dong goi trang thai va giao dien FTXUI ---
 
 class DashboardUi {
@@ -423,6 +646,19 @@ private:
     std::string modalFeedback_;
     std::string storageFeedback_;
     std::string detailsFeedback_;
+    nethealth::MonitoringScheduler scheduler_;
+    std::size_t intervalIndex_ = 1;
+    std::string schedulerFeedback_;
+    std::string wifiSummary_;
+    RfScreenState rfState_;
+    bool showRfScreen_ = false;
+    bool showNetworkScreen_ = false;
+    netops::NetworkEnvironment environment_;
+    std::size_t interfaceIndex_ = 0;
+    std::string networkFeedback_;
+    std::vector<std::string> journalLines_;
+    int journalDeviceId_ = -1;
+    std::map<std::string, MacLookupResult> macResults_;
     std::string nameInput_;
     std::string ipInput_;
     std::string portsInput_;
@@ -463,6 +699,7 @@ private:
     }
 
     void cleanup() {
+        scheduler_.stop();
         controller_.setOnStateChanged(nullptr);
         controller_.cancelActiveOperation();
         controller_.waitForBackgroundTask();
@@ -617,38 +854,163 @@ private:
 
     // --- Dung cac khung giao dien chinh ---
 
+    int monitorInterval() const {
+        constexpr std::array<int, 4> intervals{{5, 15, 30, 60}};
+        return intervals[intervalIndex_];
+    }
+
+    void toggleMonitoring() {
+        try {
+            schedulerFeedback_.clear();
+            if (scheduler_.running()) {
+                scheduler_.stop();
+                return;
+            }
+            // No automatic subnet discovery: check only enabled configured devices.
+            scheduler_.start(std::chrono::seconds(monitorInterval()), [this]() {
+                if (!controller_.isOperationRunning()) {
+                    const auto snap = controller_.getSnapshot();
+                    const bool hasEnabled =
+                        std::any_of(snap.getDevices().begin(), snap.getDevices().end(),
+                                    [](const NetworkDevice& device) { return device.isEnabled(); });
+                    if (hasEnabled) {
+                        controller_.startProbeCycle();
+                    }
+                }
+            });
+        } catch (const std::exception& ex) {
+            schedulerFeedback_ = ex.what();
+        }
+    }
+
+    void nextMonitorInterval() {
+        const bool active = scheduler_.running();
+        if (active) {
+            scheduler_.stop();
+        }
+        intervalIndex_ = (intervalIndex_ + 1) % 4;
+        if (active) {
+            toggleMonitoring();
+        }
+    }
+
+    nethealth::DeviceHealth health(const NetworkDevice& dev, const AppSnapshot& snap) const {
+        return nethealth::HealthEvaluator::evaluate(dev.getIpv4(), dev.isEnabled(), dev.getPorts(),
+                                                    snap.getRecentProbes());
+    }
+
+    std::string healthLabel(nethealth::Health value) const {
+        if (!vietnameseUi_) {
+            return nethealth::healthName(value);
+        }
+        switch (value) {
+            case nethealth::Health::Online:
+                return "Hoat dong";
+            case nethealth::Health::Degraded:
+                return "Bat thuong";
+            case nethealth::Health::Unreachable:
+                return "Mat phan hoi";
+            case nethealth::Health::MonitoringError:
+                return "Loi phep do";
+            case nethealth::Health::Disabled:
+                return "Da tat";
+            case nethealth::Health::Unknown:
+                return "Chua ro";
+        }
+        return "Chua ro";
+    }
+
+    ftxui::Color healthColor(nethealth::Health value) const {
+        switch (value) {
+            case nethealth::Health::Online:
+                return ftxui::Color::Green;
+            case nethealth::Health::Degraded:
+            case nethealth::Health::MonitoringError:
+                return ftxui::Color::Yellow;
+            case nethealth::Health::Unreachable:
+                return ftxui::Color::Red;
+            default:
+                return ftxui::Color::GrayLight;
+        }
+    }
+
+    ftxui::Element buildHealthSummary(const AppSnapshot& snap) const {
+        std::map<nethealth::Health, std::size_t> counts;
+        for (const auto& dev : snap.getDevices()) {
+            ++counts[health(dev, snap).status()];
+        }
+        const std::array<nethealth::Health, 6> order{
+            {nethealth::Health::Online, nethealth::Health::Degraded, nethealth::Health::Unreachable,
+             nethealth::Health::MonitoringError, nethealth::Health::Unknown,
+             nethealth::Health::Disabled}};
+        ftxui::Elements rows;
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            rows.push_back(ftxui::text(" " + healthLabel(order[i]) + ": " +
+                                       std::to_string(counts[order[i]]) + " ") |
+                           ftxui::color(healthColor(order[i])));
+        }
+        // Two rows keep the summary readable in smaller terminal windows.
+        return ftxui::vbox(
+            {ftxui::hbox({rows[0], rows[1], rows[2]}), ftxui::hbox({rows[3], rows[4], rows[5]})});
+    }
+
+    ftxui::Element buildHealthDetails(const NetworkDevice& dev, const AppSnapshot& snap) const {
+        const bool vi = vietnameseUi_;
+        const auto report = health(dev, snap);
+        const std::string loss =
+            report.lossPercent() < 0.0 ? "N/A" : formatRate(report.lossPercent());
+        ftxui::Elements rows;
+        rows.push_back(ftxui::text(
+            std::string(tr(vi, "ICMP loss: ", "Mat goi ICMP: ")) + loss + " (" +
+            std::to_string(report.lostChecks()) + "/" + std::to_string(report.validChecks()) +
+            tr(vi, "), errors: ", "), loi do: ") + std::to_string(report.errors()) +
+            tr(vi, ", streak: ", ", loi lien tiep: ") + std::to_string(report.failures())));
+        rows.push_back(ftxui::text(
+            std::string(tr(vi, "Avg: ", "TB: ")) + formatRtt(report.meanRtt()) +
+            " P95: " + formatRtt(report.p95Rtt()) + " Jitter: " + formatRtt(report.jitter())));
+        rows.push_back(ftxui::text(std::string(tr(vi, "Last check: ", "Lan do cuoi: ")) +
+                                   (report.lastCheck().empty() ? "N/A" : report.lastCheck())) |
+                       ftxui::dim);
+        rows.push_back(ftxui::text(std::string(tr(vi, "Last seen: ", "Phan hoi cuoi: ")) +
+                                   (report.lastSeen().empty() ? "N/A" : report.lastSeen())) |
+                       ftxui::dim);
+        std::string services = "TCP: ";
+        for (const auto port : dev.getPorts()) {
+            const auto it = report.services().find(port);
+            services += std::to_string(port) + ":";
+            services += it == report.services().end()
+                            ? "N/A "
+                            : formatProbeStatus(vi, it->second.getStatus()) + " ";
+        }
+        rows.push_back(ftxui::paragraph(
+            services == "TCP: " ? tr(vi, "TCP: not configured", "TCP: chua cau hinh") : services));
+        return ftxui::vbox(std::move(rows));
+    }
+
     ftxui::Element buildHeader(const AppSnapshot& snap) const {
         const bool vi = vietnameseUi_;
-        const NetworkStats& stats = snap.getStats();
-        const std::string badge = snap.isScanning() ? tr(vi, " SCANNING ", " Dang quet... ")
-                                                    : tr(vi, " IDLE ", " Dang cho ");
+        const std::string badge =
+            snap.isScanning() ? tr(vi, " BUSY ", " Dang do ") : tr(vi, " IDLE ", " Dang cho ");
+        const std::string autoText = scheduler_.running() ? tr(vi, " AUTO ON ", " Tu dong BAT ")
+                                                          : tr(vi, " AUTO OFF ", " Tu dong TAT ");
         return ftxui::vbox({
             ftxui::hbox({
-                ftxui::text(
-                    tr(vi, " Network Monitor (netmonitor) ", " Theo doi mang (netmonitor) ")) |
+                ftxui::text(tr(vi, " Eye Horus v2 | Operations ", " Eye Horus v2 | Giam sat ")) |
                     ftxui::bold | ftxui::color(ftxui::Color::Cyan),
                 ftxui::filler(),
-                ftxui::text(std::string(tr(vi, "Subnet: ", "Mang hien tai: ")) +
-                            snap.getActiveSubnet() + ".0/24  "),
-                snap.isScanning()
-                    ? ftxui::text(badge) | ftxui::bold | ftxui::color(ftxui::Color::Yellow)
-                    : ftxui::text(badge) | ftxui::color(ftxui::Color::Green),
+                ftxui::text(autoText + std::to_string(monitorInterval()) + "s ") |
+                    ftxui::color(scheduler_.running() ? ftxui::Color::Green
+                                                      : ftxui::Color::GrayLight),
+                ftxui::text(badge) | ftxui::color(ftxui::Color::Yellow),
             }),
             ftxui::separator(),
-            ftxui::hbox({
-                ftxui::text(std::string(tr(vi, " Devices: ", " Thiet bi: ")) +
-                            std::to_string(stats.getTotalDevices())),
-                ftxui::text(std::string(tr(vi, "  |  Online: ", "  |  Hoat dong: ")) +
-                            std::to_string(stats.getOnlineCount())) |
-                    ftxui::color(ftxui::Color::Green),
-                ftxui::text(std::string(tr(vi, "  |  Offline: ", "  |  Mat ket noi: ")) +
-                            std::to_string(stats.getOfflineCount())) |
-                    ftxui::color(ftxui::Color::Red),
-                ftxui::text(std::string(tr(vi, "  |  Response: ", "  |  Phan hoi: ")) +
-                            formatRate(stats.getResponseRatePercent())),
-                ftxui::text(std::string(tr(vi, "  |  Mean RTT: ", "  |  Do tre TB: ")) +
-                            formatRtt(stats.getMeanRttMs())),
-            }),
+            buildHealthSummary(snap),
+            ftxui::text(tr(vi, " Latest recorded cycle | Space: Auto | P: Interval",
+                           " Chu ky gan nhat | Space: Tu dong | P: Chu ky")) |
+                ftxui::dim,
+            ftxui::text(
+                " " + (schedulerFeedback_.empty() ? scheduler_.lastError() : schedulerFeedback_)) |
+                ftxui::dim,
         });
     }
 
@@ -692,15 +1054,10 @@ private:
         } else {
             for (std::size_t i = 0; i < visible.size(); ++i) {
                 const NetworkDevice& dev = visible[i];
-                const auto it = snap.getLatestProbes().find(dev.getIpv4());
-                std::string statusText = tr(vi, "PENDING", "Chua kiem tra");
-                std::string rttText = "N/A";
-                ftxui::Color rowColor = ftxui::Color::GrayLight;
-                if (it != snap.getLatestProbes().end()) {
-                    statusText = formatProbeStatus(vi, it->second.getStatus());
-                    rttText = formatRtt(it->second.getRttMs());
-                    rowColor = statusColor(it->second.getStatus());
-                }
+                const auto report = health(dev, snap);
+                const std::string statusText = healthLabel(report.status());
+                const std::string rttText = formatRtt(report.currentRtt());
+                const ftxui::Color rowColor = healthColor(report.status());
                 const std::string enText =
                     dev.isEnabled() ? tr(vi, "ON", "Bat") : tr(vi, "OFF", "Tat");
                 auto row = ftxui::hbox({
@@ -736,7 +1093,8 @@ private:
                              ftxui::vbox({headerRow, ftxui::separator(),
                                           ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator |
                                               ftxui::yframe | ftxui::flex})) |
-               ftxui::flex;
+               // Grow only: on narrow terminals the side pane gives way, not the RTT column.
+               ftxui::yflex | ftxui::xflex_grow;
     }
 
     ftxui::Element buildSidePane(const AppSnapshot& snap) const {
@@ -808,8 +1166,14 @@ private:
         return ftxui::vbox({
             ftxui::text(std::string(tr(vi, " Status: ", " Trang thai: ")) +
                         localizeStatusMessage(vi, snap.getStatusMessage())),
+            ftxui::text(wifiSummary_.empty() ? tr(vi, " [W] Local Wi-Fi", " [W] Wi-Fi may local")
+                                             : " [W] " + fitCell(wifiSummary_, 105)) |
+                ftxui::dim,
+            ftxui::text(tr(vi, " [N] Network / routes / CIDR  [F] RF diagnostics",
+                           " [N] Mang / dinh tuyen / CIDR  [F] Chan doan RF")) |
+                ftxui::dim,
             ftxui::text(
-                tr(vi, " [D] Discover /24  [S] Scan  [C] Cancel  [R] Refresh  [Enter] Details",
+                tr(vi, " [D] Discover scope  [S] Scan  [C] Cancel  [R] Refresh  [Enter] Details",
                    " [D] Tim thiet bi  [S] Kiem tra  [C] Dung  [R] Lam moi  [Enter] Chi tiet")) |
                 ftxui::dim,
             ftxui::text(
@@ -822,14 +1186,9 @@ private:
     // --- Hop thoai chi tiet, quan ly thiet bi va luu CSV ---
 
     ftxui::Element buildDetailsHeader(const NetworkDevice& dev, const AppSnapshot& snap) const {
-        const bool vi = vietnameseUi_;
-        const auto latestIt = snap.getLatestProbes().find(dev.getIpv4());
-        std::string badge = tr(vi, "[UNKNOWN]", "[Chua kiem tra]");
-        ftxui::Color badgeColor = ftxui::Color::GrayLight;
-        if (latestIt != snap.getLatestProbes().end()) {
-            badge = "[" + formatProbeStatus(vi, latestIt->second.getStatus()) + "]";
-            badgeColor = statusColor(latestIt->second.getStatus());
-        }
+        const auto report = health(dev, snap);
+        const std::string badge = "[" + healthLabel(report.status()) + "]";
+        const auto badgeColor = healthColor(report.status());
         return ftxui::hbox({
             ftxui::text(" " + dev.getName() + " ") | ftxui::bold | ftxui::color(ftxui::Color::Cyan),
             ftxui::filler(),
@@ -974,6 +1333,22 @@ private:
         return ftxui::vbox(std::move(rows));
     }
 
+    ftxui::Element buildMacDetails(const std::string& ipv4) const {
+        const auto entry = macResults_.find(ipv4);
+        if (entry == macResults_.end()) {
+            return ftxui::text(tr(vietnameseUi_, "MAC: not queried (press M)",
+                                  "MAC: chua tra cuu (nhan M)")) |
+                   ftxui::dim;
+        }
+        const auto& mac = entry->second;
+        if (!mac.found()) {
+            return ftxui::text("MAC: N/A - " + fitCell(mac.message(), 60)) |
+                   ftxui::color(ftxui::Color::Yellow);
+        }
+        return ftxui::text("MAC: " + mac.address() + " [" + mac.source() + "]") |
+               ftxui::color(ftxui::Color::Cyan);
+    }
+
     ftxui::Component buildDetailsModal() {
         return ftxui::Renderer([this]() {
             const bool vi = vietnameseUi_;
@@ -999,6 +1374,8 @@ private:
                 buildDetailsHeader(*dev, snap),
                 ftxui::separator(),
                 buildDetailsMetrics(*dev, snap),
+                buildMacDetails(dev->getIpv4()),
+                buildHealthDetails(*dev, snap),
                 ftxui::separator(),
                 ftxui::text(tr(vi, "Recent Probes", "Lich su kiem tra")) | ftxui::bold,
                 buildDetailsProbes(snap, dev->getIpv4()),
@@ -1011,8 +1388,13 @@ private:
                 body.push_back(ftxui::paragraphAlignCenter(detailsFeedback_) |
                                ftxui::color(ftxui::Color::Yellow));
             }
-            body.push_back(ftxui::text(tr(vi, "[E] Edit   [T] Toggle ON/OFF   [Esc] Close",
-                                          "[E] Sua   [T] Bat/Tat   [Esc] Dong")) |
+            if (journalDeviceId_ == dev->getId()) {
+                for (const auto& line : journalLines_) {
+                    body.push_back(ftxui::paragraph(rfDisplay(line)) | ftxui::dim);
+                }
+            }
+            body.push_back(ftxui::text(tr(vi, "[E] Edit  [T] Toggle  [M] MAC  [J] SLI  [Esc] Close",
+                                          "[E] Sua  [T] Bat/Tat  [M] MAC  [J] SLI  [Esc] Dong")) |
                            ftxui::bold | ftxui::center);
 
             return ftxui::vbox(std::move(body)) | ftxui::borderRounded |
@@ -1150,7 +1532,40 @@ private:
     // --- Xu ly phim tat tren giao dien ---
 
     bool handleDetailsKey(ftxui::Event event) {
+        if (event == ftxui::Event::Character('j') || event == ftxui::Event::Character('J')) {
+            const auto snap = controller_.getSnapshot();
+            const auto* dev = lookupDetailsDevice(snap);
+            journalLines_.clear();
+            if (dev != nullptr) {
+                journalDeviceId_ = dev->getId();
+                journalLines_ = netops::OperationsJournal::report(controller_.getDataDir(),
+                                                                  dev->getIpv4(), dev->getPorts());
+                if (journalLines_.size() > 6) {
+                    journalLines_.resize(6);
+                    journalLines_.push_back("More results: use --history IP:PORT");
+                }
+            }
+            return true;
+        }
+        if (event == ftxui::Event::Character('m') || event == ftxui::Event::Character('M')) {
+            const AppSnapshot snapshot = controller_.getSnapshot();
+            const NetworkDevice* device = lookupDetailsDevice(snapshot);
+            if (device != nullptr) {
+                try {
+                    const auto result = MacResolver::resolve(device->getIpv4());
+                    macResults_.insert_or_assign(device->getIpv4(), result);
+                    detailsFeedback_ =
+                        result.found() ? tr(vietnameseUi_, "MAC resolved: ", "Da tim thay MAC: ") +
+                                             result.source()
+                                       : result.message();
+                } catch (const std::exception& ex) {
+                    detailsFeedback_ = ex.what();
+                }
+            }
+            return true;
+        }
         if (event == ftxui::Event::Escape) {
+            journalLines_.clear();
             detailsFeedback_.clear();
             showDetailsModal_ = false;
             return true;
@@ -1197,7 +1612,341 @@ private:
                event == ftxui::Event::Tab || event == ftxui::Event::TabReverse;
     }
 
+    ftxui::Element buildRfList() const {
+        const bool vi = vietnameseUi_;
+        const std::size_t count =
+            rfState_.wifiTab() ? rfState_.wifi().size() : rfState_.hardware().size();
+        ftxui::Elements rows;
+        if (count == 0) {
+            rows.push_back(ftxui::text(tr(vi, "No readable adapters", "Khong co card doc duoc")) |
+                           ftxui::dim);
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& name = rfState_.wifiTab() ? rfState_.wifi()[i].interfaceName()
+                                                  : rfState_.hardware()[i].first.interfaceName();
+            auto row = ftxui::text(std::to_string(i + 1) + ". " + fitCell(rfDisplay(name), 21));
+            if (i == rfState_.selection()) {
+                row = row | ftxui::inverted | ftxui::focus;
+            }
+            rows.push_back(row);
+        }
+        return ftxui::window(ftxui::text(tr(vi, " Local adapters ", " Card mang local ")) |
+                                 ftxui::bold,
+                             ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator |
+                                 ftxui::yframe | ftxui::flex) |
+               ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 28);
+    }
+
+    ftxui::Element buildRfHardware() const {
+        const bool vi = vietnameseUi_;
+        if (rfState_.hardware().empty()) {
+            return ftxui::paragraph(tr(vi, "No local Wi-Fi hardware could be enumerated.",
+                                       "Khong liet ke duoc card Wi-Fi local.")) |
+                   ftxui::dim;
+        }
+        const auto& selected = rfState_.hardware()[rfState_.selection()];
+        const auto& adapter = selected.first;
+        const auto& result = selected.second;
+        const bool live = result.status() == rfdiag::Status::LiveRead;
+        const bool imported = result.status() == rfdiag::Status::ImportedSnapshot;
+        const auto statusColor = live ? ftxui::Color::Green : ftxui::Color::Yellow;
+        ftxui::Elements rows{
+            ftxui::text(rfDisplay(adapter.interfaceName())) | ftxui::bold |
+                ftxui::color(ftxui::Color::Cyan),
+            ftxui::text(std::string("Vendor: ") +
+                        rfdiag::RFRegisterReader::vendorName(adapter.vendor())),
+            ftxui::paragraph("Hardware ID: " + rfDisplay(adapter.hardwareId())),
+            ftxui::text("Driver: " + rfDisplay(adapter.driver()) +
+                        " | Version: " + rfDisplay(adapter.driverVersion())),
+            ftxui::paragraph("Inventory source: " + rfDisplay(adapter.source())) | ftxui::dim,
+            ftxui::separator(),
+            ftxui::text(std::string("RF: ") +
+                        rfdiag::RFRegisterReader::statusName(result.status())) |
+                ftxui::bold | ftxui::color(statusColor),
+            ftxui::paragraph("Source: " + rfDisplay(result.source())),
+            ftxui::paragraph(rfDisplay(result.detail())) | ftxui::dim,
+        };
+        if (imported) {
+            rows.push_back(ftxui::text(tr(vi, "Imported, unverified; NOT a live measurement.",
+                                          "Du lieu nhap, chua xac minh; KHONG phai do live.")) |
+                           ftxui::color(ftxui::Color::Yellow));
+        }
+        rows.push_back(ftxui::separator());
+        rows.push_back(ftxui::text(tr(vi, " Register values (read-only)", " Thanh ghi (chi doc)")) |
+                       ftxui::bold);
+        if ((!live && !imported) || result.samples().empty()) {
+            rows.push_back(ftxui::text(tr(vi, "N/A - no register data", "N/A - khong co du lieu")) |
+                           ftxui::dim);
+        } else {
+            rows.push_back(ftxui::text(padCell("Name", 22) + padCell("Address", 13) + "Value") |
+                           ftxui::bold);
+            for (std::size_t i = rfState_.firstRow(); i < rfState_.endRow(); ++i) {
+                const auto& sample = result.samples()[i];
+                rows.push_back(ftxui::text(padCell(fitCell(rfDisplay(sample.name()), 21), 22) +
+                                           padCell(rfHex(sample.address()), 13) +
+                                           rfHex(sample.value())));
+            }
+            rows.push_back(ftxui::text("Page " + std::to_string(rfState_.page() + 1) + "/" +
+                                       std::to_string(rfState_.pageCount()) + " | " +
+                                       std::to_string(rfState_.registerCount()) + " registers") |
+                           ftxui::dim);
+        }
+        return ftxui::vbox(std::move(rows));
+    }
+
+    ftxui::Element buildRfWifi() const {
+        const bool vi = vietnameseUi_;
+        if (rfState_.wifi().empty()) {
+            return ftxui::paragraph(tr(vi, "No readable local Wi-Fi telemetry.",
+                                       "Khong doc duoc thong so Wi-Fi local.")) |
+                   ftxui::dim;
+        }
+        const auto& sample = rfState_.wifi()[rfState_.selection()];
+        const auto rate = [](double value) {
+            return std::isfinite(value) && value >= 0.0 ? formatOneDecimal(value) + " Mbps"
+                                                        : std::string("N/A");
+        };
+        return ftxui::vbox({
+            ftxui::text(rfDisplay(sample.interfaceName())) | ftxui::bold |
+                ftxui::color(ftxui::Color::Cyan),
+            ftxui::paragraph("Backend: " + rfDisplay(WifiTelemetry::backendName())),
+            ftxui::text(std::string("Source: ") + rfDisplay(sample.source())),
+            ftxui::text(sample.connected() ? "Connected" : "Connection not confirmed"),
+            ftxui::text("SSID: " + rfDisplay(sample.ssid())),
+            ftxui::text("AP BSSID: " + rfDisplay(sample.bssid())),
+            ftxui::text("NIC MAC: " + rfDisplay(sample.interfaceMac())),
+            ftxui::separator(),
+            ftxui::text("RSSI: " + rfMetric(sample.rssiDbm(), " dBm") +
+                        " | Noise: " + rfMetric(sample.noiseDbm(), " dBm")),
+            ftxui::text("SNR (RSSI - noise): " + rfSnr(sample)),
+            ftxui::text("Quality: " + rfMetric(sample.signalPercent(), "%") +
+                        " | Freq: " + rfMetric(sample.frequencyMhz(), " MHz")),
+            ftxui::text("TX: " + rate(sample.txRateMbps()) + " | RX: " + rate(sample.rxRateMbps())),
+            ftxui::paragraph(rfDisplay(sample.note())) | ftxui::dim,
+            ftxui::separator(),
+            ftxui::paragraph(tr(vi, "OS telemetry only; not direct RF register values.",
+                                "Thong so tu OS; khong phai gia tri thanh ghi RF truc tiep.")) |
+                ftxui::dim,
+        });
+    }
+
+    ftxui::Element buildRfScreen() const {
+        const bool vi = vietnameseUi_;
+        auto hardwareTab = ftxui::text(" [1] Hardware ");
+        auto wifiTab = ftxui::text(" [2] Wi-Fi Telemetry ");
+        if (rfState_.wifiTab()) {
+            wifiTab = wifiTab | ftxui::inverted;
+        } else {
+            hardwareTab = hardwareTab | ftxui::inverted;
+        }
+        ftxui::Elements footer{
+            ftxui::text(tr(vi, "[j/k or arrows] Adapter  [Left/Right] Register page  [R] Refresh",
+                           "[j/k hoac mui ten] Card  [Trai/Phai] Trang  [R] Lam moi")),
+            ftxui::text(tr(vi, "[G] Read supported local PHY diagnostic registers",
+                           "[G] Doc thanh ghi PHY local duoc ho tro")),
+            ftxui::text(tr(vi, "[I] Import rf_snapshot.txt  [X] Clear import  [L] Language",
+                           "[I] Nhap rf_snapshot.txt  [X] Bo du lieu  [L] Ngon ngu")),
+            ftxui::text(tr(vi, "[Esc/F] Back  | Local machine only; no register writes",
+                           "[Esc/F] Quay lai | Chi may local; khong ghi thanh ghi")) |
+                ftxui::dim,
+        };
+        if (!rfState_.error().empty()) {
+            footer.push_back(ftxui::paragraph(rfDisplay(rfState_.error())) |
+                             ftxui::color(ftxui::Color::Yellow));
+        }
+        if (!rfState_.feedback().empty()) {
+            footer.push_back(ftxui::paragraph(rfDisplay(rfState_.feedback())) | ftxui::dim);
+        }
+        return ftxui::vbox({
+                   ftxui::hbox({ftxui::text(" NETWORK MONITOR | RF DIAGNOSTICS ") | ftxui::bold |
+                                    ftxui::color(ftxui::Color::Cyan),
+                                ftxui::filler(),
+                                ftxui::text(rfState_.snapshotLoaded() ? " SNAPSHOT LOADED "
+                                                                      : " LOCAL / READ ONLY ")}),
+                   ftxui::separator(),
+                   ftxui::hbox({hardwareTab, wifiTab}),
+                   ftxui::separator(),
+                   ftxui::hbox(
+                       {buildRfList(),
+                        ftxui::window(
+                            ftxui::text(rfState_.wifiTab() ? " OS telemetry " : " RF hardware "),
+                            (rfState_.wifiTab() ? buildRfWifi() : buildRfHardware()) |
+                                ftxui::yframe | ftxui::flex) |
+                            ftxui::flex}) |
+                       ftxui::flex,
+                   ftxui::separator(),
+                   ftxui::vbox(std::move(footer)),
+               }) |
+               ftxui::border | ftxui::flex;
+    }
+
+    bool handleRfKey(ftxui::Event event) {
+        if (event == ftxui::Event::Escape || event == ftxui::Event::Character('f') ||
+            event == ftxui::Event::Character('F')) {
+            showRfScreen_ = false;
+            return true;
+        }
+        if (event == ftxui::Event::Character('1')) {
+            rfState_.setWifiTab(false);
+        } else if (event == ftxui::Event::Character('2')) {
+            rfState_.setWifiTab(true);
+        } else if (event == ftxui::Event::Character('j') || event == ftxui::Event::ArrowDown) {
+            rfState_.move(1);
+        } else if (event == ftxui::Event::Character('k') || event == ftxui::Event::ArrowUp) {
+            rfState_.move(-1);
+        } else if (event == ftxui::Event::ArrowLeft) {
+            if (!rfState_.wifiTab()) {
+                rfState_.movePage(-1);
+            }
+        } else if (event == ftxui::Event::ArrowRight) {
+            if (!rfState_.wifiTab()) {
+                rfState_.movePage(1);
+            }
+        } else if (event == ftxui::Event::Character('r') || event == ftxui::Event::Character('R')) {
+            rfState_.clearFeedback();
+            rfState_.refresh();
+        } else if (event == ftxui::Event::Character('g') || event == ftxui::Event::Character('G')) {
+            rfState_.readSelectedLive();
+        } else if (event == ftxui::Event::Character('i') || event == ftxui::Event::Character('I')) {
+            const auto path = std::filesystem::path(controller_.getDataDir()) / "rf_snapshot.txt";
+            rfState_.importSnapshot(path.string());
+            rfState_.setWifiTab(false);
+        } else if (event == ftxui::Event::Character('x') || event == ftxui::Event::Character('X')) {
+            rfState_.clearSnapshot();
+        } else if (event == ftxui::Event::Character('l') || event == ftxui::Event::Character('L')) {
+            vietnameseUi_ = !vietnameseUi_;
+            refreshLabels();
+        } else {
+            // Keep dashboard shortcuts from starting network operations in this screen.
+            return event.is_character() || event == ftxui::Event::Return ||
+                   event == ftxui::Event::Tab || event == ftxui::Event::TabReverse;
+        }
+        return true;
+    }
+
+    void openNetworkScreen() {
+        networkFeedback_.clear();
+        try {
+            environment_ = netops::NetworkEnvironment::collect();
+            interfaceIndex_ = 0;
+        } catch (const std::exception& ex) {
+            environment_ = netops::NetworkEnvironment();
+            networkFeedback_ = ex.what();
+        }
+        showNetworkScreen_ = true;
+    }
+
+    ftxui::Element buildNetworkScreen() const {
+        const bool vi = vietnameseUi_;
+        ftxui::Elements rows;
+        rows.push_back(ftxui::text(tr(vi, " EYE HORUS | LOCAL NETWORK / ROUTES / LOGICAL TOPOLOGY ",
+                                      " EYE HORUS | MANG LOCAL / DINH TUYEN / SO DO LOGIC ")) |
+                       ftxui::bold | ftxui::color(ftxui::Color::Cyan));
+        rows.push_back(ftxui::separator());
+        const auto& interfaces = environment_.interfaces();
+        if (interfaces.empty()) {
+            rows.push_back(ftxui::text(
+                tr(vi, "No usable IPv4 interface detected", "Khong tim thay card mang IPv4 nao")));
+        }
+        for (std::size_t i = 0; i < interfaces.size(); ++i) {
+            const auto& info = interfaces[i];
+            auto row = ftxui::paragraph(
+                (i == interfaceIndex_ ? "> " : "  ") + rfDisplay(info.name()) + " | " + info.ip() +
+                " | " + info.cidr().text() + " | hosts=" + std::to_string(info.cidr().hostCount()));
+            if (i == interfaceIndex_) {
+                row = row | ftxui::inverted;
+            }
+            rows.push_back(row);
+        }
+        rows.push_back(ftxui::separator());
+        for (const auto& r : environment_.routes()) {
+            rows.push_back(ftxui::paragraph("Route " + r.network().text() + " via " +
+                                            (r.gateway().empty() ? "on-link" : r.gateway()) +
+                                            " dev " + rfDisplay(r.interfaceName()) + " metric " +
+                                            std::to_string(r.metric())));
+        }
+        for (const auto& d : environment_.dns()) {
+            rows.push_back(
+                ftxui::paragraph(tr(vi, "Configured DNS: ", "DNS da cau hinh: ") + rfDisplay(d)));
+        }
+        for (const auto& n : environment_.notes()) {
+            rows.push_back(ftxui::paragraph(rfDisplay(n)) | ftxui::dim);
+        }
+        rows.push_back(
+            ftxui::paragraph(tr(vi, "Logical links only; no inferred physical switch topology.",
+                                "Chi la lien ket logic, khong suy ra so do switch vat ly.")));
+        if (!networkFeedback_.empty()) {
+            rows.push_back(ftxui::paragraph(rfDisplay(networkFeedback_)) |
+                           ftxui::color(ftxui::Color::Yellow));
+        }
+        return ftxui::vbox(
+                   {ftxui::vbox(std::move(rows)) | ftxui::yframe | ftxui::flex, ftxui::separator(),
+                    ftxui::paragraph(tr(vi,
+                                        "[j/k] Interface  [D] Discover selected local CIDR (<=1024 "
+                                        "hosts)  [R] Reload  [L] Tieng Viet  [Esc] Back",
+                                        "[j/k] Chon card  [D] Tim thiet bi trong CIDR dang chon "
+                                        "(<=1024 may)  [R] Tai lai  [L] English  [Esc] Quay lai")),
+                    ftxui::paragraph(
+                        "Packet layers: CLI --inspect-pcap <file> / --capture <interface>") |
+                        ftxui::dim,
+                    ftxui::paragraph("DNS / route: --dns-check <resolver:name> / --trace <IPv4>") |
+                        ftxui::dim,
+                    ftxui::paragraph("Topology: --topology-import <file> | Traffic: "
+                                     "--traffic-watch / --traffic-history <interface>") |
+                        ftxui::dim}) |
+               ftxui::border | ftxui::flex;
+    }
+
+    bool handleNetworkKey(ftxui::Event event) {
+        if (event == ftxui::Event::Escape || event == ftxui::Event::Character('n') ||
+            event == ftxui::Event::Character('N')) {
+            showNetworkScreen_ = false;
+        } else if (event == ftxui::Event::Character('l') || event == ftxui::Event::Character('L')) {
+            vietnameseUi_ = !vietnameseUi_;
+            refreshLabels();
+        } else if (event == ftxui::Event::Character('r') || event == ftxui::Event::Character('R')) {
+            openNetworkScreen();
+        } else if (event == ftxui::Event::ArrowDown || event == ftxui::Event::Character('j')) {
+            if (interfaceIndex_ + 1 < environment_.interfaces().size()) {
+                ++interfaceIndex_;
+            }
+        } else if (event == ftxui::Event::ArrowUp || event == ftxui::Event::Character('k')) {
+            if (interfaceIndex_ > 0) {
+                --interfaceIndex_;
+            }
+        } else if (event == ftxui::Event::Character('d') || event == ftxui::Event::Character('D')) {
+            if (environment_.interfaces().empty()) {
+                networkFeedback_ =
+                    tr(vietnameseUi_, "No local interface", "Khong co card mang local");
+                return true;
+            }
+            const auto scope = environment_.interfaces()[interfaceIndex_].cidr();
+            if (!environment_.allowedDiscovery(scope)) {
+                networkFeedback_ =
+                    tr(vietnameseUi_,
+                       "Scope exceeds host cap; choose a smaller authorized CIDR via CLI",
+                       "Dai mang vuot 1024 may; hay quet dai nho hon bang --discover");
+                return true;
+            }
+            scheduler_.stop();
+            if (controller_.startLanDiscovery(scope.text())) {
+                showNetworkScreen_ = false;
+            } else {
+                networkFeedback_ =
+                    tr(vietnameseUi_, "Cannot start discovery; check active operation",
+                       "Khong bat dau duoc; co the dang co tac vu khac chay");
+            }
+        }
+        return true;
+    }
+
     bool handleMainKey(ftxui::Event event, ftxui::ScreenInteractive& screen) {
+        if (showNetworkScreen_) {
+            return handleNetworkKey(event);
+        }
+        if (showRfScreen_) {
+            return handleRfKey(event);
+        }
         if (showDeviceModal_ || showStorageModal_) {
             if (event == ftxui::Event::Escape) {
                 showDeviceModal_ = false;
@@ -1210,13 +1959,43 @@ private:
             return handleDetailsKey(event);
         }
 
+        if (event == ftxui::Event::Character(' ')) {
+            toggleMonitoring();
+            return true;
+        }
+        if (event == ftxui::Event::Character('p') || event == ftxui::Event::Character('P')) {
+            nextMonitorInterval();
+            return true;
+        }
+        if (event == ftxui::Event::Character('w') || event == ftxui::Event::Character('W')) {
+            try {
+                const auto samples = WifiTelemetry::collect();
+                wifiSummary_ = samples.empty()
+                                   ? tr(vietnameseUi_, "No readable local Wi-Fi adapter",
+                                        "Khong doc duoc card Wi-Fi nao")
+                                   : WifiTelemetry::formatSample(samples.front());
+            } catch (const std::exception& ex) {
+                wifiSummary_ = ex.what();
+            }
+            return true;
+        }
+        if (event == ftxui::Event::Character('f') || event == ftxui::Event::Character('F')) {
+            rfState_.clearFeedback();
+            rfState_.setWifiTab(false);
+            rfState_.refresh();
+            showRfScreen_ = true;
+            return true;
+        }
         if (event == ftxui::Event::Character('q') || event == ftxui::Event::Character('Q')) {
+            scheduler_.stop();
             controller_.cancelActiveOperation();
             screen.ExitLoopClosure()();
             return true;
         }
-        if (event == ftxui::Event::Character('d') || event == ftxui::Event::Character('D')) {
-            controller_.startLanDiscovery();
+        if (event == ftxui::Event::Character('n') || event == ftxui::Event::Character('N') ||
+            event == ftxui::Event::Character('d') || event == ftxui::Event::Character('D')) {
+            // Explicitly choose the observed scope before sending network probes.
+            openNetworkScreen();
             return true;
         }
         if (event == ftxui::Event::Character('s') || event == ftxui::Event::Character('S')) {
@@ -1224,6 +2003,7 @@ private:
             return true;
         }
         if (event == ftxui::Event::Character('c') || event == ftxui::Event::Character('C')) {
+            scheduler_.stop();
             controller_.cancelActiveOperation();
             return true;
         }
@@ -1283,6 +2063,12 @@ public:
             auto storageModal = buildStorageModal();
             auto detailsModal = buildDetailsModal();
             auto mainView = ftxui::Renderer([this]() {
+                if (showNetworkScreen_) {
+                    return buildNetworkScreen();
+                }
+                if (showRfScreen_) {
+                    return buildRfScreen();
+                }
                 const AppSnapshot snap = controller_.getSnapshot();
                 const std::vector<NetworkDevice> visible =
                     filterDevices(snap.getDevices(), activeFilter_);

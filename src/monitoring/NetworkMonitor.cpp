@@ -26,6 +26,8 @@ std::string protocolToString(Protocol protocol) {
             return "ICMP";
         case Protocol::Tcp:
             return "TCP";
+        case Protocol::Snmp:
+            return "SNMP";
     }
     return "ICMP";
 }
@@ -48,6 +50,9 @@ std::string probeStatusToString(ProbeStatus status) {
 
 Protocol stringToProtocol(const std::string& text) {
     const std::string upper = toUpperCopy(text);
+    if (upper == "SNMP") {
+        return Protocol::Snmp;
+    }
     if (upper == "TCP") {
         return Protocol::Tcp;
     }

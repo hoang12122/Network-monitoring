@@ -1,0 +1,33 @@
+# Eye Horus 2.0.0 RC11 — Layer 2 Intelligence & Persistent Storage
+
+Candidate Native C++17 milestone, not a full production integration. RC11 is an incremental patch over RC10. Source base: the RC10 native_validation tree shipped with the prior kit; original full base commit d9413d410014cb3ff728a8bd30d028913bd861d7. No repository write/push or deployment.
+
+## Layer 2 evidence
+
+`eye_horus_layer2` reuses the existing native ARP, PacketLayers, ICMP decoder and bounded classic PCAP/PCAPNG inspector. It does not require libpcap SDK for offline analysis. The frame visitor is called only for supported packet blocks, does not retain payload, and is given a capture-interface identifier. Ethernet source observations do not imply IP ownership. VLAN stack is part of evidence (up to four tags for Ethernet; existing ARP parser supports up to two 0x8100/0x88a8 tags). VLAN 4095 is rejected. PCAPNG section/interface IDs are kept distinct. Supply a scope that identifies the authorized link/capture interface; different captures with the same scope and interface numbering will aggregate. Import times are not original observation times. PCAPNG limitations inherited from RC7 (SHB/IDB/EPB only, no timestamp/options interpretation, 64 MiB file cap, 10,000 frames). Only Ethernet DLT_EN10MB supported by MAC extraction; other link types skipped. Ethernet MAC is a locally observed hop only. ARP sender MAC must match Ethernet source and sender IP must be usable. LLDP/CDP reuse existing structural TLV validation, positive TTL; these identify observed frame sender MAC, not verified switch port/chassis. NDP only direct, unfragmented IPv6 NS/NA with no extension header, hop limit 255, valid ICMPv6 checksum, matching link-layer option. Advertised associations are unauthenticated and may be proxy ARP/NDP, forged, or stale. No automatic physical topology or IP/MAC assignment.
+
+Local Linux cache reader uses /proc/net/arp (read-only, complete entries, explicit interface filter, VLAN unknown); no active requests. Parser tested with fixture, actual populated cache not tested. Windows/macOS local cache backends, native Netlink IPv6 cache, Npcap/libpcap live capture, 802.11 frame decoding and live FDB/LLDP polling are NOT implemented in RC11. FDB, neighbor and Wi-Fi BSSID may be imported as caller-provided TSV metadata. Do not use actual personal/network data unless explicitly authorized. No credentials, raw packet content or secret blocks are persisted. Protect the database using OS permissions. No discovery beyond caller's scope.
+
+## Usage (SQLite-enabled build)
+
+```
+eye_horus --mac-import eye-horus.db mac_evidence.tsv
+eye_horus --mac-pcap eye-horus.db lab-link mac_sample.pcap
+eye_horus --mac-list eye-horus.db
+eye_horus --replay-db replay.tsv eye-horus.db lab-replay-01
+eye_horus --db-report eye-horus.db
+```
+
+Both shipped samples are synthetic. `--mac-cache DB INTERFACE SCOPE` is Linux-only, reads cached local ARP entries on the explicitly chosen authorized interface; no active discovery. TSV header `scope\tvlan\tmac\taddress\tsource` (actual tabs). `vlan`: untagged, unknown, or numeric stack e.g. 100/20 (0–4094; no leading zeros). `address`: `-` if absent. Source must be `neighbor` (explicit IP), `bridge-fdb` or `wifi-bssid` (no IP). `MULTI_SOURCE` is source count scoped to VLAN/link, not proof of identity. `REVIEW_MULTIPLE_MAC` marks more than one historical candidate for a nonempty IP in same scope and known VLAN; it does not establish a simultaneous IP conflict. Unknown VLAN is not automatically joined with tagged/untagged data. Repeat imports increment the observation count; no capture-file deduplication. Raw capture is never stored in database.
+
+## Persistence
+
+Separate SQLite schema v1/application_id EYH1; not an in-place migration of RC7 OperationsJournal. Prepared statements, foreign keys, transactions, busy timeout, full synchronous, max_page_count=65536, max 100,000 evidence keys and 32 run snapshots. Existing unrelated database rejected. Snapshot of profiles, bounded health history (last 256 per device), incidents, links and audit copied under a single CentralService mutex, admin only. SNMP unsigned 64-bit counters stored as decimal TEXT to preserve precision; unknown values SQL NULL. `--replay-db` writes only after complete valid replay; duplicate run ID rejected. Read-only `--db-report` survives process restart, reports historical data not current state. MAC import uses a separate atomic transaction. There is no encryption-at-rest, account login, automatic database pruning, continuous sampling persistence, restore into a new live Runtime, or automatic resume of incidents after restart. Close the writer before backing up; use a dedicated lab data directory with restricted OS permissions; do not share actual identifiers. Only local trusted actor names, not authenticated users. No remote listener.
+
+## Core bridge
+
+`LegacyArchive.cpp` translates legacy device records and ordered ICMP/TCP probe records into the same CentralService/HealthEvaluator/SQLite snapshot pipeline, without creating any network traffic. Enabled devices with data get a single historical health summary; disabled devices and devices without data retain profiles, not invented samples. Samples timestamped at import time (not live or original times). Limits: 256 devices, 65,536 total probe rows, 4,096 per device, 256 ports. Original raw history, event CSV, credential profiles, and existing incident states are NOT migrated. Archived summary may contain historical diagnostic findings, never live alarms. `CoreBridge.cpp` is conditionally linked only if netmonitor_core and persistence targets exist; reads offline copies of devices.csv and probes.csv using original StorageService; no writes to CSV. `eye_horus --core-import <offline CSV directory> <new-or-RC11 DB> <unique run>` only appears on a successful Core/Full build. Legacy conversion tested with fixtures, adapter API based on verified original headers. No clean full checkout available; actual StorageService linkage / AppController live integration / FTXUI / Qt / Windows/macOS not tested. No changes to original AppController. No real SNMP polling in this milestone.
+
+## Validation
+
+83/83 GCC Release and 83/83 Clang Debug ASan/UBSan Native checks, 16 new C++ tests (9 L2, 7 storage/legacy), synthetic frames/cache and database fixtures. Existing RC10 tests retained. No real device or production network tested. CPack and smoke logs included. Verify source patch against RC10 fixture; full clean checkout and original GoogleTest suite still required. Prior RC7–RC10 evidence separate from new Native runs. Do not interpret test count as product completion.

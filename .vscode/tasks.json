@@ -4,18 +4,18 @@
     {
       "label": "CMake: Configure",
       "type": "shell",
-      "command": "cmake --preset debug",
+      "command": "cmake --preset unix-core",
       "windows": {
-        "command": "cmake --preset msvc"
+        "command": "cmake --preset windows-core"
       },
       "problemMatcher": []
     },
     {
-      "label": "CMake: Build (Debug)",
+      "label": "CMake: Build (Core)",
       "type": "shell",
-      "command": "cmake --build --preset debug",
+      "command": "cmake --build --preset unix-core",
       "windows": {
-        "command": "cmake --build --preset msvc-debug"
+        "command": "cmake --build --preset windows-core"
       },
       "group": {
         "kind": "build",
@@ -29,9 +29,9 @@
     {
       "label": "CTest: Run Tests",
       "type": "shell",
-      "command": "ctest --preset debug",
+      "command": "ctest --preset unix-core",
       "windows": {
-        "command": "ctest --preset msvc-debug"
+        "command": "ctest --preset windows-core"
       },
       "group": {
         "kind": "test",

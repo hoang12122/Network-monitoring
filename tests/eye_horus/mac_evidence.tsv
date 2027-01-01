@@ -1,0 +1,6 @@
+scope	vlan	mac	address	source
+lab-switch-port1	10	02:00:00:00:00:01	192.0.2.10	neighbor
+lab-switch-port1	10	02:00:00:00:00:01	-	bridge-fdb
+lab-switch-port1	10	02:00:00:00:00:02	192.0.2.10	neighbor
+lab-switch-port1	20	02:00:00:00:00:03	2001:db8::1	neighbor
+lab-wifi	unknown	02:00:00:00:00:04	-	wifi-bssid
