@@ -1,4 +1,5 @@
 #include "NetworkOperations.h"
+#include "PacketMonitor.h"
 #include "PcapInspector.h"
 #include "PcapWriter.h"
 #include "WifiTelemetry.h"
@@ -144,6 +145,58 @@ void capture() {
         refused = true;
     }
     require(refused, "existing file kept");
+}
+void pktmon() {
+    const auto adapters = netops::PacketMonitor::parseAdapters(
+        "\r\nB\xe1\xbb\x99 \xc4\x91i\xe1\xbb\x81u h\xe1\xbb\xa3p:\r\n"
+        "   Id MAC Address       Name\r\n   -- -----------       ----\r\n"
+        "   35 00-15-5D-AF-36-C5 vEthernet (nat)         \r\n"
+        "   36 7C-ED-8D-83-7A-FE Microsoft NetVsc Nic #3 \r\n   9 not-a-mac-address! x\r\n");
+    require(adapters.size() == 2 && adapters[1].id == 36 &&
+                adapters[1].mac == "7c:ed:8d:83:7a:fe" &&
+                adapters[1].name == "Microsoft NetVsc Nic #3",
+            "adapter table");
+    Bytes wifi{0x88, 0x42, 0, 0}; // QoS data from the access point, security header kept
+    for (const unsigned char last : {1, 2, 3}) // receiver, BSSID, source
+        wifi.insert(wifi.end(), {2, 0, 0, 0, 0, last});
+    wifi.insert(wifi.end(), {0, 0, 0, 0});                // sequence, QoS
+    wifi.insert(wifi.end(), {1, 0, 0, 0x20, 0, 0, 0, 0}); // CCMP header
+    wifi.insert(wifi.end(), {0xaa, 0xaa, 3, 0, 0, 0, 8, 6, 0x55});
+    const auto frame = netops::PacketMonitor::ethernetFromWifi(wifi.data(), wifi.size());
+    require(frame && *frame == Bytes{2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 3, 8, 6, 0x55},
+            "802.11 to Ethernet");
+    for (std::size_t cut = 0; cut + 1 < wifi.size(); ++cut)
+        require(!netops::PacketMonitor::ethernetFromWifi(wifi.data(), cut), "cut 802.11 frame");
+    wifi[0] = 0x80; // beacon
+    require(!netops::PacketMonitor::ethernetFromWifi(wifi.data(), wifi.size()), "beacon");
+}
+void times() {
+    // PCAPNG with 100 ns timestamps, as written by Windows.
+    const TemporaryDirectory directory("times");
+    const auto path = (directory.path / "t.pcapng").string();
+    Bytes file;
+    const auto word = [&](std::uint32_t v) {
+        for (unsigned i = 0; i < 4; ++i)
+            file.push_back(static_cast<unsigned char>(v >> (8U * i)));
+    };
+    for (const std::uint32_t v : {0x0a0d0d0aU, 28U, 0x1a2b3c4dU, 1U, 0xffffffffU, 0xffffffffU, 28U,
+                                  1U, 32U, 1U, 0U, 0x00010009U, 7U, 0U, 32U})
+        word(v);
+    const std::uint64_t ticks = 17000000001234567ULL;
+    for (const std::uint32_t v : {6U, 48U, 0U, static_cast<std::uint32_t>(ticks >> 32U),
+                                  static_cast<std::uint32_t>(ticks), 14U, 60U, 0U, 0U, 0U, 0U, 48U})
+        word(v);
+    std::ofstream(path, std::ios::binary)
+        .write(reinterpret_cast<const char*>(file.data()),
+               static_cast<std::streamsize>(file.size()));
+    std::ostringstream report;
+    std::uint64_t seen = 0;
+    require(netops::PcapInspector::readFrames(path, report,
+                                              [&](const unsigned char*, std::size_t, std::size_t,
+                                                  int, const std::string&,
+                                                  std::uint64_t micros) { seen = micros; }) &&
+                seen == 1700000000123456ULL,
+            "capture time " + std::to_string(seen) + report.str());
 }
 void tlv(Bytes& out, unsigned kind, const std::string& value) {
     const auto head = (kind << 9U) | static_cast<unsigned>(value.size());
@@ -330,8 +383,9 @@ void store() {
 } // namespace
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
-        {"channels", channels}, {"nl80211", nl80211}, {"capture", capture},       {"lldp", lldp},
-        {"cdp", cdp},           {"walk", walk},       {"reciprocal", reciprocal}, {"store", store}};
+        {"channels", channels},     {"nl80211", nl80211}, {"capture", capture}, {"pktmon", pktmon},
+        {"times", times},           {"lldp", lldp},       {"cdp", cdp},         {"walk", walk},
+        {"reciprocal", reciprocal}, {"store", store}};
     try {
         cases.at(argc == 2 ? argv[1] : "")();
         return 0;

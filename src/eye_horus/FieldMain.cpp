@@ -1,7 +1,6 @@
 // Work with real equipment: Wi-Fi survey, packet headers and the physical link map.
 #include "NetworkOperations.h"
 #include "PcapInspector.h"
-#include "PcapRuntime.h"
 #include "PcapWriter.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/Topology.h"
@@ -70,15 +69,32 @@ int wifi(bool trigger) {
     return result.networks.empty() ? 3 : 0;
 }
 int interfaces() {
-    const auto found = netops::PacketTelemetry::describedInterfaces();
-    for (const auto& item : found)
-        std::cout << item.name << (item.mac.empty() ? "" : "  " + item.mac)
-                  << (item.description.empty() ? "" : "  " + item.description) << '\n';
+    std::string problem;
+    const auto found = netops::PacketTelemetry::describedInterfaces(&problem);
+    for (std::size_t i = 0; i < found.size(); ++i)
+        std::cout << i + 1 << ". " << found[i].name
+                  << (found[i].mac.empty() ? "" : "  " + found[i].mac)
+                  << (found[i].description.empty() ? "" : "  " + found[i].description) << '\n';
     if (found.empty())
-        std::cerr << (netops::pcapRuntimeReady()
-                          ? "No capture interface available; administrator rights may be needed\n"
-                          : "Npcap is not installed; get it from https://npcap.com\n");
+        std::cerr << problem << '\n';
     return found.empty() ? 3 : 0;
+}
+// Accepts the name, or the number shown by "interfaces" (Windows names are long).
+netops::CaptureInterface selectInterface(const std::string& choice) {
+    std::string problem;
+    const auto known = netops::PacketTelemetry::describedInterfaces(&problem);
+    if (known.empty())
+        throw std::runtime_error(problem);
+    for (const auto& item : known)
+        if (item.name == choice)
+            return item;
+    if (!choice.empty() && choice.size() <= 3 &&
+        choice.find_first_not_of("0123456789") == std::string::npos) {
+        const auto number = std::stoul(choice);
+        if (number >= 1 && number <= known.size())
+            return known[number - 1];
+    }
+    throw std::invalid_argument("unknown interface; see eye_horus --field interfaces");
 }
 int capture(const std::string& name, unsigned duration, const std::string& path, bool promiscuous) {
     netops::PcapWriter writer(path);
@@ -129,13 +145,11 @@ int showMap(const std::string& directory, bool dot) {
                  "check important cables by hand.\n";
     return 0;
 }
-int listen(const std::string& name, unsigned duration, const std::string& directory) {
-    const auto known = netops::PacketTelemetry::describedInterfaces();
-    const auto found = std::find_if(known.begin(), known.end(),
-                                    [&](const auto& item) { return item.name == name; });
-    const std::string label =
-        found == known.end() || found->description.empty() ? name : found->description;
-    NeighborCollector collector(localHostEnd(label, found == known.end() ? "" : found->mac));
+int listen(const std::string& choice, unsigned duration, const std::string& directory) {
+    const auto selected = selectInterface(choice);
+    const auto& name = selected.name;
+    NeighborCollector collector(
+        localHostEnd(selected.description.empty() ? name : selected.description, selected.mac));
     netops::CaptureOptions options;
     options.seconds = duration;
     options.promiscuous = true; // the card drops LLDP/CDP group addresses otherwise
@@ -235,11 +249,10 @@ int check() {
     std::cout << "  Access points in the system cache: " << scan.networks.size()
               << (scan.note.empty() ? "" : " - " + scan.note) << '\n';
     std::cout << "\nPacket capture: ";
-    const auto found = netops::PacketTelemetry::describedInterfaces();
-    if (!netops::pcapRuntimeReady())
-        std::cout << "Npcap is not installed; get it from https://npcap.com\n";
-    else if (found.empty())
-        std::cout << "no interface available (missing rights or no capture library)\n";
+    std::string problem;
+    const auto found = netops::PacketTelemetry::describedInterfaces(&problem);
+    if (found.empty())
+        std::cout << problem << '\n';
     else {
         std::cout << found.size() << " interfaces\n";
         constexpr std::size_t kProbed = 12; // up to one second each
@@ -252,11 +265,11 @@ int check() {
             options.frameLimit = 1;
             const auto report = netops::PacketTelemetry::capture(item.name, options);
             const bool opened = report.error().empty() || report.frames() != 0;
-            std::cout << "  " << item.name
+            std::cout << "  " << i + 1 << ". " << item.name
                       << (item.description.empty() ? "" : " (" + item.description + ")") << ": "
                       << (opened ? report.frames() != 0 ? "receives frames" : "opens, no traffic"
                                  : "cannot open - " + report.error())
-                      << '\n';
+                      << " [" << report.source() << "]\n";
         }
     }
     std::cout << "\nPhysical links: listen on a wired interface above, or read a switch by SNMP (";

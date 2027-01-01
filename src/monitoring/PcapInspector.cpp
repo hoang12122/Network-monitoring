@@ -22,9 +22,25 @@ std::uint16_t shortNumber(const unsigned char* p, bool little) {
 class Interface {
     int link_;
     std::uint32_t snap_;
+    unsigned resolution_; // if_tsresol: 10^-n, or 2^-n with the top bit set
 
 public:
-    Interface(int link, std::uint32_t snap) : link_(link), snap_(snap) {}
+    Interface(int link, std::uint32_t snap, unsigned resolution)
+        : link_(link), snap_(snap), resolution_(resolution) {}
+    std::uint64_t micros(std::uint64_t ticks) const {
+        if ((resolution_ & 128U) != 0) {
+            const unsigned shift = std::min(resolution_ & 127U, 63U);
+            const std::uint64_t unit = std::uint64_t{1} << shift;
+            return (ticks / unit) * 1000000U +
+                   static_cast<std::uint64_t>(static_cast<double>(ticks % unit) * 1e6 /
+                                              static_cast<double>(unit));
+        }
+        for (unsigned i = 6; i < std::min(resolution_, 20U); ++i)
+            ticks /= 10U;
+        for (unsigned i = resolution_; i < 6; ++i)
+            ticks *= 10U;
+        return ticks;
+    }
     int link() const {
         return link_;
     }
@@ -34,12 +50,24 @@ public:
 };
 bool knownLink(int link) {
     return link == 0 || link == 1 || link == 12 || link == 101 || link == 108 || link == 113 ||
-           link == 276;
+           link == 276 || link == 105;
+}
+unsigned timeResolution(const std::vector<unsigned char>& block, bool little) {
+    for (std::size_t at = 16; at + 8 <= block.size();) {
+        const unsigned code = shortNumber(block.data() + at, little),
+                       length = shortNumber(block.data() + at + 2, little);
+        if (code == 0 || length > block.size() - at - 8)
+            break;
+        if (code == 9 && length == 1)
+            return block[at + 4];
+        at += 4U + ((length + 3U) & ~3U);
+    }
+    return 6;
 }
 // PCAPNG subset: section headers, interface descriptions, enhanced packets.
 // Other block contents (including secrets) are never decoded or exported.
 bool inspectNg(std::istream& in, std::uint64_t size, std::ostream& out,
-               const PcapInspector::FrameVisitor& visitor) {
+               const PcapInspector::TimedVisitor& visitor) {
     std::vector<Interface> interfaces;
     std::uint64_t consumed = 0;
     unsigned blocks = 0, frames = 0, skipped = 0, sectionId = 0;
@@ -85,7 +113,8 @@ bool inspectNg(std::istream& in, std::uint64_t size, std::ostream& out,
             if (length < 20 || interfaces.size() >= 256)
                 return fail();
             interfaces.emplace_back(shortNumber(block.data() + 8, little),
-                                    number(block.data() + 12, little));
+                                    number(block.data() + 12, little),
+                                    timeResolution(block, little));
         } else if (type == 6) {
             if (length < 32 || ++frames > 100000)
                 return fail();
@@ -103,7 +132,9 @@ bool inspectNg(std::istream& in, std::uint64_t size, std::ostream& out,
             if (knownLink(iface.link())) {
                 if (visitor)
                     visitor(block.data() + 28, cap, wire, iface.link(),
-                            "s" + std::to_string(sectionId) + "i" + std::to_string(id));
+                            "s" + std::to_string(sectionId) + "i" + std::to_string(id),
+                            iface.micros((std::uint64_t{number(block.data() + 12, little)} << 32U) |
+                                         number(block.data() + 16, little)));
                 const auto packet =
                     PacketLayers::inspect(block.data() + 28, cap, wire, iface.link());
                 for (const auto& line : packet.describe())
@@ -124,6 +155,15 @@ bool inspectNg(std::istream& in, std::uint64_t size, std::ostream& out,
 } // namespace
 bool PcapInspector::inspectFile(const std::string& path, std::ostream& out,
                                 const FrameVisitor& visitor) {
+    if (!visitor)
+        return readFrames(path, out, {});
+    return readFrames(path, out,
+                      [&](const unsigned char* bytes, std::size_t captured, std::size_t wire,
+                          int link, const std::string& name,
+                          std::uint64_t) { visitor(bytes, captured, wire, link, name); });
+}
+bool PcapInspector::readFrames(const std::string& path, std::ostream& out,
+                               const TimedVisitor& visitor) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec) || ec) {
         out << "Expected a regular PCAP or PCAPNG file\n";
@@ -192,7 +232,8 @@ bool PcapInspector::inspectFile(const std::string& path, std::ostream& out,
         }
         consumed += cap;
         if (visitor)
-            visitor(bytes.data(), bytes.size(), wire, static_cast<int>(link), "i0");
+            visitor(bytes.data(), bytes.size(), wire, static_cast<int>(link), "i0",
+                    std::uint64_t{seconds} * 1000000U + (nano ? fraction / 1000U : fraction));
         const auto p =
             PacketLayers::inspect(bytes.data(), bytes.size(), wire, static_cast<int>(link));
         out << "Frame " << frames << " UTC epoch=" << seconds << " fraction=" << fraction

@@ -1,4 +1,5 @@
 #include "NetworkOperations.h"
+#include "PacketMonitor.h"
 #include "PcapRuntime.h"
 
 #include <algorithm>
@@ -97,6 +98,15 @@ std::string interfaceMac(const std::string& name) {
     std::string text;
     in >> text;
     return text.size() == 17 && text != "00:00:00:00:00:00" ? text : std::string();
+#endif
+}
+#endif
+#if defined(_WIN32)
+bool npcapReady() {
+#if defined(NETMON_HAVE_PCAP)
+    return pcapRuntimeReady();
+#else
+    return false;
 #endif
 }
 #endif
@@ -356,12 +366,19 @@ std::vector<std::string> PacketTelemetry::interfaces() {
     }
     return result;
 }
-std::vector<CaptureInterface> PacketTelemetry::describedInterfaces() {
+std::vector<CaptureInterface> PacketTelemetry::describedInterfaces(std::string* problem) {
     std::vector<CaptureInterface> result;
-#if defined(NETMON_HAVE_PCAP)
-    if (!pcapRuntimeReady()) {
+#if defined(_WIN32)
+    if (!npcapReady()) {
+        std::string reason;
+        result = PacketMonitor::interfaces(reason);
+        if (problem) {
+            *problem = reason;
+        }
         return result;
     }
+#endif
+#if defined(NETMON_HAVE_PCAP)
     pcap_if_t* list = nullptr;
     char error[PCAP_ERRBUF_SIZE]{};
     if (pcap_findalldevs(&list, error) == 0) {
@@ -382,6 +399,9 @@ std::vector<CaptureInterface> PacketTelemetry::describedInterfaces() {
         if_freenameindex(list);
     }
 #endif
+    if (problem && result.empty()) {
+        *problem = "No capture interface available; root rights or a build with libpcap needed";
+    }
     return result;
 }
 CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds) {
@@ -395,12 +415,6 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
         report.error_ = "Capture duration must be 1-300 seconds";
         return report;
     }
-#if defined(NETMON_HAVE_PCAP)
-    if (!pcapRuntimeReady()) {
-        report.error_ = "Npcap is not installed; get it from https://npcap.com";
-        return report;
-    }
-#endif
     const auto names = interfaces();
     if (name.empty() || std::find(names.begin(), names.end(), name) == names.end()) {
         report.error_ = "Choose an enumerated local interface; capture backend may be missing";
@@ -423,6 +437,16 @@ CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOpt
             options.sink(bytes, captured, wire, link, micros);
         }
     };
+#if defined(_WIN32)
+    if (!npcapReady()) {
+        report.error_ = PacketMonitor::capture(name, options, accept, report.source_);
+        report.durationMs_ = std::uint64_t{options.seconds} * 1000U;
+        if (report.error_.empty() && report.frames_ >= frameLimit) {
+            report.error_ = "Frame limit reached; capture stopped early";
+        }
+        return report;
+    }
+#endif
 #if defined(NETMON_HAVE_PCAP)
     report.source_ =
         options.promiscuous ? "libpcap/Npcap (promiscuous)" : "libpcap/Npcap (non-promiscuous)";

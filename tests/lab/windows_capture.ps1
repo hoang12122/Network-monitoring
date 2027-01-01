@@ -1,0 +1,42 @@
+# Captures real traffic on every adapter of a Windows machine without Npcap.
+# Run as Administrator; needs internet access.
+param([Parameter(Mandatory)][string]$App)
+$ErrorActionPreference = 'Stop'
+function Check($ok, $what) { if (-not $ok) { Write-Host "FAIL: $what"; exit 1 } }
+
+& $App --field check
+$adapters = @(& $App --field interfaces)
+$adapters
+Check ($LASTEXITCODE -eq 0 -and $adapters.Count -ge 1) 'adapters listed'
+
+$seen = $false
+foreach ($number in 1..$adapters.Count) {
+    foreach ($mode in @(), @('promisc')) {
+        $file = Join-Path $env:RUNNER_TEMP "lab-$number-$($mode.Count).pcap"
+        $traffic = Start-Job { 1..8 | ForEach-Object { curl.exe -s -m 3 http://example.com -o NUL; Start-Sleep 1 } }
+        & $App --field capture $number 8 $file @mode
+        $code = $LASTEXITCODE
+        Wait-Job $traffic | Out-Null
+        if ($code -ne 0) { continue }
+        $report = & $App --inspect-pcap $file
+        Check ($LASTEXITCODE -eq 0) 'saved file is readable'
+        $raw = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file))
+        Check (-not $raw.Contains('Example Domain') -and -not $raw.Contains('Host: example')) 'no content saved'
+        if ($report -match 'TCP') { $seen = $true; $report | Select-Object -First 12 }
+    }
+}
+Check $seen 'TCP traffic captured'
+
+& $App --field listen 1 3 (Join-Path $env:RUNNER_TEMP 'map')
+Check ($LASTEXITCODE -eq 3) 'listening works; this network sends no LLDP'
+Check (-not (Get-ChildItem $env:TEMP -Filter 'eye_horus_capture_*')) 'temporary recordings removed'
+pktmon status
+Check ((pktmon filter list | Out-String) -notmatch 'EyeHorus') 'filters removed'
+pktmon start --capture --counters-only | Out-Null
+Check ($LASTEXITCODE -eq 0) 'no recording left running'
+& $App --field capture 1 2 (Join-Path $env:RUNNER_TEMP 'busy.pcap')
+Check ($LASTEXITCODE -ne 0) 'refuses while another recording runs'
+pktmon stop | Out-Null
+Check ($LASTEXITCODE -eq 0) 'the other recording was left alone'
+Write-Host 'WINDOWS CAPTURE OK'
+exit 0
