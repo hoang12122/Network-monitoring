@@ -164,9 +164,9 @@ int runSmokeCheck() {
 } // namespace
 
 #ifdef EYE_HORUS_EMBEDDED_ENTRY
-int eyeHorusDashboardMain(int argc, char* argv[]) {
+int eyeHorusDashboardMain(int argc, char** argv) {
 #else
-int main(int argc, char* argv[]) {
+int main(int argc, char** argv) {
 #endif
     std::string dataDir;
     bool customDataDir = false;
