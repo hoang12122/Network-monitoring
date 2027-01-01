@@ -35,7 +35,10 @@ public:
 private:
     void read(Lines lines);
 
-    std::intptr_t process_ = 0, job_ = 0, output_ = -1;
+    std::intptr_t process_ = 0, output_ = -1;
+#if defined(_WIN32)
+    std::intptr_t job_ = 0;
+#endif
     std::thread reader_;
 };
 
