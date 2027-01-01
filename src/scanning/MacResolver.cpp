@@ -127,8 +127,7 @@ AdapterMatch findWindowsAdapter(std::uint32_t target) {
     }
 
     for (const auto* adapter = adapters; adapter != nullptr; adapter = adapter->Next) {
-        if (adapter->OperStatus != IfOperStatusUp ||
-            adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) {
+        if (adapter->OperStatus != IfOperStatusUp || adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) {
             continue;
         }
         for (const auto* current = adapter->FirstUnicastAddress; current != nullptr;
@@ -138,12 +137,11 @@ AdapterMatch findWindowsAdapter(std::uint32_t target) {
                 current->OnLinkPrefixLength == 0 || current->OnLinkPrefixLength > 32) {
                 continue;
             }
-            const auto* local =
-                reinterpret_cast<const sockaddr_in*>(current->Address.lpSockaddr);
+            const auto* local = reinterpret_cast<const sockaddr_in*>(current->Address.lpSockaddr);
             const std::uint32_t localIp = ntohl(local->sin_addr.s_addr);
             const std::uint32_t mask = maskFromPrefix(current->OnLinkPrefixLength);
-            const std::string mac = formatMac(adapter->PhysicalAddress,
-                                               adapter->PhysicalAddressLength);
+            const std::string mac =
+                formatMac(adapter->PhysicalAddress, adapter->PhysicalAddressLength);
             if (target == localIp && !mac.empty()) {
                 match.localMac = mac;
                 match.onLink = true;
@@ -253,8 +251,8 @@ std::string lookupNeighbor(const std::string& ip, const std::vector<std::string>
     // No subprocess, shell command, third-party package or kernel extension.
     const int mib[] = {CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_LLINFO};
     std::size_t required = 0;
-    if (sysctl(const_cast<int*>(mib), 6, nullptr, &required, nullptr, 0) != 0 ||
-        required == 0 || required > 8U * 1024U * 1024U) {
+    if (sysctl(const_cast<int*>(mib), 6, nullptr, &required, nullptr, 0) != 0 || required == 0 ||
+        required > 8U * 1024U * 1024U) {
         return {};
     }
     std::vector<unsigned char> table(required);
@@ -295,7 +293,8 @@ std::string lookupNeighbor(const std::string& ip, const std::vector<std::string>
             const auto* targetAddress = reinterpret_cast<const sockaddr_in*>(dest);
             const auto* link = reinterpret_cast<const sockaddr_dl*>(gateway);
             char name[IF_NAMESIZE] = {};
-            const bool allowedIface = if_indextoname(link->sdl_index, name) != nullptr &&
+            const bool allowedIface =
+                if_indextoname(link->sdl_index, name) != nullptr &&
                 std::find(names.begin(), names.end(), std::string(name)) != names.end();
             if (allowedIface && targetAddress->sin_addr.s_addr == inet_addr(ip.c_str())) {
                 const std::string mac =
@@ -351,7 +350,7 @@ bool MacResolver::validMac(const std::string& text) {
                 return false;
             }
             octet = octet * 16U + static_cast<unsigned>(
-                        std::isdigit(ch) ? ch - '0' : (std::tolower(ch) - 'a' + 10));
+                                      std::isdigit(ch) ? ch - '0' : (std::tolower(ch) - 'a' + 10));
             ++digits;
             ++at;
         }
@@ -402,11 +401,13 @@ MacLookupResult MacResolver::resolve(const std::string& ipv4) {
     ULONG macLength = 6;
     const DWORD error = SendARP(address.S_un.S_addr, 0, macBuffer.data(), &macLength);
     if (error != NO_ERROR) {
-        return {false, {}, {}, "SendARP could not resolve this on-link IP (code " +
-                                    std::to_string(error) + ")"};
+        return {false,
+                {},
+                {},
+                "SendARP could not resolve this on-link IP (code " + std::to_string(error) + ")"};
     }
-    const std::string mac = formatMac(reinterpret_cast<const unsigned char*>(macBuffer.data()),
-                                      macLength);
+    const std::string mac =
+        formatMac(reinterpret_cast<const unsigned char*>(macBuffer.data()), macLength);
     if (!MacResolver::validMac(mac)) {
         return {false, {}, {}, "Invalid ARP hardware address"};
     }

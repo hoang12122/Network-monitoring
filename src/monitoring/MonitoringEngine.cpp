@@ -79,7 +79,6 @@ Health classify(const ProbeResult& ping, const std::vector<std::uint16_t>& ports
 Health DeviceHealth::status() const {
 
     return status_;
-
 }
 std::size_t DeviceHealth::validChecks() const {
     return validChecks_;
@@ -94,8 +93,9 @@ std::size_t DeviceHealth::failures() const {
     return failures_;
 }
 double DeviceHealth::lossPercent() const {
-    return validChecks_ == 0 ? -1.0 : 100.0 * static_cast<double>(lostChecks_) /
-                                         static_cast<double>(validChecks_);
+    return validChecks_ == 0
+               ? -1.0
+               : 100.0 * static_cast<double>(lostChecks_) / static_cast<double>(validChecks_);
 }
 double DeviceHealth::currentRtt() const {
     return currentRtt_;
@@ -258,7 +258,6 @@ const char* healthName(Health status) {
 MonitoringScheduler::~MonitoringScheduler() {
 
     stop();
-
 }
 
 void MonitoringScheduler::start(std::chrono::milliseconds interval, std::function<void()> tick) {

@@ -6,9 +6,9 @@
 #include "LANScanner.h"
 #include "NetworkMonitor.h"
 #include "PortScanner.h"
+#include "SnmpMonitor.h"
 #include "StatisticsManager.h"
 #include "StorageService.h"
-#include "SnmpMonitor.h"
 #include "eye_horus/CyclePublication.h"
 
 #include <atomic>
@@ -77,7 +77,9 @@ public:
     bool startLanDiscovery(const std::string& subnetPrefix = "", int startHost = 1,
                            int endHost = 254);
     bool startProbeCycle();
-    std::uint64_t completedProbeSequence() const { return completedProbeCycle_.sequence(); }
+    std::uint64_t completedProbeSequence() const {
+        return completedProbeCycle_.sequence();
+    }
     std::optional<eyehorus::PublishedCycle> completedProbeCycleAfter(std::uint64_t sequence) const {
         return completedProbeCycle_.after(sequence);
     }

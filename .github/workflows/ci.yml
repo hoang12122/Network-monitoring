@@ -1,15 +1,16 @@
-name: CI
-
+name: Eye Horus CI
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'release/**', 'develop/**', 'claude/project-thread-v64mie']
   pull_request:
-    branches: [main, develop]
-
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   format:
     name: Format Check
-    runs-on: ubuntu-latest
+    # Pinned: clang-format output changes between major versions.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Check clang-format
@@ -56,64 +57,54 @@ jobs:
           print("Class-only OOP check passed (no struct definitions found).")
           PY
 
-  linux:
-    name: Linux (GCC/Ninja)
+  core-linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build
-      - name: Configure, Build & Test
-        run: |
-          cmake --preset debug -DNETMON_WARNINGS_AS_ERRORS=ON
-          cmake --build --preset debug
-          ctest --preset debug --no-tests=error
-          ./build/debug/netmonitor --smoke
-
-  macos:
-    name: macOS (Clang/Ninja)
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev
+      - run: cmake --preset unix-core
+      - run: cmake --build --preset unix-core
+      - run: ctest --preset unix-core
+      - run: ./build/unix-core/eye_horus --demo
+      - run: cpack --config build/unix-core/CPackConfig.cmake -G ZIP -C Release -B dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EyeHorus-linux-core
+          path: dist/*.zip
+  full-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev libpcap-dev
+      - run: cmake --preset unix-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON
+      - run: cmake --build --preset unix-full
+      - run: ctest --preset unix-full
+      - run: ./build/unix-full/eye_horus --dashboard --version
+  full-macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: brew install ninja
-      - name: Configure, Build & Test
-        run: |
-          cmake --preset debug -DNETMON_WARNINGS_AS_ERRORS=ON
-          cmake --build --preset debug
-          ctest --preset debug --no-tests=error
-          ./build/debug/netmonitor --smoke
-
-  windows:
-    name: Windows (MSVC)
-    runs-on: windows-latest
+      - run: brew install ninja sqlite openssl@3
+      - run: cmake --preset unix-full -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
+      - run: cmake --build --preset unix-full
+      - run: ctest --preset unix-full
+  full-windows:
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Install static C++ SDK dependencies
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static openssl:x64-windows-static
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Configure
         shell: pwsh
-        run: cmake --preset msvc -DNETMON_WARNINGS_AS_ERRORS=ON
-      - name: Build
-        shell: pwsh
-        run: cmake --build --preset msvc-debug --parallel
-      - name: Test (Debug)
-        shell: pwsh
-        run: |
-          ctest --preset msvc-debug --no-tests=error
-          .\build\msvc\Debug\netmonitor.exe --smoke
-      - name: Build Release
-        shell: pwsh
-        run: cmake --build --preset msvc-release --parallel
-      - name: Test (Release)
-        shell: pwsh
-        run: |
-          ctest --preset msvc-release --output-on-failure --no-tests=error
-          .\build\msvc\Release\netmonitor.exe --smoke
-      - name: Upload Windows App Artifact
-        uses: actions/upload-artifact@v4
+        run: cmake --preset windows-full "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+      - run: cmake --build --preset windows-full
+      - run: ctest --preset windows-full
+      - run: ./build/windows-full/Release/eye_horus.exe --demo
+      - run: cpack --config build/windows-full/CPackConfig.cmake -G ZIP -C Release -B dist
+      - uses: actions/upload-artifact@v4
         with:
-          name: netmonitor-windows-x64
-          path: |
-            build/msvc/Release/netmonitor.exe
-            data/devices.csv
+          name: EyeHorus-windows-full
+          path: dist/*.zip

@@ -25,7 +25,7 @@ std::optional<unsigned> decimal(const std::string& s, unsigned maximum) {
     }
     return value <= maximum ? std::optional<unsigned>(value) : std::nullopt;
 }
-}
+} // namespace
 
 Cidr::Cidr(std::uint32_t network, unsigned prefix) : network_(network), prefix_(prefix) {}
 std::optional<std::uint32_t> Cidr::address(const std::string& text) {
@@ -36,7 +36,8 @@ std::optional<std::uint32_t> Cidr::address(const std::string& text) {
         if ((i == 3) != (end == std::string::npos)) {
             return std::nullopt;
         }
-        const auto part = decimal(text.substr(start, end == std::string::npos ? end : end - start), 255);
+        const auto part =
+            decimal(text.substr(start, end == std::string::npos ? end : end - start), 255);
         if (!part) {
             return std::nullopt;
         }
@@ -75,8 +76,12 @@ std::optional<Cidr> Cidr::fromMask(const std::string& ip, const std::string& mas
     }
     return *m == mask(p) ? std::optional<Cidr>(Cidr(*addr & *m, p)) : std::nullopt;
 }
-std::string Cidr::text() const { return formatAddress(network_) + "/" + std::to_string(prefix_); }
-unsigned Cidr::prefix() const { return prefix_; }
+std::string Cidr::text() const {
+    return formatAddress(network_) + "/" + std::to_string(prefix_);
+}
+unsigned Cidr::prefix() const {
+    return prefix_;
+}
 bool Cidr::contains(const std::string& ip) const {
     const auto v = address(ip);
     return v && (*v & mask(prefix_)) == network_;
@@ -92,7 +97,8 @@ std::vector<std::string> Cidr::hosts(std::size_t limit) const {
     const auto count = hostCount();
     // Bound both caller and library. Large subnets must be explicitly narrowed.
     if (count > std::min<std::size_t>(1024, limit)) {
-        throw std::invalid_argument("CIDR exceeds 1024-host discovery limit; select a smaller scope");
+        throw std::invalid_argument(
+            "CIDR exceeds 1024-host discovery limit; select a smaller scope");
     }
     std::vector<std::string> result;
     result.reserve(static_cast<std::size_t>(count));
@@ -104,24 +110,48 @@ std::vector<std::string> Cidr::hosts(std::size_t limit) const {
 }
 InterfaceAddress::InterfaceAddress(std::string name, std::string ip, Cidr cidr)
     : name_(std::move(name)), ip_(std::move(ip)), cidr_(cidr) {}
-const std::string& InterfaceAddress::name() const { return name_; }
-const std::string& InterfaceAddress::ip() const { return ip_; }
-const Cidr& InterfaceAddress::cidr() const { return cidr_; }
+const std::string& InterfaceAddress::name() const {
+    return name_;
+}
+const std::string& InterfaceAddress::ip() const {
+    return ip_;
+}
+const Cidr& InterfaceAddress::cidr() const {
+    return cidr_;
+}
 RouteInfo::RouteInfo(std::string interfaceName, std::string gateway, Cidr network, unsigned metric)
-    : interface_(std::move(interfaceName)), gateway_(std::move(gateway)), network_(network), metric_(metric) {}
-const std::string& RouteInfo::interfaceName() const { return interface_; }
-const std::string& RouteInfo::gateway() const { return gateway_; }
-const Cidr& RouteInfo::network() const { return network_; }
-unsigned RouteInfo::metric() const { return metric_; }
-const std::vector<InterfaceAddress>& NetworkEnvironment::interfaces() const { return interfaces_; }
-const std::vector<RouteInfo>& NetworkEnvironment::routes() const { return routes_; }
-const std::vector<std::string>& NetworkEnvironment::dns() const { return dns_; }
-const std::vector<std::string>& NetworkEnvironment::notes() const { return notes_; }
+    : interface_(std::move(interfaceName)), gateway_(std::move(gateway)), network_(network),
+      metric_(metric) {}
+const std::string& RouteInfo::interfaceName() const {
+    return interface_;
+}
+const std::string& RouteInfo::gateway() const {
+    return gateway_;
+}
+const Cidr& RouteInfo::network() const {
+    return network_;
+}
+unsigned RouteInfo::metric() const {
+    return metric_;
+}
+const std::vector<InterfaceAddress>& NetworkEnvironment::interfaces() const {
+    return interfaces_;
+}
+const std::vector<RouteInfo>& NetworkEnvironment::routes() const {
+    return routes_;
+}
+const std::vector<std::string>& NetworkEnvironment::dns() const {
+    return dns_;
+}
+const std::vector<std::string>& NetworkEnvironment::notes() const {
+    return notes_;
+}
 std::optional<RouteInfo> NetworkEnvironment::bestRoute(const std::string& destination) const {
     const RouteInfo* best = nullptr;
     for (const auto& r : routes_) {
-        if (r.network().contains(destination) && (!best || r.network().prefix() > best->network().prefix() ||
-            (r.network().prefix() == best->network().prefix() && r.metric() < best->metric()))) {
+        if (r.network().contains(destination) &&
+            (!best || r.network().prefix() > best->network().prefix() ||
+             (r.network().prefix() == best->network().prefix() && r.metric() < best->metric()))) {
             best = &r;
         }
     }
@@ -129,9 +159,8 @@ std::optional<RouteInfo> NetworkEnvironment::bestRoute(const std::string& destin
 }
 bool NetworkEnvironment::allowedDiscovery(const Cidr& cidr) const {
     return cidr.prefix() > 0 && cidr.hostCount() <= 1024 &&
-           std::any_of(interfaces_.begin(), interfaces_.end(), [&](const auto& i) {
-               return i.cidr().contains(cidr);
-           });
+           std::any_of(interfaces_.begin(), interfaces_.end(),
+                       [&](const auto& i) { return i.cidr().contains(cidr); });
 }
 std::optional<Cidr> NetworkEnvironment::automaticScope() const {
     // Do not guess a network, choose across VPNs, or silently narrow a big subnet.
@@ -143,11 +172,13 @@ std::optional<Cidr> NetworkEnvironment::automaticScope() const {
 std::vector<std::string> NetworkEnvironment::describe() const {
     std::vector<std::string> lines;
     for (const auto& i : interfaces_) {
-        lines.push_back("Interface " + i.name() + " | IPv4 " + i.ip() + " | CIDR " + i.cidr().text());
+        lines.push_back("Interface " + i.name() + " | IPv4 " + i.ip() + " | CIDR " +
+                        i.cidr().text());
     }
     for (const auto& r : routes_) {
-        lines.push_back("Route " + r.network().text() + " via " + (r.gateway().empty() ? "on-link" : r.gateway()) +
-                        " dev " + r.interfaceName() + " metric " + std::to_string(r.metric()));
+        lines.push_back("Route " + r.network().text() + " via " +
+                        (r.gateway().empty() ? "on-link" : r.gateway()) + " dev " +
+                        r.interfaceName() + " metric " + std::to_string(r.metric()));
     }
     for (const auto& d : dns_) {
         lines.push_back("Configured DNS resolver: " + d);
@@ -155,14 +186,21 @@ std::vector<std::string> NetworkEnvironment::describe() const {
     for (const auto& n : notes_) {
         lines.push_back(n);
     }
-    lines.push_back("Logical topology only: local interface -> on-link CIDR; routes -> next hop. Not physical switch links.");
+    lines.push_back("Logical topology only: local interface -> on-link CIDR; routes -> next hop. "
+                    "Not physical switch links.");
     return lines;
 }
 ServiceSli::ServiceSli(std::uint64_t good, std::uint64_t bad, std::uint64_t unknown)
     : good_(good), bad_(bad), unknown_(unknown) {}
-std::uint64_t ServiceSli::good() const { return good_; }
-std::uint64_t ServiceSli::bad() const { return bad_; }
-std::uint64_t ServiceSli::unknown() const { return unknown_; }
+std::uint64_t ServiceSli::good() const {
+    return good_;
+}
+std::uint64_t ServiceSli::bad() const {
+    return bad_;
+}
+std::uint64_t ServiceSli::unknown() const {
+    return unknown_;
+}
 std::optional<double> ServiceSli::availability() const {
     const auto n = static_cast<double>(good_) + static_cast<double>(bad_);
     return n == 0 ? std::nullopt : std::optional<double>(100.0 * static_cast<double>(good_) / n);
@@ -170,27 +208,41 @@ std::optional<double> ServiceSli::availability() const {
 std::optional<double> ServiceSli::conservativeLowerBound() const {
     // Treat observed inconclusive checks as non-successes for this illustrative
     // Wilson 95% bound. Missing intervals are not measured by this journal.
-    const auto n = static_cast<double>(good_) + static_cast<double>(bad_) + static_cast<double>(unknown_);
+    const auto n =
+        static_cast<double>(good_) + static_cast<double>(bad_) + static_cast<double>(unknown_);
     if (n == 0) {
         return std::nullopt;
     }
     constexpr double z = 1.959963984540054;
     const double p = static_cast<double>(good_) / n;
     const double a = 1.0 + z * z / n;
-    return 100.0 * std::max(0.0, (p + z * z / (2.0 * n) - z * std::sqrt((p * (1.0 - p) + z * z / (4.0 * n)) / n)) / a);
+    return 100.0 * std::max(0.0, (p + z * z / (2.0 * n) -
+                                  z * std::sqrt((p * (1.0 - p) + z * z / (4.0 * n)) / n)) /
+                                     a);
 }
 double ServiceSli::budgetRemaining() const {
-    return (static_cast<double>(good_) + static_cast<double>(bad_)) * 0.001 - static_cast<double>(bad_);
+    // Divide instead of multiplying by 0.001: 1000 / 1000.0 is exact, and a
+    // fused multiply-add (ARM64, x86-64-v3) must not leave a residue.
+    return (static_cast<double>(good_) + static_cast<double>(bad_)) / 1000.0 -
+           static_cast<double>(bad_);
 }
 std::string ServiceSli::describe() const {
     const auto a = availability();
     const auto b = conservativeLowerBound();
     std::ostringstream s;
     s << "TCP sample SLI=";
-    if (a) { s << *a << "%"; } else { s << "N/A"; }
+    if (a) {
+        s << *a << "%";
+    } else {
+        s << "N/A";
+    }
     s << " good=" << good_ << " bad=" << bad_ << " unknown=" << unknown_;
-    if (a) { s << " budget remaining=" << budgetRemaining() << " samples (99.9% target)"; }
-    if (b) { s << " Wilson lower=" << *b << "% (IID assumption; descriptive only)"; }
+    if (a) {
+        s << " budget remaining=" << budgetRemaining() << " samples (99.9% target)";
+    }
+    if (b) {
+        s << " Wilson lower=" << *b << "% (IID assumption; descriptive only)";
+    }
     s << " coverage/time uptime not established";
     return s.str();
 }
@@ -201,17 +253,28 @@ bool ServiceState::observe(ProbeStatus status) {
     if (status == ProbeStatus::Responding) {
         failures_ = 0;
         recoveries_ = std::min(2U, recoveries_ + 1U);
-        if (recoveries_ >= 2) { active_ = false; }
-    } else if (status == ProbeStatus::Timeout || status == ProbeStatus::NoReply || status == ProbeStatus::Refused) {
+        if (recoveries_ >= 2) {
+            active_ = false;
+        }
+    } else if (status == ProbeStatus::Timeout || status == ProbeStatus::NoReply ||
+               status == ProbeStatus::Refused) {
         recoveries_ = 0;
         failures_ = std::min(3U, failures_ + 1U);
-        if (failures_ >= 3) { active_ = true; }
+        if (failures_ >= 3) {
+            active_ = true;
+        }
     } else {
         failures_ = recoveries_ = 0;
     }
     return old != active_;
 }
-unsigned ServiceState::failures() const { return failures_; }
-unsigned ServiceState::recoveries() const { return recoveries_; }
-bool ServiceState::active() const { return active_; }
+unsigned ServiceState::failures() const {
+    return failures_;
+}
+unsigned ServiceState::recoveries() const {
+    return recoveries_;
+}
+bool ServiceState::active() const {
+    return active_;
+}
 } // namespace netops

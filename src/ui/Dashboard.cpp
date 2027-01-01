@@ -854,9 +854,9 @@ private:
             scheduler_.start(std::chrono::seconds(monitorInterval()), [this]() {
                 if (!controller_.isOperationRunning()) {
                     const auto snap = controller_.getSnapshot();
-                    const bool hasEnabled = std::any_of(
-                        snap.getDevices().begin(), snap.getDevices().end(),
-                        [](const NetworkDevice& device) { return device.isEnabled(); });
+                    const bool hasEnabled =
+                        std::any_of(snap.getDevices().begin(), snap.getDevices().end(),
+                                    [](const NetworkDevice& device) { return device.isEnabled(); });
                     if (hasEnabled) {
                         controller_.startProbeCycle();
                     }
@@ -923,10 +923,10 @@ private:
         for (const auto& dev : snap.getDevices()) {
             ++counts[health(dev, snap).status()];
         }
-        const std::array<nethealth::Health, 6> order{{
-            nethealth::Health::Online, nethealth::Health::Degraded,
-            nethealth::Health::Unreachable, nethealth::Health::MonitoringError,
-            nethealth::Health::Unknown, nethealth::Health::Disabled}};
+        const std::array<nethealth::Health, 6> order{
+            {nethealth::Health::Online, nethealth::Health::Degraded, nethealth::Health::Unreachable,
+             nethealth::Health::MonitoringError, nethealth::Health::Unknown,
+             nethealth::Health::Disabled}};
         ftxui::Elements rows;
         for (std::size_t i = 0; i < order.size(); ++i) {
             rows.push_back(ftxui::text(" " + healthLabel(order[i]) + ": " +
@@ -934,36 +934,35 @@ private:
                            ftxui::color(healthColor(order[i])));
         }
         // Two rows keep the summary readable in smaller terminal windows.
-        return ftxui::vbox({ftxui::hbox({rows[0], rows[1], rows[2]}),
-                            ftxui::hbox({rows[3], rows[4], rows[5]})});
+        return ftxui::vbox(
+            {ftxui::hbox({rows[0], rows[1], rows[2]}), ftxui::hbox({rows[3], rows[4], rows[5]})});
     }
 
     ftxui::Element buildHealthDetails(const NetworkDevice& dev, const AppSnapshot& snap) const {
         const auto report = health(dev, snap);
-        const std::string loss = report.lossPercent() < 0.0
-                                     ? "N/A"
-                                     : formatRate(report.lossPercent());
+        const std::string loss =
+            report.lossPercent() < 0.0 ? "N/A" : formatRate(report.lossPercent());
         ftxui::Elements rows;
-        rows.push_back(ftxui::text("ICMP loss: " + loss + " (" +
-                                   std::to_string(report.lostChecks()) + "/" +
-                                   std::to_string(report.validChecks()) + "), errors: " +
-                                   std::to_string(report.errors()) + ", streak: " +
-                                   std::to_string(report.failures())));
+        rows.push_back(ftxui::text(
+            "ICMP loss: " + loss + " (" + std::to_string(report.lostChecks()) + "/" +
+            std::to_string(report.validChecks()) + "), errors: " + std::to_string(report.errors()) +
+            ", streak: " + std::to_string(report.failures())));
         rows.push_back(ftxui::text("Avg: " + formatRtt(report.meanRtt()) +
                                    " P95: " + formatRtt(report.p95Rtt()) +
                                    " Jitter: " + formatRtt(report.jitter())));
         rows.push_back(ftxui::text("Last check: " +
                                    (report.lastCheck().empty() ? "N/A" : report.lastCheck())) |
                        ftxui::dim);
-        rows.push_back(ftxui::text("Last seen: " +
-                                   (report.lastSeen().empty() ? "N/A" : report.lastSeen())) |
-                       ftxui::dim);
+        rows.push_back(
+            ftxui::text("Last seen: " + (report.lastSeen().empty() ? "N/A" : report.lastSeen())) |
+            ftxui::dim);
         std::string services = "TCP: ";
         for (const auto port : dev.getPorts()) {
             const auto it = report.services().find(port);
             services += std::to_string(port) + ":";
-            services += it == report.services().end() ? "N/A "
-                          : probeStatusToString(it->second.getStatus()) + " ";
+            services += it == report.services().end()
+                            ? "N/A "
+                            : probeStatusToString(it->second.getStatus()) + " ";
         }
         rows.push_back(ftxui::paragraph(services == "TCP: " ? "TCP: not configured" : services));
         return ftxui::vbox(std::move(rows));
@@ -971,8 +970,8 @@ private:
 
     ftxui::Element buildHeader(const AppSnapshot& snap) const {
         const bool vi = vietnameseUi_;
-        const std::string badge = snap.isScanning() ? tr(vi, " BUSY ", " Dang do ")
-                                                    : tr(vi, " IDLE ", " Dang cho ");
+        const std::string badge =
+            snap.isScanning() ? tr(vi, " BUSY ", " Dang do ") : tr(vi, " IDLE ", " Dang cho ");
         const std::string autoText = scheduler_.running() ? " AUTO ON " : " AUTO OFF ";
         return ftxui::vbox({
             ftxui::hbox({
@@ -980,15 +979,18 @@ private:
                     ftxui::bold | ftxui::color(ftxui::Color::Cyan),
                 ftxui::filler(),
                 ftxui::text(autoText + std::to_string(monitorInterval()) + "s ") |
-                    ftxui::color(scheduler_.running() ? ftxui::Color::Green : ftxui::Color::GrayLight),
+                    ftxui::color(scheduler_.running() ? ftxui::Color::Green
+                                                      : ftxui::Color::GrayLight),
                 ftxui::text(badge) | ftxui::color(ftxui::Color::Yellow),
             }),
             ftxui::separator(),
             buildHealthSummary(snap),
             ftxui::text(tr(vi, " Latest recorded cycle | Space: Auto | P: Interval",
-                            " Chu ky gan nhat | Space: Tu dong | P: Chu ky")) | ftxui::dim,
-            ftxui::text(" " + (schedulerFeedback_.empty() ? scheduler_.lastError()
-                                                            : schedulerFeedback_)) | ftxui::dim,
+                           " Chu ky gan nhat | Space: Tu dong | P: Chu ky")) |
+                ftxui::dim,
+            ftxui::text(
+                " " + (schedulerFeedback_.empty() ? scheduler_.lastError() : schedulerFeedback_)) |
+                ftxui::dim,
         });
     }
 
@@ -1143,9 +1145,8 @@ private:
         return ftxui::vbox({
             ftxui::text(std::string(tr(vi, " Status: ", " Trang thai: ")) +
                         localizeStatusMessage(vi, snap.getStatusMessage())),
-            ftxui::text(wifiSummary_.empty()
-                            ? tr(vi, " [W] Local Wi-Fi", " [W] Wi-Fi may local")
-                            : " [W] " + fitCell(wifiSummary_, 105)) |
+            ftxui::text(wifiSummary_.empty() ? tr(vi, " [W] Local Wi-Fi", " [W] Wi-Fi may local")
+                                             : " [W] " + fitCell(wifiSummary_, 105)) |
                 ftxui::dim,
             ftxui::text(tr(vi, " [N] Network / routes / CIDR  [F] RF diagnostics",
                            " [N] Mang / dinh tuyen / CIDR  [F] Chan doan RF")) |
@@ -1532,8 +1533,8 @@ private:
                 try {
                     const auto result = MacResolver::resolve(device->getIpv4());
                     macResults_.insert_or_assign(device->getIpv4(), result);
-                    detailsFeedback_ = result.found() ? "MAC resolved: " + result.source()
-                                                      : result.message();
+                    detailsFeedback_ =
+                        result.found() ? "MAC resolved: " + result.source() : result.message();
                 } catch (const std::exception& ex) {
                     detailsFeedback_ = ex.what();
                 }
@@ -1590,8 +1591,8 @@ private:
 
     ftxui::Element buildRfList() const {
         const bool vi = vietnameseUi_;
-        const std::size_t count = rfState_.wifiTab() ? rfState_.wifi().size()
-                                                     : rfState_.hardware().size();
+        const std::size_t count =
+            rfState_.wifiTab() ? rfState_.wifi().size() : rfState_.hardware().size();
         ftxui::Elements rows;
         if (count == 0) {
             rows.push_back(ftxui::text(tr(vi, "No readable adapters", "Khong co card doc duoc")) |
@@ -1632,18 +1633,19 @@ private:
             ftxui::text(std::string("Vendor: ") +
                         rfdiag::RFRegisterReader::vendorName(adapter.vendor())),
             ftxui::paragraph("Hardware ID: " + rfDisplay(adapter.hardwareId())),
-            ftxui::text("Driver: " + rfDisplay(adapter.driver()) + " | Version: " +
-                        rfDisplay(adapter.driverVersion())),
+            ftxui::text("Driver: " + rfDisplay(adapter.driver()) +
+                        " | Version: " + rfDisplay(adapter.driverVersion())),
             ftxui::paragraph("Inventory source: " + rfDisplay(adapter.source())) | ftxui::dim,
             ftxui::separator(),
-            ftxui::text(std::string("RF: ") + rfdiag::RFRegisterReader::statusName(result.status())) |
+            ftxui::text(std::string("RF: ") +
+                        rfdiag::RFRegisterReader::statusName(result.status())) |
                 ftxui::bold | ftxui::color(statusColor),
             ftxui::paragraph("Source: " + rfDisplay(result.source())),
             ftxui::paragraph(rfDisplay(result.detail())) | ftxui::dim,
         };
         if (imported) {
             rows.push_back(ftxui::text(tr(vi, "Imported, unverified; NOT a live measurement.",
-                                           "Du lieu nhap, chua xac minh; KHONG phai do live.")) |
+                                          "Du lieu nhap, chua xac minh; KHONG phai do live.")) |
                            ftxui::color(ftxui::Color::Yellow));
         }
         rows.push_back(ftxui::separator());
@@ -1722,7 +1724,8 @@ private:
             ftxui::text(tr(vi, "[I] Import rf_snapshot.txt  [X] Clear import  [L] Language",
                            "[I] Nhap rf_snapshot.txt  [X] Bo du lieu  [L] Ngon ngu")),
             ftxui::text(tr(vi, "[Esc/F] Back  | Local machine only; no register writes",
-                           "[Esc/F] Quay lai | Chi may local; khong ghi thanh ghi")) | ftxui::dim,
+                           "[Esc/F] Quay lai | Chi may local; khong ghi thanh ghi")) |
+                ftxui::dim,
         };
         if (!rfState_.error().empty()) {
             footer.push_back(ftxui::paragraph(rfDisplay(rfState_.error())) |
@@ -1734,18 +1737,19 @@ private:
         return ftxui::vbox({
                    ftxui::hbox({ftxui::text(" NETWORK MONITOR | RF DIAGNOSTICS ") | ftxui::bold |
                                     ftxui::color(ftxui::Color::Cyan),
-                                ftxui::filler(), ftxui::text(rfState_.snapshotLoaded()
-                                                                ? " SNAPSHOT LOADED "
-                                                                : " LOCAL / READ ONLY ")}),
+                                ftxui::filler(),
+                                ftxui::text(rfState_.snapshotLoaded() ? " SNAPSHOT LOADED "
+                                                                      : " LOCAL / READ ONLY ")}),
                    ftxui::separator(),
                    ftxui::hbox({hardwareTab, wifiTab}),
                    ftxui::separator(),
-                   ftxui::hbox({buildRfList(),
-                                ftxui::window(ftxui::text(rfState_.wifiTab() ? " OS telemetry "
-                                                                           : " RF hardware "),
-                                              (rfState_.wifiTab() ? buildRfWifi() : buildRfHardware()) |
-                                                  ftxui::yframe | ftxui::flex) |
-                                    ftxui::flex}) |
+                   ftxui::hbox(
+                       {buildRfList(),
+                        ftxui::window(
+                            ftxui::text(rfState_.wifiTab() ? " OS telemetry " : " RF hardware "),
+                            (rfState_.wifiTab() ? buildRfWifi() : buildRfHardware()) |
+                                ftxui::yframe | ftxui::flex) |
+                            ftxui::flex}) |
                        ftxui::flex,
                    ftxui::separator(),
                    ftxui::vbox(std::move(footer)),
@@ -1820,10 +1824,9 @@ private:
         }
         for (std::size_t i = 0; i < interfaces.size(); ++i) {
             const auto& info = interfaces[i];
-            auto row = ftxui::paragraph((i == interfaceIndex_ ? "> " : "  ") +
-                                         rfDisplay(info.name()) + " | " + info.ip() + " | " +
-                                         info.cidr().text() + " | hosts=" +
-                                         std::to_string(info.cidr().hostCount()));
+            auto row = ftxui::paragraph(
+                (i == interfaceIndex_ ? "> " : "  ") + rfDisplay(info.name()) + " | " + info.ip() +
+                " | " + info.cidr().text() + " | hosts=" + std::to_string(info.cidr().hostCount()));
             if (i == interfaceIndex_) {
                 row = row | ftxui::inverted;
             }
@@ -1832,8 +1835,9 @@ private:
         rows.push_back(ftxui::separator());
         for (const auto& r : environment_.routes()) {
             rows.push_back(ftxui::paragraph("Route " + r.network().text() + " via " +
-                (r.gateway().empty() ? "on-link" : r.gateway()) + " dev " +
-                rfDisplay(r.interfaceName()) + " metric " + std::to_string(r.metric())));
+                                            (r.gateway().empty() ? "on-link" : r.gateway()) +
+                                            " dev " + rfDisplay(r.interfaceName()) + " metric " +
+                                            std::to_string(r.metric())));
         }
         for (const auto& d : environment_.dns()) {
             rows.push_back(ftxui::paragraph("Configured DNS: " + rfDisplay(d)));
@@ -1841,17 +1845,24 @@ private:
         for (const auto& n : environment_.notes()) {
             rows.push_back(ftxui::paragraph(rfDisplay(n)) | ftxui::dim);
         }
-        rows.push_back(ftxui::paragraph("Logical links only; no inferred physical switch topology."));
+        rows.push_back(
+            ftxui::paragraph("Logical links only; no inferred physical switch topology."));
         if (!networkFeedback_.empty()) {
             rows.push_back(ftxui::paragraph(rfDisplay(networkFeedback_)) |
                            ftxui::color(ftxui::Color::Yellow));
         }
-        return ftxui::vbox({ftxui::vbox(std::move(rows)) | ftxui::yframe | ftxui::flex,
-                           ftxui::separator(),
-                           ftxui::paragraph("[j/k] Interface  [D] Discover selected local CIDR (<=1024 hosts)  [R] Reload  [Esc] Back"),
-                           ftxui::paragraph("Packet layers: CLI --inspect-pcap <file> / --capture <interface>") | ftxui::dim,
-                           ftxui::paragraph("DNS / route: --dns-check <resolver:name> / --trace <IPv4>") | ftxui::dim,
-                           ftxui::paragraph("Topology: --topology-import <file> | Traffic: --traffic-watch / --traffic-history <interface>") | ftxui::dim}) |
+        return ftxui::vbox(
+                   {ftxui::vbox(std::move(rows)) | ftxui::yframe | ftxui::flex, ftxui::separator(),
+                    ftxui::paragraph("[j/k] Interface  [D] Discover selected local CIDR (<=1024 "
+                                     "hosts)  [R] Reload  [Esc] Back"),
+                    ftxui::paragraph(
+                        "Packet layers: CLI --inspect-pcap <file> / --capture <interface>") |
+                        ftxui::dim,
+                    ftxui::paragraph("DNS / route: --dns-check <resolver:name> / --trace <IPv4>") |
+                        ftxui::dim,
+                    ftxui::paragraph("Topology: --topology-import <file> | Traffic: "
+                                     "--traffic-watch / --traffic-history <interface>") |
+                        ftxui::dim}) |
                ftxui::border | ftxui::flex;
     }
 
@@ -1876,7 +1887,8 @@ private:
             }
             const auto scope = environment_.interfaces()[interfaceIndex_].cidr();
             if (!environment_.allowedDiscovery(scope)) {
-                networkFeedback_ = "Scope exceeds host cap; choose a smaller authorized CIDR via CLI";
+                networkFeedback_ =
+                    "Scope exceeds host cap; choose a smaller authorized CIDR via CLI";
                 return true;
             }
             scheduler_.stop();

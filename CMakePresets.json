@@ -40,12 +40,97 @@
     },
     {
       "name": "msvc",
-      "displayName": "Visual Studio x64 (Windows)",
+      "displayName": "Visual Studio 2022 x64 (Full)",
       "inherits": "base",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build/msvc",
       "condition": {
         "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "generator": "Visual Studio 17 2022"
+    },
+    {
+      "name": "windows-core",
+      "displayName": "Windows Core",
+      "inherits": "base",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/build/windows-core",
+      "cacheVariables": {
+        "NETMON_NATIVE_CHECKS_ONLY": "OFF",
+        "NETMON_CORE_CHECKS_ONLY": "ON",
+        "NETMON_REQUIRE_JOURNAL": "ON",
+        "NETMON_REQUIRE_SNMP_CRYPTO": "ON",
+        "NETMON_ENABLE_PCAP": "OFF",
+        "NETMON_WARNINGS_AS_ERRORS": "ON"
+      },
+      "architecture": "x64",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "windows-full",
+      "displayName": "Windows Full",
+      "inherits": "base",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/build/windows-full",
+      "cacheVariables": {
+        "NETMON_NATIVE_CHECKS_ONLY": "OFF",
+        "NETMON_CORE_CHECKS_ONLY": "OFF",
+        "NETMON_REQUIRE_JOURNAL": "ON",
+        "NETMON_REQUIRE_SNMP_CRYPTO": "ON",
+        "NETMON_ENABLE_PCAP": "OFF",
+        "NETMON_WARNINGS_AS_ERRORS": "ON"
+      },
+      "architecture": "x64",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "unix-core",
+      "displayName": "Unix Core",
+      "inherits": "base",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/unix-core",
+      "cacheVariables": {
+        "NETMON_NATIVE_CHECKS_ONLY": "OFF",
+        "NETMON_CORE_CHECKS_ONLY": "ON",
+        "NETMON_REQUIRE_JOURNAL": "ON",
+        "NETMON_REQUIRE_SNMP_CRYPTO": "ON",
+        "NETMON_ENABLE_PCAP": "OFF",
+        "NETMON_WARNINGS_AS_ERRORS": "ON",
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "condition": {
+        "type": "notEquals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "unix-full",
+      "displayName": "Unix Full",
+      "inherits": "base",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/unix-full",
+      "cacheVariables": {
+        "NETMON_NATIVE_CHECKS_ONLY": "OFF",
+        "NETMON_CORE_CHECKS_ONLY": "OFF",
+        "NETMON_REQUIRE_JOURNAL": "ON",
+        "NETMON_REQUIRE_SNMP_CRYPTO": "ON",
+        "NETMON_ENABLE_PCAP": "OFF",
+        "NETMON_WARNINGS_AS_ERRORS": "ON",
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "condition": {
+        "type": "notEquals",
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
       }
@@ -69,6 +154,30 @@
       "name": "msvc-release",
       "configurePreset": "msvc",
       "configuration": "Release"
+    },
+    {
+      "name": "windows-core",
+      "configurePreset": "windows-core",
+      "configuration": "Release",
+      "jobs": 4
+    },
+    {
+      "name": "windows-full",
+      "configurePreset": "windows-full",
+      "configuration": "Release",
+      "jobs": 4
+    },
+    {
+      "name": "unix-core",
+      "configurePreset": "unix-core",
+      "configuration": "Release",
+      "jobs": 4
+    },
+    {
+      "name": "unix-full",
+      "configurePreset": "unix-full",
+      "configuration": "Release",
+      "jobs": 4
     }
   ],
   "testPresets": [
@@ -100,6 +209,50 @@
       "configuration": "Release",
       "output": {
         "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-core",
+      "configurePreset": "windows-core",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-full",
+      "configurePreset": "windows-full",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "unix-core",
+      "configurePreset": "unix-core",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "unix-full",
+      "configurePreset": "unix-full",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
       }
     }
   ]

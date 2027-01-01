@@ -46,8 +46,8 @@ const char* WifiTelemetry::backendName() {
 std::vector<WifiSample> WifiTelemetry::collect() {
     // The application is compiled as C++17; the Objective-C runtime is used
     // only as a native ABI bridge to the OS's existing CoreWLAN framework.
-    static void* const framework = dlopen("/System/Library/Frameworks/CoreWLAN.framework/CoreWLAN",
-                             RTLD_NOW | RTLD_LOCAL);
+    static void* const framework =
+        dlopen("/System/Library/Frameworks/CoreWLAN.framework/CoreWLAN", RTLD_NOW | RTLD_LOCAL);
     if (framework == nullptr) {
         return {};
     }

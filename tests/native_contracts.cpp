@@ -118,9 +118,9 @@ void snapshotTest() {
 }
 
 void rejectTest() {
-    for (const auto& invalid : {kDocument + "EXAMPLE_TEST 0x2 0x3\n",
-                                kDocument + "OVERFLOW 0x100000000 0x1\n",
-                                kDocument + "BAD 0x1 0xZZ\n", std::string(65537, 'x')}) {
+    for (const auto& invalid :
+         {kDocument + "EXAMPLE_TEST 0x2 0x3\n", kDocument + "OVERFLOW 0x100000000 0x1\n",
+          kDocument + "BAD 0x1 0xZZ\n", std::string(65537, 'x')}) {
         bool rejected = false;
         try {
             VendorSnapshotBackend backend(invalid);

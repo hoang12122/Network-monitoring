@@ -32,15 +32,16 @@ std::vector<Adapter> RFRegisterReader::enumerateLocal() {
     while (!ec && it != end) {
         const auto base = it->path();
         std::error_code probe;
-        const bool wireless = fs::exists(base / "phy80211", probe) ||
-                              fs::is_directory(base / "wireless", probe);
+        const bool wireless =
+            fs::exists(base / "phy80211", probe) || fs::is_directory(base / "wireless", probe);
         if (wireless) {
             const auto device = base / "device";
             const auto vendor = stripHex(readToken(device / "vendor"));
             const auto model = stripHex(readToken(device / "device"));
             const auto driver = linkName(device / "driver");
             std::string hardware;
-            if (vendor.size() == 4 && model.size() == 4 && linkName(device / "subsystem") == "pci") {
+            if (vendor.size() == 4 && model.size() == 4 &&
+                linkName(device / "subsystem") == "pci") {
                 hardware = "pci:" + vendor + ":" + model;
             } else {
                 // USB radio IDs can be on a parent of the interface device.

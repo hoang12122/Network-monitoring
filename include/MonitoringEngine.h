@@ -62,9 +62,8 @@ public:
     // Only TCP observations after that ICMP sample belong to its cycle.
     static DeviceHealth evaluate(const std::string& ip, bool enabled,
                                  const std::vector<std::uint16_t>& ports,
-                                 const std::vector<ProbeResult>& history,
-                                 std::size_t window = 20, std::size_t threshold = 3,
-                                 double highRttMs = 200.0);
+                                 const std::vector<ProbeResult>& history, std::size_t window = 20,
+                                 std::size_t threshold = 3, double highRttMs = 200.0);
     // Preserve the legacy host alert API without treating TCP refusal or local
     // socket errors as host-down evidence. Missing service samples are unknown.
     static ProbeResult hostAlertSample(const ProbeResult& ping,

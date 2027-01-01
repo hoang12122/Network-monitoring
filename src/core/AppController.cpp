@@ -113,7 +113,8 @@ void AppController::runLanDiscoveryTask(const std::string& targetSubnet,
         if (targetSubnet.find('/') != std::string::npos) {
             const auto cidr = netops::Cidr::parse(targetSubnet);
             if (!cidr || !netops::NetworkEnvironment::collect().allowedDiscovery(*cidr)) {
-                throw std::invalid_argument("CIDR is not an observed local scope or exceeds host limit");
+                throw std::invalid_argument(
+                    "CIDR is not an observed local scope or exceeds host limit");
             }
             results = lanScanner_->scanHosts(cidr->hosts());
         } else {
@@ -176,9 +177,12 @@ void AppController::runProbeCycleTask(std::vector<NetworkDevice> enabledDevices)
         {
             std::lock_guard<std::mutex> lock(controllerMutex_);
             const auto all = deviceManager_.listAll();
-            if (all.size() > 256) canPublish = false;
-            else for (const auto& d : all)
-                cycleInventory.push_back({d.getId(), d.getName(), d.getIpv4(), d.isEnabled(), d.getPorts()});
+            if (all.size() > 256)
+                canPublish = false;
+            else
+                for (const auto& d : all)
+                    cycleInventory.push_back(
+                        {d.getId(), d.getName(), d.getIpv4(), d.isEnabled(), d.getPorts()});
         }
         for (const NetworkDevice& device : enabledDevices) {
             if (cancelRequested_.load()) {
@@ -217,11 +221,13 @@ void AppController::runProbeCycleTask(std::vector<NetworkDevice> enabledDevices)
                 std::lock_guard<std::mutex> lock(controllerMutex_);
                 const auto it = snmpMonitors_.find(device.getId());
                 if (!cancelRequested_.load() && isTargetDeviceValidLocked(device) &&
-                    it != snmpMonitors_.end() && it->second->profile().address() == device.getIpv4())
+                    it != snmpMonitors_.end() &&
+                    it->second->profile().address() == device.getIpv4())
                     snmp = it->second;
             }
             std::optional<netops::SnmpReading> reading;
-            if (snmp && !cancelRequested_.load()) reading = snmp->poll(1000);
+            if (snmp && !cancelRequested_.load())
+                reading = snmp->poll(1000);
             bool committed = false;
             {
                 std::lock_guard<std::mutex> lock(controllerMutex_);
@@ -234,13 +240,13 @@ void AppController::runProbeCycleTask(std::vector<NetworkDevice> enabledDevices)
                     for (const auto& tcpResult : tcpResults) {
                         appendProbeHistoryLocked(tcpResult);
                     }
-                    alertManager_.processProbeResult(
-                        nethealth::HealthEvaluator::hostAlertSample(pingResult, portsToScan,
-                                                                    tcpResults));
+                    alertManager_.processProbeResult(nethealth::HealthEvaluator::hostAlertSample(
+                        pingResult, portsToScan, tcpResults));
                     if (reading && snmpMonitors_.count(device.getId()) &&
                         snmpMonitors_.at(device.getId()) == snmp) {
                         appendProbeHistoryLocked(ProbeResult(device.getIpv4(), 161, Protocol::Snmp,
-                            reading->status(), reading->rttMs(), currentIsoTimestamp(), "SNMP health"));
+                                                             reading->status(), reading->rttMs(),
+                                                             currentIsoTimestamp(), "SNMP health"));
                     } else {
                         reading.reset();
                     }
@@ -272,11 +278,16 @@ void AppController::runProbeCycleTask(std::vector<NetworkDevice> enabledDevices)
                 if (reading) {
                     const auto& profile = snmp->profile();
                     const auto cpuValue = reading->value(netops::SnmpMetric::CpuPercent);
-                    const auto cpu = cpuValue && profile.cpuIndex() ? std::optional<double>(static_cast<double>(*cpuValue)) : std::nullopt;
-                    const auto ram = profile.memoryIndex() ? reading->memoryPercent() : std::nullopt;
-                    const auto snmpError = netops::OperationsJournal::recordSnmpHealth(storageService_.getDataDir(),
-                        profile.address(), profile.cpuIndex(), profile.memoryIndex(), reading->status(), cpu, ram);
-                    if (!snmpError.empty()) ++journalFailures;
+                    const auto cpu = cpuValue && profile.cpuIndex()
+                                         ? std::optional<double>(static_cast<double>(*cpuValue))
+                                         : std::nullopt;
+                    const auto ram =
+                        profile.memoryIndex() ? reading->memoryPercent() : std::nullopt;
+                    const auto snmpError = netops::OperationsJournal::recordSnmpHealth(
+                        storageService_.getDataDir(), profile.address(), profile.cpuIndex(),
+                        profile.memoryIndex(), reading->status(), cpu, ram);
+                    if (!snmpError.empty())
+                        ++journalFailures;
                 }
                 notifyUi();
             }
@@ -293,14 +304,18 @@ void AppController::runProbeCycleTask(std::vector<NetworkDevice> enabledDevices)
             summary += " Journal unavailable/write errors: " + std::to_string(journalFailures);
         }
         const auto finalInventory = deviceManager_.listAll();
-        if (finalInventory.size() != cycleInventory.size()) canPublish = false;
+        if (finalInventory.size() != cycleInventory.size())
+            canPublish = false;
         if (canPublish) {
             for (std::size_t i = 0; i < finalInventory.size(); ++i) {
                 const auto& d = finalInventory[i];
                 const auto& before = cycleInventory[i];
                 if (d.getId() != before.id || d.getName() != before.label ||
                     d.getIpv4() != before.address || d.isEnabled() != before.enabled ||
-                    d.getPorts() != before.ports) { canPublish = false; break; }
+                    d.getPorts() != before.ports) {
+                    canPublish = false;
+                    break;
+                }
             }
         }
         if (canPublish && !cancelRequested_.load() && checkedCount == enabledDevices.size() &&
@@ -476,8 +491,9 @@ bool AppController::startLanDiscovery(const std::string& subnetPrefix, int start
         lanScanner_->resetCancel();
         appState_.setActiveSubnet(targetSubnet);
         appState_.setScanning(true);
-        appState_.setStatusMessage("Discovering " + targetSubnet +
-                                   (targetSubnet.find('/') == std::string::npos ? ".0/24..." : "..."));
+        appState_.setStatusMessage(
+            "Discovering " + targetSubnet +
+            (targetSubnet.find('/') == std::string::npos ? ".0/24..." : "..."));
     }
 
     bool started = false;
@@ -505,13 +521,16 @@ bool AppController::startLanDiscovery(const std::string& subnetPrefix, int start
 bool AppController::configureSnmp(const netops::SnmpProfile& profile,
                                   std::unique_ptr<netops::SnmpBackend> backend) {
     std::lock_guard<std::mutex> workerLock(workerMutex_);
-    if (appState_.isScanning() || !backend) return false;
+    if (appState_.isScanning() || !backend)
+        return false;
     joinWorkerLocked();
     std::lock_guard<std::mutex> lock(controllerMutex_);
     const auto device = deviceManager_.findByIp(profile.address());
     if (!device || !device->isEnabled() ||
-        (snmpMonitors_.size() >= 32 && !snmpMonitors_.count(device->getId()))) return false;
-    snmpMonitors_[device->getId()] = std::make_shared<netops::SnmpMonitor>(profile, std::move(backend));
+        (snmpMonitors_.size() >= 32 && !snmpMonitors_.count(device->getId())))
+        return false;
+    snmpMonitors_[device->getId()] =
+        std::make_shared<netops::SnmpMonitor>(profile, std::move(backend));
     return true;
 }
 
@@ -618,7 +637,8 @@ bool AppController::updateDevice(int id, const std::string& name, const std::str
         const auto existing = deviceManager_.findById(id);
         updated = deviceManager_.updateDevice(id, name, ipv4, ports, enabled, notes);
         if (updated) {
-            if (!enabled || (existing && existing->getIpv4() != ipv4)) snmpMonitors_.erase(id);
+            if (!enabled || (existing && existing->getIpv4() != ipv4))
+                snmpMonitors_.erase(id);
             if (existing.has_value() && existing->getIpv4() != ipv4) {
                 latestResults_.erase(existing->getIpv4());
                 alertManager_.removeByIp(existing->getIpv4());

@@ -11,9 +11,8 @@
 namespace rfdiag {
 namespace {
 std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
 }
 } // namespace
@@ -186,14 +185,15 @@ std::vector<std::string> RFRegisterReader::describeLocal() const {
         summary << adapter.interfaceName() << " | " << vendorName(adapter.vendor())
                 << " | ID=" << (adapter.hardwareId().empty() ? "N/A" : adapter.hardwareId())
                 << " | driver=" << (adapter.driver().empty() ? "N/A" : adapter.driver())
-                << " | version=" << (adapter.driverVersion().empty() ? "N/A" : adapter.driverVersion())
+                << " | version="
+                << (adapter.driverVersion().empty() ? "N/A" : adapter.driverVersion())
                 << " | RF=" << statusName(result.status()) << " | " << result.detail();
         lines.push_back(summary.str());
         for (const auto& sample : result.samples()) {
             std::ostringstream row;
             row << "  " << statusName(result.status()) << " [" << result.source() << "] "
-                << sample.name() << " address=0x" << std::hex << sample.address()
-                << " value=0x" << sample.value();
+                << sample.name() << " address=0x" << std::hex << sample.address() << " value=0x"
+                << sample.value();
             lines.push_back(row.str());
         }
     }

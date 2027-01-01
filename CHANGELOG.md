@@ -1,3 +1,10 @@
+## 2.0.0 RC14 Unified
+
+- Consolidated the uploaded Full Source; removed old build caches and parallel source copies.
+- Explicit Visual Studio 2022 x64 and Ninja presets; single public executable dispatches Core, diagnostics, administration and optional FTXUI.
+- Extended actual AppController publication regression beyond the display history rollover; updated packaging and CI.
+- Hardware and Full acceptance remain pending.
+
 # Changelog
 
 All notable changes to this project are documented in this file.

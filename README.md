@@ -1,3 +1,7 @@
+# Eye Horus RC14 Unified
+
+**Tài liệu build và chạy hiện hành: [START_HERE.md](START_HERE.md).** Phần README dưới đây là tài liệu lịch sử của dự án gốc/RC14; các lệnh cũ và tên target cũ chỉ để tham khảo.
+
 <a id="top"></a>
 
 <div align="center">

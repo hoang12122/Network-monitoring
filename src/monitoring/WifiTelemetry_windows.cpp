@@ -96,9 +96,9 @@ std::vector<WifiSample> WifiTelemetry::collect() {
             DWORD size = 0;
             PVOID buffer = nullptr;
             WLAN_OPCODE_VALUE_TYPE opcode = wlan_opcode_value_type_invalid;
-            const DWORD code = WlanQueryInterface(handle, &item.InterfaceGuid,
-                                                   wlan_intf_opcode_current_connection, nullptr,
-                                                   &size, &buffer, &opcode);
+            const DWORD code =
+                WlanQueryInterface(handle, &item.InterfaceGuid, wlan_intf_opcode_current_connection,
+                                   nullptr, &size, &buffer, &opcode);
             if (code == ERROR_SUCCESS && buffer != nullptr &&
                 size >= sizeof(WLAN_CONNECTION_ATTRIBUTES)) {
                 const auto* attributes = static_cast<const WLAN_CONNECTION_ATTRIBUTES*>(buffer);
@@ -108,7 +108,8 @@ std::vector<WifiSample> WifiTelemetry::collect() {
                 sample.setSignalPercent(static_cast<int>(link.wlanSignalQuality));
                 sample.setTxRateMbps(static_cast<double>(link.ulTxRate) / 1000.0);
                 sample.setRxRateMbps(static_cast<double>(link.ulRxRate) / 1000.0);
-                sample.setNote("Signal quality is percent, not RSSI dBm; some fields may require location access");
+                sample.setNote("Signal quality is percent, not RSSI dBm; some fields may require "
+                               "location access");
             } else {
                 sample.setNote("WlanQueryInterface failed (code " + std::to_string(code) +
                                "); check WLAN/location permissions");

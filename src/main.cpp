@@ -1,8 +1,8 @@
 #include "AppController.h"
 #include "Dashboard.h"
 #include "MacResolver.h"
-#include "NetworkOperations.h"
 #include "NetworkDiagnostics.h"
+#include "NetworkOperations.h"
 #include "PcapInspector.h"
 #include "RFRegisterReader.h"
 #include "SimulationMonitor.h"
@@ -67,33 +67,34 @@ std::string resolveDefaultDataDir(const char* argv0) {
 }
 
 void printUsage() {
-    std::cout << "Eye Horus (netmonitor) 2.0.0 RC14\n"
-              << "Usage: netmonitor [options]\n\n"
-              << "Options:\n"
-              << "  -h, --help             Show this help message\n"
-              << "  -v, --version          Print version information\n"
-              << "  --data-dir <path>      Directory for CSV files (default: data)\n"
-              << "  --smoke                Run non-interactive check using SimulationMonitor\n"
-              << "  --wifi                 Show local Wi-Fi telemetry\n"
-              << "  --mac <IPv4>           Look up an on-link MAC address\n"
-              << "  --rf                   Show local hardware and RF support\n"
-              << "  --rf-snapshot <path>   Import a matching vendor register export\n"
-              << "  --network-info         Local interface, CIDR, DNS and route inventory\n"
-              << "  --route <IPv4>         Diagnostic route lookup (not traceroute)\n"
-              << "  --discover <CIDR>     Discover explicit authorized local IPv4 scope (<=1024 hosts)\n"
-              << "  --capture-interfaces  List available capture interfaces\n"
-              << "  --capture <name>      5 seconds of passive header metadata\n"
-              << "  --history <IP:port>    30-day TCP service sample SLI and alert state\n"
-              << "  --inspect-pcap <file>  Layer-by-layer metadata from classic PCAP\n"
-              << "  --dns-check <IPv4:name> Query one configured DNS resolver\n"
-              << "  --trace <IPv4>        Bounded TTL trace to local destination\n"
-              << "  --topology-import <file> Import read-only SNMP topology evidence\n"
-              << "  --traffic-sample <name> Capture and journal one 5-second window\n"
-              << "  --traffic-watch <name> Journal up to 60 consecutive windows\n"
-              << "  --traffic-history <name> Read stored traffic windows\n"
-              << "  --counter-interfaces  List OS counter interfaces\n"
-              << "  --counter-sample <name> Store one RX/TX counter window\n"
-              << "  --counter-watch <name> Store up to 60 RX/TX windows\n";
+    std::cout
+        << "Eye Horus 2.0.0 RC14 Unified\n"
+        << "Usage: eye_horus --dashboard [options] (legacy netmonitor also supported)\n\n"
+        << "Options:\n"
+        << "  -h, --help             Show this help message\n"
+        << "  -v, --version          Print version information\n"
+        << "  --data-dir <path>      Directory for CSV files (default: data)\n"
+        << "  --smoke                Run non-interactive check using SimulationMonitor\n"
+        << "  --wifi                 Show local Wi-Fi telemetry\n"
+        << "  --mac <IPv4>           Look up an on-link MAC address\n"
+        << "  --rf                   Show local hardware and RF support\n"
+        << "  --rf-snapshot <path>   Import a matching vendor register export\n"
+        << "  --network-info         Local interface, CIDR, DNS and route inventory\n"
+        << "  --route <IPv4>         Diagnostic route lookup (not traceroute)\n"
+        << "  --discover <CIDR>     Discover explicit authorized local IPv4 scope (<=1024 hosts)\n"
+        << "  --capture-interfaces  List available capture interfaces\n"
+        << "  --capture <name>      5 seconds of passive header metadata\n"
+        << "  --history <IP:port>    30-day TCP service sample SLI and alert state\n"
+        << "  --inspect-pcap <file>  Layer-by-layer metadata from classic PCAP\n"
+        << "  --dns-check <IPv4:name> Query one configured DNS resolver\n"
+        << "  --trace <IPv4>        Bounded TTL trace to local destination\n"
+        << "  --topology-import <file> Import read-only SNMP topology evidence\n"
+        << "  --traffic-sample <name> Capture and journal one 5-second window\n"
+        << "  --traffic-watch <name> Journal up to 60 consecutive windows\n"
+        << "  --traffic-history <name> Read stored traffic windows\n"
+        << "  --counter-interfaces  List OS counter interfaces\n"
+        << "  --counter-sample <name> Store one RX/TX counter window\n"
+        << "  --counter-watch <name> Store up to 60 RX/TX windows\n";
 }
 
 int runSmokeCheck(const std::string& dataDir) {
@@ -136,7 +137,11 @@ int runSmokeCheck(const std::string& dataDir) {
 
 } // namespace
 
+#ifdef EYE_HORUS_EMBEDDED_ENTRY
+int eyeHorusDashboardMain(int argc, char* argv[]) {
+#else
 int main(int argc, char* argv[]) {
+#endif
     std::string dataDir;
     bool customDataDir = false;
     bool smokeMode = false;
@@ -157,7 +162,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         if (arg == "-v" || arg == "--version") {
-            std::cout << "Eye Horus 2.0.0 RC14\n";
+            std::cout << "Eye Horus 2.0.0 RC14 Unified\n";
             return 0;
         }
         if (arg == "--smoke") {
@@ -233,7 +238,8 @@ int main(int argc, char* argv[]) {
         const int modes = static_cast<int>(smokeMode) + static_cast<int>(wifiMode) +
                           static_cast<int>(rfMode) + static_cast<int>(!macTarget.empty()) +
                           static_cast<int>(networkMode) + static_cast<int>(captureListMode) +
-                          static_cast<int>(!operationsMode.empty()) + static_cast<int>(counterListMode);
+                          static_cast<int>(!operationsMode.empty()) +
+                          static_cast<int>(counterListMode);
         if (modes > 1) {
             std::cerr << "Choose one diagnostic mode at a time.\n";
             return 1;
@@ -246,8 +252,10 @@ int main(int argc, char* argv[]) {
         }
         if (counterListMode) {
             const auto names = netops::TrafficCounters::interfaces();
-            for(const auto& name:names){std::cout<<name<<'\n';}
-            return names.empty()?2:0;
+            for (const auto& name : names) {
+                std::cout << name << '\n';
+            }
+            return names.empty() ? 2 : 0;
         }
         if (captureListMode) {
             const auto names = netops::PacketTelemetry::interfaces();
@@ -255,7 +263,9 @@ int main(int argc, char* argv[]) {
                 std::cerr << "No capture interface/backend available\n";
                 return 2;
             }
-            for (const auto& name : names) { std::cout << name << '\n'; }
+            for (const auto& name : names) {
+                std::cout << name << '\n';
+            }
             return 0;
         }
         if (operationsMode == "--inspect-pcap") {
@@ -268,47 +278,71 @@ int main(int argc, char* argv[]) {
                 std::cerr << "Expected resolver IPv4:name\n";
                 return 1;
             }
-            const auto result = operationsMode == "--trace"
-                ? netops::NetworkDiagnostics::trace(operationsArgument)
+            const auto result =
+                operationsMode == "--trace" ? netops::NetworkDiagnostics::trace(operationsArgument)
                 : operationsMode == "--topology-import"
                     ? netops::NetworkDiagnostics::importSnmpTopology(operationsArgument)
                     : netops::NetworkDiagnostics::dnsCheck(operationsArgument.substr(0, colon),
                                                            operationsArgument.substr(colon + 1));
-            for (const auto& line : result.lines()) { std::cout << line << '\n'; }
+            for (const auto& line : result.lines()) {
+                std::cout << line << '\n';
+            }
             return result.ok() ? 0 : 2;
         }
         if (operationsMode == "--counter-sample" || operationsMode == "--counter-watch") {
-            if (!netops::OperationsJournal::supported()) { std::cerr << "SQLite unavailable\n"; return 2; }
-            const unsigned windows=operationsMode=="--counter-watch"?60U:1U;
-            for(unsigned i=0;i<windows;++i){
-                const auto window=netops::TrafficCounters::sample(operationsArgument);
-                const auto error=netops::OperationsJournal::recordCounters(dataDir,operationsArgument,window);
-                for(const auto& line:window.describe()){std::cout<<line<<'\n';}
-                if(!error.empty()){std::cerr<<error<<'\n';return 2;}
-                std::cout<<"Stored counter window "<<i+1<<"/"<<windows<<std::endl;
-            }return 0;
+            if (!netops::OperationsJournal::supported()) {
+                std::cerr << "SQLite unavailable\n";
+                return 2;
+            }
+            const unsigned windows = operationsMode == "--counter-watch" ? 60U : 1U;
+            for (unsigned i = 0; i < windows; ++i) {
+                const auto window = netops::TrafficCounters::sample(operationsArgument);
+                const auto error =
+                    netops::OperationsJournal::recordCounters(dataDir, operationsArgument, window);
+                for (const auto& line : window.describe()) {
+                    std::cout << line << '\n';
+                }
+                if (!error.empty()) {
+                    std::cerr << error << '\n';
+                    return 2;
+                }
+                std::cout << "Stored counter window " << i + 1 << "/" << windows << std::endl;
+            }
+            return 0;
         }
         if (operationsMode == "--traffic-sample" || operationsMode == "--traffic-watch") {
-            if (!netops::OperationsJournal::supported()) { std::cerr << "SQLite unavailable\n"; return 2; }
+            if (!netops::OperationsJournal::supported()) {
+                std::cerr << "SQLite unavailable\n";
+                return 2;
+            }
             const unsigned windows = operationsMode == "--traffic-watch" ? 60U : 1U;
             for (unsigned i = 0; i < windows; ++i) {
                 const auto report = netops::PacketTelemetry::capture(operationsArgument);
-                const auto error = netops::OperationsJournal::recordTraffic(dataDir, operationsArgument, report);
-                for (const auto& line : report.describe()) { std::cout << line << '\n'; }
-                if (!error.empty()) { std::cerr << error << '\n'; return 2; }
+                const auto error =
+                    netops::OperationsJournal::recordTraffic(dataDir, operationsArgument, report);
+                for (const auto& line : report.describe()) {
+                    std::cout << line << '\n';
+                }
+                if (!error.empty()) {
+                    std::cerr << error << '\n';
+                    return 2;
+                }
                 std::cout << "Stored window " << i + 1 << "/" << windows << std::endl;
             }
             return 0;
         }
         if (operationsMode == "--traffic-history") {
-            for (const auto& line : netops::OperationsJournal::trafficHistory(dataDir, operationsArgument)) {
+            for (const auto& line :
+                 netops::OperationsJournal::trafficHistory(dataDir, operationsArgument)) {
                 std::cout << line << '\n';
             }
             return netops::OperationsJournal::supported() ? 0 : 2;
         }
         if (operationsMode == "--capture") {
             const auto report = netops::PacketTelemetry::capture(operationsArgument);
-            for (const auto& line : report.describe()) { std::cout << line << '\n'; }
+            for (const auto& line : report.describe()) {
+                std::cout << line << '\n';
+            }
             return report.error().empty() ? 0 : 2;
         }
         if (operationsMode == "--route") {
@@ -317,24 +351,31 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
             const auto route = netops::NetworkEnvironment::collect().bestRoute(operationsArgument);
-            if (!route) { std::cerr << "No matching observed route\n"; return 2; }
+            if (!route) {
+                std::cerr << "No matching observed route\n";
+                return 2;
+            }
             std::cout << route->network().text() << " via "
-                      << (route->gateway().empty() ? "on-link" : route->gateway())
-                      << " dev " << route->interfaceName() << " metric " << route->metric()
+                      << (route->gateway().empty() ? "on-link" : route->gateway()) << " dev "
+                      << route->interfaceName() << " metric " << route->metric()
                       << " (diagnostic only; not actual hop trace)\n";
             return 0;
         }
         if (operationsMode == "--history") {
             const auto split = operationsArgument.find(':');
             const auto ip = operationsArgument.substr(0, split);
-            const auto portText = split == std::string::npos ? "" : operationsArgument.substr(split + 1);
+            const auto portText =
+                split == std::string::npos ? "" : operationsArgument.substr(split + 1);
             if (!netops::Cidr::address(ip) || portText.empty() || portText.size() > 5 ||
                 portText.find_first_not_of("0123456789") != std::string::npos) {
                 std::cerr << "Expected IPv4:TCP-port\n";
                 return 1;
             }
             const auto port = std::stoul(portText);
-            if (port == 0 || port > 65535) { std::cerr << "Invalid TCP port\n"; return 1; }
+            if (port == 0 || port > 65535) {
+                std::cerr << "Invalid TCP port\n";
+                return 1;
+            }
             for (const auto& line : netops::OperationsJournal::report(
                      dataDir, ip, {static_cast<std::uint16_t>(port)})) {
                 std::cout << line << '\n';

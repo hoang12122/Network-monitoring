@@ -62,8 +62,7 @@ std::optional<ArpPacketObservation> ArpPacketParser::parseEthernet(const unsigne
     }
 
     const unsigned char* arp = frame + arpOffset;
-    if (readNetwork16(arp) != 1 || readNetwork16(arp + 2) != 0x0800 || arp[4] != 6 ||
-        arp[5] != 4) {
+    if (readNetwork16(arp) != 1 || readNetwork16(arp + 2) != 0x0800 || arp[4] != 6 || arp[5] != 4) {
         return std::nullopt;
     }
     const unsigned opcode = readNetwork16(arp + 6);

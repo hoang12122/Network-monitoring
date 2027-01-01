@@ -30,3 +30,7 @@ CMakeLists.txt text eol=lf
 *.jpg binary
 *.pdf binary
 *.zip binary
+
+*.pcap binary
+*.pcapng binary
+*.gif binary

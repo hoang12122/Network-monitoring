@@ -9,9 +9,9 @@
 
 #if defined(__linux__)
 #include <cerrno>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
-#include <fcntl.h>
 #include <sys/vfs.h>
 #include <unistd.h>
 #endif
@@ -67,7 +67,8 @@ public:
 
 bool safeName(const std::string& name) {
     return !name.empty() && name.size() <= 64 && name != "." && name != ".." &&
-           name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.:") ==
+           name.find_first_not_of(
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.:") ==
                std::string::npos;
 }
 
@@ -85,8 +86,7 @@ Result readAth9k(const Adapter& adapter) {
     const fs::path net = fs::path("/sys/class/net") / adapter.interfaceName();
     std::error_code ec;
     const auto driver = fs::read_symlink(net / "device/driver", ec);
-    if (ec || driver.filename() != "ath9k" ||
-        readToken(net / "device/vendor") != "0x168c" ||
+    if (ec || driver.filename() != "ath9k" || readToken(net / "device/vendor") != "0x168c" ||
         readToken(net / "device/device") != "0x002a") {
         return Result(Status::Unsupported, kSource, "Current local adapter does not match profile");
     }
@@ -100,7 +100,7 @@ Result readAth9k(const Adapter& adapter) {
     if (file.get() < 0) {
         const int error = errno;
         return Result(error == EACCES || error == EPERM ? Status::PermissionDenied
-                                                       : Status::Unavailable,
+                                                        : Status::Unavailable,
                       kSource, "Driver diagnostic not accessible with current permissions");
     }
     struct statfs info {};

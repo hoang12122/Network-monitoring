@@ -26,8 +26,8 @@ std::vector<Adapter> RFRegisterReader::enumerateLocal() {
     }
     const CFIndex count = CFArrayGetCount(interfaces);
     for (CFIndex i = 0; i < count; ++i) {
-        const auto interface = static_cast<SCNetworkInterfaceRef>(
-            CFArrayGetValueAtIndex(interfaces, i));
+        const auto interface =
+            static_cast<SCNetworkInterfaceRef>(CFArrayGetValueAtIndex(interfaces, i));
         const auto type = SCNetworkInterfaceGetInterfaceType(interface);
         if (type == nullptr || !CFEqual(type, kSCNetworkInterfaceTypeIEEE80211)) {
             continue;
@@ -35,7 +35,8 @@ std::vector<Adapter> RFRegisterReader::enumerateLocal() {
         // Do not infer the radio manufacturer from an Apple-branded computer.
         // Public SystemConfiguration metadata does not establish a register map.
         result.emplace_back(utf8(SCNetworkInterfaceGetBSDName(interface)), "", "", "",
-                            "macOS SystemConfiguration (Wi-Fi interface metadata)", Vendor::Unknown);
+                            "macOS SystemConfiguration (Wi-Fi interface metadata)",
+                            Vendor::Unknown);
     }
     CFRelease(interfaces);
     return result;

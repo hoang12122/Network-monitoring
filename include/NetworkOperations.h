@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ProbeResult.h"
 #include "PacketLayers.h"
+#include "ProbeResult.h"
 #include "TrafficCounters.h"
 
 #include <array>
@@ -83,9 +83,20 @@ public:
 
 // Captured bytes are inspected only for headers; no payload, credentials, or
 // endpoint identifiers are retained. Unknown protocols remain countable.
-enum class PacketKind : std::size_t { Other, Arp, Tcp, Udp, Icmp, Ipv6Other, Ipv4Other, Malformed, Count };
+enum class PacketKind : std::size_t {
+    Other,
+    Arp,
+    Tcp,
+    Udp,
+    Icmp,
+    Ipv6Other,
+    Ipv4Other,
+    Malformed,
+    Count
+};
 class PacketSummary {
     friend class PacketTelemetry;
+
 private:
     PacketKind kind_ = PacketKind::Other;
     bool truncated_ = false;
@@ -93,6 +104,7 @@ private:
     bool syn_ = false;
     std::uint16_t sourcePort_ = 0;
     std::uint16_t destinationPort_ = 0;
+
 public:
     PacketKind kind() const;
     bool truncated() const;
@@ -104,6 +116,7 @@ public:
 
 class CaptureReport {
     friend class PacketTelemetry;
+
 private:
     std::array<std::uint64_t, static_cast<std::size_t>(PacketKind::Count)> counts_{};
     std::array<std::uint64_t, static_cast<std::size_t>(AppProtocol::Count)> applications_{};
@@ -118,11 +131,18 @@ private:
     std::optional<std::uint64_t> dropped_;
     std::string source_;
     std::string error_;
+
 public:
     std::uint64_t frames() const;
-    std::uint64_t bytes() const { return bytes_; }
-    std::uint64_t durationMs() const { return durationMs_; }
-    std::optional<std::uint64_t> dropped() const { return dropped_; }
+    std::uint64_t bytes() const {
+        return bytes_;
+    }
+    std::uint64_t durationMs() const {
+        return durationMs_;
+    }
+    std::optional<std::uint64_t> dropped() const {
+        return dropped_;
+    }
     std::uint64_t applicationCount(AppProtocol app) const;
     std::uint64_t count(PacketKind kind) const;
     const std::string& error() const;
@@ -131,13 +151,14 @@ public:
 
 class PacketTelemetry {
 private:
-    static void accumulate(CaptureReport& report, const unsigned char* bytes,
-                           std::size_t captured, std::size_t wire, int linkType);
+    static void accumulate(CaptureReport& report, const unsigned char* bytes, std::size_t captured,
+                           std::size_t wire, int linkType);
+
 public:
     // Supported link types: Ethernet (1), Linux cooked v1/v2 (113/276),
     // BSD loopback (0/108), raw IP (12). Bounds checked; no reassembly.
-    static PacketSummary parse(const unsigned char* bytes, std::size_t captured,
-                               std::size_t wire, int linkType = 1);
+    static PacketSummary parse(const unsigned char* bytes, std::size_t captured, std::size_t wire,
+                               int linkType = 1);
     static std::vector<std::string> interfaces();
     // Explicit interface; no promiscuous/monitor mode, payload storage or transmit.
     static CaptureReport capture(const std::string& interfaceName, unsigned seconds = 5);
@@ -149,6 +170,7 @@ private:
     std::uint64_t good_ = 0;
     std::uint64_t bad_ = 0;
     std::uint64_t unknown_ = 0;
+
 public:
     ServiceSli() = default;
     ServiceSli(std::uint64_t good, std::uint64_t bad, std::uint64_t unknown);
@@ -166,6 +188,7 @@ private:
     unsigned failures_ = 0;
     unsigned recoveries_ = 0;
     bool active_ = false;
+
 public:
     ServiceState() = default;
     ServiceState(unsigned failures, unsigned recoveries, bool active);
@@ -177,16 +200,21 @@ public:
 };
 
 enum class HistoryStatus { Ok, Empty, Invalid, Unavailable, ReadError };
-struct HistoryResult {
+class HistoryResult {
+public:
     HistoryStatus status;
     std::vector<std::string> lines;
     int exitCode() const noexcept {
         switch (status) {
-            case HistoryStatus::Ok: return 0;
-            case HistoryStatus::Empty: return 3;
-            case HistoryStatus::Invalid: return 1;
+            case HistoryStatus::Ok:
+                return 0;
+            case HistoryStatus::Empty:
+                return 3;
+            case HistoryStatus::Invalid:
+                return 1;
             case HistoryStatus::Unavailable:
-            case HistoryStatus::ReadError: return 2;
+            case HistoryStatus::ReadError:
+                return 2;
         }
         return 2;
     }
@@ -196,13 +224,14 @@ class OperationsJournal {
 public:
     static bool supported();
     static std::string recordSnmpHealth(const std::string& dataDir, const std::string& ip,
-        unsigned cpuIndex, unsigned ramIndex, ProbeStatus status,
-        std::optional<double> cpu, std::optional<double> ram);
-    static HistoryResult querySnmpHealthHistory(const std::string& dataDir,
-        const std::string& ip, unsigned days = 30);
+                                        unsigned cpuIndex, unsigned ramIndex, ProbeStatus status,
+                                        std::optional<double> cpu, std::optional<double> ram);
+    static HistoryResult querySnmpHealthHistory(const std::string& dataDir, const std::string& ip,
+                                                unsigned days = 30);
     static std::vector<std::string> snmpHealthHistory(const std::string& dataDir,
-        const std::string& ip, unsigned days = 30);
-    static std::string recordCounters(const std::string& dataDir,const std::string& interfaceName,const CounterWindow& window);
+                                                      const std::string& ip, unsigned days = 30);
+    static std::string recordCounters(const std::string& dataDir, const std::string& interfaceName,
+                                      const CounterWindow& window);
     static std::string recordTraffic(const std::string& dataDir, const std::string& interfaceName,
                                      const CaptureReport& report);
     static std::vector<std::string> trafficHistory(const std::string& dataDir,
@@ -212,8 +241,8 @@ public:
     static std::string record(const std::string& dataDir, const ProbeResult& ping,
                               const std::vector<ProbeResult>& services);
     static std::vector<std::string> report(const std::string& dataDir, const std::string& ip,
-                                          const std::vector<std::uint16_t>& ports,
-                                          unsigned days = 30);
+                                           const std::vector<std::uint16_t>& ports,
+                                           unsigned days = 30);
 };
 
 } // namespace netops

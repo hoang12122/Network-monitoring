@@ -1,3 +1,7 @@
+# RC14 Unified update
+
+Current evidence is in [UNIFIED_VALIDATION.md](UNIFIED_VALIDATION.md). The original acceptance register below is historical. Direct AppController test now covers 270 simulated cycles / 4590 probes; hardware and independent audit remain pending.
+
 # RC14 — Acceptance evidence register
 
 Status vocabulary: **PASS** only for an actually executed and successful check; **BLOCKED** if prerequisites are unavailable; **PENDING** when implementation or review is not complete. Native is not Full. All hardware validation is restricted to an isolated, explicitly authorized lab; do not export identifiers or payloads.

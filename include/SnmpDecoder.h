@@ -10,6 +10,7 @@ namespace netops {
 class SnmpSummary {
     friend class SnmpDecoder;
     friend class SnmpParser;
+
 private:
     bool valid_ = false;
     int version_ = -1;
@@ -19,23 +20,55 @@ private:
     unsigned genericTrap_ = 0;
     std::uint32_t specificTrap_ = 0, ticks_ = 0;
     std::string enterprise_, agentAddress_;
+
 public:
-    bool valid() const { return valid_; }
-    int version() const { return version_; }
-    unsigned flags() const { return flags_; }
-    unsigned pdu() const { return pdu_; }
-    std::size_t varBindCount() const { return count_; }
-    bool encrypted() const { return encrypted_; }
-    bool isV1Trap() const { return trap_; }
-    unsigned genericTrap() const { return genericTrap_; }
-    std::uint32_t specificTrap() const { return specificTrap_; }
-    std::uint32_t ticks() const { return ticks_; }
-    const std::string& enterpriseOid() const { return enterprise_; }
-    const std::string& agentAddress() const { return agentAddress_; }
+    bool valid() const {
+        return valid_;
+    }
+    int version() const {
+        return version_;
+    }
+    unsigned flags() const {
+        return flags_;
+    }
+    unsigned pdu() const {
+        return pdu_;
+    }
+    std::size_t varBindCount() const {
+        return count_;
+    }
+    bool encrypted() const {
+        return encrypted_;
+    }
+    bool isV1Trap() const {
+        return trap_;
+    }
+    unsigned genericTrap() const {
+        return genericTrap_;
+    }
+    std::uint32_t specificTrap() const {
+        return specificTrap_;
+    }
+    std::uint32_t ticks() const {
+        return ticks_;
+    }
+    const std::string& enterpriseOid() const {
+        return enterprise_;
+    }
+    const std::string& agentAddress() const {
+        return agentAddress_;
+    }
     std::string describe() const;
 };
 enum class SnmpAuthAlgorithm { Sha1_96, Sha224_128, Sha256_192, Sha384_256, Sha512_384 };
-enum class SnmpAuthResult { Unsupported, InvalidMessage, InvalidKey, Mismatch, MacVerified, CryptoError };
+enum class SnmpAuthResult {
+    Unsupported,
+    InvalidMessage,
+    InvalidKey,
+    Mismatch,
+    MacVerified,
+    CryptoError
+};
 class SnmpDecoder {
 public:
     static SnmpSummary inspect(const std::uint8_t* message, std::size_t size);
@@ -46,6 +79,6 @@ public:
                                  std::size_t size, const std::uint8_t* localizedKey,
                                  std::size_t keySize);
     static SnmpAuthResult verifySha1(const std::uint8_t* message, std::size_t size,
-                                    const std::uint8_t* localizedKey, std::size_t keySize);
+                                     const std::uint8_t* localizedKey, std::size_t keySize);
 };
 } // namespace netops

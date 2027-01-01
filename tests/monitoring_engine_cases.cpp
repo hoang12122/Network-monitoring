@@ -36,8 +36,7 @@ ProbeResult ping(ProbeStatus status, double rtt = -1.0) {
 }
 
 ProbeResult tcp(ProbeStatus status, std::uint16_t port = 8080) {
-    return ProbeResult("127.0.0.1", port, Protocol::Tcp, status, -1.0,
-                       "2026-12-14T01:00:01Z");
+    return ProbeResult("127.0.0.1", port, Protocol::Tcp, status, -1.0, "2026-12-14T01:00:01Z");
 }
 
 void healthCases() {
@@ -69,17 +68,16 @@ void healthCases() {
     require(HealthEvaluator::evaluate(ip, true, {8080}, {timeout, bad, timeout, bad}).status() ==
                 Health::Unknown,
             "Threshold not reached");
-    require(HealthEvaluator::evaluate(ip, true, {8080},
-                                      {timeout, bad, timeout, bad, timeout, bad}).status() ==
-                Health::Unreachable,
+    require(HealthEvaluator::evaluate(ip, true, {8080}, {timeout, bad, timeout, bad, timeout, bad})
+                    .status() == Health::Unreachable,
             "Three complete no-response cycles");
-    require(HealthEvaluator::evaluate(ip, true, {8080},
-                                      {timeout, bad, timeout, bad, timeout}).status() ==
-                Health::Unknown,
+    require(HealthEvaluator::evaluate(ip, true, {8080}, {timeout, bad, timeout, bad, timeout})
+                    .status() == Health::Unknown,
             "Missing TCP sample cannot prove offline");
-    require(HealthEvaluator::evaluate(ip, true, {8080},
-                                      {timeout, response, timeout, bad, timeout, bad}).failures() == 2,
-            "TCP reachability breaks failure chain");
+    require(
+        HealthEvaluator::evaluate(ip, true, {8080}, {timeout, response, timeout, bad, timeout, bad})
+                .failures() == 2,
+        "TCP reachability breaks failure chain");
     require(HealthEvaluator::hostAlertSample(timeout, {8080}, {refused}).isResponding(),
             "Host alert not triggered by refusal");
     require(HealthEvaluator::hostAlertSample(timeout, {8080}, {}).getStatus() == ProbeStatus::Error,
@@ -89,9 +87,10 @@ void healthCases() {
     require(HealthEvaluator::hostAlertSample(timeout, {8080}, {bad}).getStatus() ==
                 ProbeStatus::Timeout,
             "Complete failed cycle preserves timeout");
-    require(HealthEvaluator::evaluate(ip, true, {}, {ping(ProbeStatus::Responding, 210.0)}).status() ==
-                Health::Degraded,
-            "High RTT degraded");
+    require(
+        HealthEvaluator::evaluate(ip, true, {}, {ping(ProbeStatus::Responding, 210.0)}).status() ==
+            Health::Degraded,
+        "High RTT degraded");
 }
 
 void metricCases() {
@@ -99,8 +98,8 @@ void metricCases() {
         "127.0.0.1", true, {8080},
         {ping(ProbeStatus::Responding, 10.0), tcp(ProbeStatus::Responding),
          ping(ProbeStatus::Responding, 30.0), tcp(ProbeStatus::Responding),
-         ping(ProbeStatus::Error), ping(ProbeStatus::Timeout),
-         ping(ProbeStatus::Responding, 20.0), tcp(ProbeStatus::Refused)});
+         ping(ProbeStatus::Error), ping(ProbeStatus::Timeout), ping(ProbeStatus::Responding, 20.0),
+         tcp(ProbeStatus::Refused)});
     require(result.validChecks() == 4 && result.errors() == 1 && result.lostChecks() == 1,
             "ICMP sample accounting");
     require(result.lossPercent() == 25.0 && result.meanRtt() == 20.0, "Loss and average");
@@ -108,17 +107,18 @@ void metricCases() {
             "RTT distribution");
     require(result.jitter() == 20.0 && result.currentRtt() == 20.0,
             "Jitter uses adjacent valid ICMP RTT only");
-    require(result.services().at(8080).getStatus() == ProbeStatus::Refused,
-            "Latest service state");
-    const auto missing = HealthEvaluator::evaluate("127.0.0.1", true, {8080},
-                                                  {ping(ProbeStatus::Responding, 10.0),
-                                                   tcp(ProbeStatus::Responding),
-                                                   ping(ProbeStatus::Timeout)}, 1);
+    require(result.services().at(8080).getStatus() == ProbeStatus::Refused, "Latest service state");
+    const auto missing =
+        HealthEvaluator::evaluate("127.0.0.1", true, {8080},
+                                  {ping(ProbeStatus::Responding, 10.0),
+                                   tcp(ProbeStatus::Responding), ping(ProbeStatus::Timeout)},
+                                  1);
     require(missing.services().empty() && missing.lossPercent() == 100.0,
             "Never reuse stale TCP from a prior cycle");
-    require(HealthEvaluator::evaluate("127.0.0.1", true, {}, {ping(ProbeStatus::Error)})
-                .lossPercent() < 0.0,
-            "No valid samples is N/A, not zero loss");
+    require(
+        HealthEvaluator::evaluate("127.0.0.1", true, {}, {ping(ProbeStatus::Error)}).lossPercent() <
+            0.0,
+        "No valid samples is N/A, not zero loss");
 }
 
 void waitFor(const std::atomic<int>& counter, int target) {
@@ -221,10 +221,14 @@ public:
             throw;
         }
     }
-    ~LoopbackListener() { release(); }
+    ~LoopbackListener() {
+        release();
+    }
     LoopbackListener(const LoopbackListener&) = delete;
     LoopbackListener& operator=(const LoopbackListener&) = delete;
-    std::uint16_t port() const { return port_; }
+    std::uint16_t port() const {
+        return port_;
+    }
 };
 
 void realLoopback() {
@@ -240,7 +244,8 @@ void realLoopback() {
         const auto sample = monitor.check(Target("127.0.0.1", listener.port(), Protocol::Tcp, 500));
         if (sample.isResponding() && sample.hasValidRtt() &&
             HealthEvaluator::hostAlertSample(ping(ProbeStatus::Timeout), {listener.port()},
-                                             {sample}).isResponding()) {
+                                             {sample})
+                .isResponding()) {
             ++successful;
             std::cout << "Real TCP loopback RTT: " << sample.getRttMs() << " ms\n";
         }
@@ -249,7 +254,8 @@ void realLoopback() {
     waitFor(count, 3);
     scheduler.stop();
     require(successful.load() == 3, "All three real TCP probes must succeed");
-    require(monitor.check(Target("127.0.0.1", 0, Protocol::Tcp, 500)).getStatus() == ProbeStatus::Error,
+    require(monitor.check(Target("127.0.0.1", 0, Protocol::Tcp, 500)).getStatus() ==
+                ProbeStatus::Error,
             "Invalid port handled without connection");
 }
 

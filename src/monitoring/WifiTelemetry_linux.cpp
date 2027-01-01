@@ -93,8 +93,7 @@ Attribute findAttribute(const unsigned char* data, std::size_t size, std::uint16
             break;
         }
         if ((attribute.nla_type & NLA_TYPE_MASK) == type) {
-            return Attribute(data + position + sizeof(nlattr),
-                             attribute.nla_len - sizeof(nlattr));
+            return Attribute(data + position + sizeof(nlattr), attribute.nla_len - sizeof(nlattr));
         }
         const std::size_t increment = align4(attribute.nla_len);
         if (increment > size - position) {
@@ -299,9 +298,9 @@ void readStationDetails(NetlinkClient& netlink, int family, int index, WifiSampl
     if (sample.bssid().empty()) {
         return;
     }
-    const auto responses = netlink.request(static_cast<std::uint16_t>(family),
-                                           NL80211_CMD_GET_STATION, NL80211_ATTR_IFINDEX,
-                                           &index, sizeof(index), true);
+    const auto responses =
+        netlink.request(static_cast<std::uint16_t>(family), NL80211_CMD_GET_STATION,
+                        NL80211_ATTR_IFINDEX, &index, sizeof(index), true);
     for (const auto& bytes : responses) {
         const Attribute details = findAttribute(bytes.data(), bytes.size(), NL80211_ATTR_STA_INFO);
         if (!details.present()) {
