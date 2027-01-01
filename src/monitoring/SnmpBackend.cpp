@@ -44,7 +44,8 @@ Session openSession(const SnmpProfile& p, int timeout) {
         netsnmp_ds_set_boolean(NETSNMP_DS_LIBRARY_ID, NETSNMP_DS_LIB_DONT_PERSIST_STATE, 1);
         // Only numeric OIDs are used: skip MIB files, whose parse errors flood the terminal.
 #ifdef _WIN32
-        _putenv_s("MIBS", "");
+        SOCK_STARTUP;
+        _putenv_s("MIBS", ";"); // an empty value would remove the variable
 #else
         setenv("MIBS", "", 1);
 #endif
