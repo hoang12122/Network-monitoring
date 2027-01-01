@@ -231,9 +231,13 @@ add_library(netmonitor_core STATIC
     src/monitoring/SnmpMonitor.cpp
     src/monitoring/SnmpBackend.cpp
     src/monitoring/OperationsRuntime.cpp
+    src/monitoring/JsonReader.cpp
+    src/monitoring/HttpCall.cpp
     src/monitoring/AiAssistant.cpp
     src/eye_horus/ToolAdvisor.cpp
     src/eye_horus/AdvisorReport.cpp
+    src/eye_horus/Investigation.cpp
+    src/eye_horus/OasmClient.cpp
 )
 
 target_include_directories(netmonitor_core PUBLIC

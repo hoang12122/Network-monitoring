@@ -1,6 +1,7 @@
 #pragma once
 #include "AlertRecord.h"
 #include "ProbeResult.h"
+#include "eye_horus/Investigation.h"
 #include "eye_horus/ToolAdvisor.h"
 #include <iosfwd>
 
@@ -10,6 +11,13 @@ AdvisorContext advisorContext(const std::vector<ProbeResult>& probes,
                               const std::vector<AlertRecord>& events);
 std::vector<std::string> suggestionLines(const ToolAdvisor& advisor, const AdvisorContext& context,
                                          bool vietnamese);
+std::string severityName(Severity severity, bool vietnamese);
+std::string phaseName(CasePhase phase, bool vietnamese);
+std::vector<std::string> caseLines(const ToolAdvisor& advisor, const InvestigationCase& item,
+                                   bool vietnamese);
+std::vector<std::string> investigationLines(const ToolAdvisor& advisor,
+                                            const std::vector<InvestigationCase>& cases,
+                                            bool vietnamese);
 std::vector<std::string> toolLines(const ToolAdvisor& advisor, bool vietnamese);
 std::vector<std::string> explainLines(const ToolAdvisor& advisor, const SecurityTool& tool,
                                       bool vietnamese);

@@ -697,7 +697,7 @@ private:
     std::function<void()> wakeScreen_;
     bool showNetworkScreen_ = false;
     bool showToolScreen_ = false;
-    bool toolList_ = false; // all tools instead of the suggestions
+    int toolView_ = 1; // 1 suggestions, 2 all tools, 3 investigation steps
     std::size_t toolLine_ = 0;
     std::vector<std::string> toolLines_;
     netops::NetworkEnvironment environment_;
@@ -2090,18 +2090,23 @@ private:
         return true;
     }
 
-    void openToolScreen(bool all) {
+    void openToolScreen(int view) {
         const eyehorus::ToolAdvisor advisor;
         const auto snap = controller_.getSnapshot();
         std::vector<ProbeResult> probes;
         for (const auto& item : snap.getLatestProbes()) {
             probes.push_back(item.second);
         }
-        toolLines_ =
-            all ? eyehorus::toolLines(advisor, vietnameseUi_)
-                : eyehorus::suggestionLines(
-                      advisor, eyehorus::advisorContext(probes, snap.getAlerts()), vietnameseUi_);
-        toolList_ = all;
+        const auto context = eyehorus::advisorContext(probes, snap.getAlerts());
+        if (view == 2) {
+            toolLines_ = eyehorus::toolLines(advisor, vietnameseUi_);
+        } else if (view == 3) {
+            const eyehorus::Investigation work(advisor, context, eyehorus::ThisComputer::look());
+            toolLines_ = eyehorus::investigationLines(advisor, work.cases(), vietnameseUi_);
+        } else {
+            toolLines_ = eyehorus::suggestionLines(advisor, context, vietnameseUi_);
+        }
+        toolView_ = view;
         toolLine_ = 0;
         showToolScreen_ = true;
     }
@@ -2120,8 +2125,11 @@ private:
                    ftxui::separator(),
                    ftxui::vbox(std::move(lines)) | ftxui::yframe | ftxui::flex,
                    ftxui::separator(),
-                   ftxui::text(tr(vi, "[1] Suggestions  [2] All tools  [j/k] Scroll  [Esc/O] Back",
-                                  "[1] Goi y  [2] Tat ca cong cu  [j/k] Cuon  [Esc/O] Quay lai")),
+                   ftxui::text(tr(vi,
+                                  "[1] Suggestions  [2] All tools  [3] Investigate  [j/k] Scroll  "
+                                  "[Esc/O] Back",
+                                  "[1] Goi y  [2] Tat ca cong cu  [3] Dieu tra  [j/k] Cuon  "
+                                  "[Esc/O] Quay lai")),
                    ftxui::text(tr(vi,
                                   "Nothing is started from here. More: eye_horus --advisor --help",
                                   "Man hinh nay khong chay cong cu. Xem them: eye_horus --advisor "
@@ -2135,12 +2143,13 @@ private:
         if (event == ftxui::Event::Escape || event == ftxui::Event::Character('o') ||
             event == ftxui::Event::Character('O')) {
             showToolScreen_ = false;
-        } else if (event == ftxui::Event::Character('1') || event == ftxui::Event::Character('2')) {
-            openToolScreen(event == ftxui::Event::Character('2'));
+        } else if (event == ftxui::Event::Character('1') || event == ftxui::Event::Character('2') ||
+                   event == ftxui::Event::Character('3')) {
+            openToolScreen(event.character()[0] - '0');
         } else if (event == ftxui::Event::Character('l') || event == ftxui::Event::Character('L')) {
             vietnameseUi_ = !vietnameseUi_;
             refreshLabels();
-            openToolScreen(toolList_);
+            openToolScreen(toolView_);
         } else if (event == ftxui::Event::ArrowDown || event == ftxui::Event::Character('j')) {
             toolLine_ += toolLine_ + 1 < toolLines_.size() ? 1U : 0U;
         } else if (event == ftxui::Event::ArrowUp || event == ftxui::Event::Character('k')) {
@@ -2196,7 +2205,7 @@ private:
             return true;
         }
         if (event == ftxui::Event::Character('o') || event == ftxui::Event::Character('O')) {
-            openToolScreen(false);
+            openToolScreen(1);
             return true;
         }
         if (event == ftxui::Event::Character('f') || event == ftxui::Event::Character('F')) {

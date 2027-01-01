@@ -1,5 +1,6 @@
 #include "AiAssistant.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/Investigation.h"
 
 #include <algorithm>
 #include <iostream>
@@ -98,6 +99,166 @@ void observed() {
                 text.find(" nmap") != std::string::npos,
             "no address in an AI question");
 }
+ThisComputer computer() {
+    ThisComputer out;
+    out.addresses = {"192.168.1.10"};
+    out.gateways = {"192.168.1.1"};
+    out.card = [](const std::string& address) {
+        return std::string(address == "192.168.1.66" ? "eth0; rm -rf /" : "eth0");
+    };
+    return out;
+}
+std::string commands(const InvestigationCase& item) {
+    std::string out;
+    for (const auto& step : item.steps)
+        out += step.command + '\n';
+    return out;
+}
+bool has(const std::string& text, const std::string& part) {
+    return text.find(part) != std::string::npos;
+}
+bool blocks(const InvestigationCase& item) {
+    return std::any_of(item.steps.begin(), item.steps.end(), [](const CaseStep& step) {
+        return step.phase == CasePhase::Contain && !step.command.empty();
+    });
+}
+void investigation() {
+    const auto kali = advisorOn(kKali, {"nmap", "tcpdump", "nft"});
+    AdvisorContext context;
+    context.services = {{"192.168.1.5", 23},   {"192.168.1.5", 22},   {"192.168.1.1", 21},
+                        {"192.168.1.20", 443}, {"192.168.1.66", 445}, {"192.168.1.10", 3306}};
+    context.alerts = {{"192.168.1.7", "TIMEOUT", "2027-01-01T00:00:00Z"},
+                      {"192.168.1.8", "High RTT: 300 ms", "2027-01-01T00:00:00Z"}};
+    OasmFinding web;
+    web.name = "Old web server";
+    web.address = "203.0.113.9";
+    web.ports = {443};
+    web.cves = {"CVE-2026-0001"};
+    web.solution = "Update it; then run $(reboot)";
+    web.severity = Severity::High;
+    web.knownExploited = true;
+    auto minor = web;
+    minor.address = "192.168.1.99";
+    minor.severity = Severity::Low;
+    minor.knownExploited = false;
+    auto named = web;
+    named.address.clear();
+    named.host = "shop.example.com;id";
+    named.knownExploited = false;
+    const Investigation work(kali, context, computer(), {web, minor, named});
+    const auto cases = work.cases();
+    const auto of = [&](const std::string& subject) {
+        for (const auto& item : cases)
+            if (item.subject == subject)
+                return item;
+        throw std::runtime_error("no case for " + subject);
+    };
+    require(cases.size() == 8 && cases.front().subject == "203.0.113.9",
+            "one case each, worst first");
+    for (const auto& item : cases) {
+        require(!item.reasonsVi.empty() && item.reasonsVi.size() == item.reasonsEn.size(),
+                "reasons of " + item.subject);
+        const CaseStep* last = nullptr;
+        for (const auto& step : item.steps) {
+            require(!last || last->phase <= step.phase, "order of " + item.subject);
+            last = &step;
+            require(!step.textVi.empty() && !step.textEn.empty(), "text");
+            const auto* tool = ToolAdvisor::find(step.tool);
+            require(step.tool.empty() || (tool && tool->side != ToolSide::Exploit),
+                    "no attack tool: " + step.tool);
+            require(!has(step.command, "reboot") && !has(step.command, ";id") &&
+                        !has(step.command, "rm -rf") && !has(step.command, "{host}"),
+                    "nothing from outside in a command: " + step.command);
+            require(step.undo.empty() || step.phase == CasePhase::Contain, "changes only here");
+            require((step.phase == CasePhase::Contain && !step.command.empty()) ==
+                        !step.undo.empty(),
+                    "each change can be undone");
+        }
+    }
+    const auto telnet = of("192.168.1.5");
+    require(telnet.severity == Severity::High &&
+                has(commands(telnet), "nmap -sV -p 23 192.168.1.5") &&
+                has(commands(telnet), "ssh-audit -p 22 192.168.1.5"),
+            commands(telnet));
+    require(!blocks(of("192.168.1.1")) && !blocks(of("192.168.1.10")),
+            "never blocks the gateway or this computer");
+    require(!blocks(of("192.168.1.7")) && !blocks(of("192.168.1.8")), "no block for an outage");
+    require(has(commands(of("192.168.1.8")), "mtr") && !has(commands(of("192.168.1.8")), "nmap"),
+            "slow device");
+    const auto outside = commands(of("203.0.113.9"));
+    require(has(outside, "whois 203.0.113.9") && !has(outside, "nmap") &&
+                !has(outside, "sslscan") && !has(outside, "mtr") && !blocks(of("203.0.113.9")),
+            "nothing is sent to an outside address: " + outside);
+    require(commands(of("shop.example.com;id")).find_first_not_of('\n') == std::string::npos,
+            "no command for a name");
+
+    const auto traced = work.trace("198.51.100.7");
+    require(has(commands(traced), "198.51.100.7") && !has(commands(traced), "nmap"), "traced");
+#ifndef _WIN32
+    require(has(commands(traced), "tcpdump -i eth0 ") &&
+                has(commands(of("192.168.1.66")), "tcpdump -i <card> "),
+            "card of the route");
+#endif
+#ifdef __linux__
+    require(blocks(traced) && has(commands(traced), "nft 'add table inet eye_horus_198_51_100_7"),
+            commands(traced));
+#endif
+    for (const std::string bad :
+         {"", "x", "0.0.0.0", "224.0.0.1", "255.255.255.255", "1.2.3.4;id", "1.2.3", " 1.2.3.4"}) {
+        bool rejected = false;
+        try {
+            (void)work.trace(bad);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "rejected address: " + bad);
+    }
+    const auto lines = investigationLines(kali, cases, false);
+    require(contains(lines, "192.168.1.5 [HIGH]") && contains(lines, "exploited in the wild") &&
+                contains(lines, "sudo apt install") && contains(lines, "written permission"),
+            "report");
+    require(contains(investigationLines(kali, {}, false), "needs an investigation"),
+            "nothing found");
+}
+void oasm() {
+    const auto page = OasmClient::readPage(
+        R"({"data":[{"name":"SMB\u001b[2J signing\noff","severity":"high","ipAddress":"10.0.0.5",)"
+        R"("host":"files.lan","ports":["445","0","99999","x"],"cveId":["CVE-2026-1"],)"
+        R"("solution":"Turn it on","isKnownExploited":true},)"
+        R"({"name":"By name","severity":"strange","ipAddress":null,"host":"10.0.0.6","ports":null},)"
+        R"({"name":"Bad address","severity":"low","ipAddress":"1.2.3.4; id","host":"a.example"},)"
+        R"({"severity":"high"}],"total":250,"page":1,"limit":100,"hasNextPage":true,"pageCount":3})");
+    require(page.more && page.findings.size() == 3, "page");
+    const auto& first = page.findings[0];
+    require(first.name == "SMB[2J signing off" && first.severity == Severity::High &&
+                first.address == "10.0.0.5" && first.ports == std::vector<std::uint16_t>{445} &&
+                first.cves.size() == 1 && first.knownExploited,
+            "fields: " + first.name);
+    require(page.findings[1].address == "10.0.0.6" && page.findings[1].severity == Severity::Info,
+            "host that is an address");
+    require(page.findings[2].address.empty() && page.findings[2].host == "a.example",
+            "bad address");
+    const auto rejects = [](const auto& work) {
+        try {
+            work();
+        } catch (const std::exception&) {
+            return true;
+        }
+        return false;
+    };
+    for (const std::string bad : {"", "[]", "{}", "{\"data\":{}}", "<html>"})
+        require(rejects([&] { (void)OasmClient::readPage(bad); }), "rejected answer: " + bad);
+    require(OasmClient::server("http://localhost:6276/") == "http://localhost:6276" &&
+                OasmClient::server("http://192.168.1.9:6276") == "http://192.168.1.9:6276" &&
+                OasmClient::server("https://oasm.example.com") == "https://oasm.example.com",
+            "servers");
+    for (const std::string bad :
+         {"", "localhost:6276", "ftp://localhost", "http://oasm.example.com", "http://8.8.8.8",
+          "https://user@host", "https://a/b", "https://a?x", "http://localhost:0",
+          "http://localhost:99999", "http://localhost:", "http://localhost.evil.com",
+          "https://a\r\nX: y", "http://10.0.0.1.evil.com"})
+        require(rejects([&] { (void)OasmClient::server(bad); }), "rejected server: " + bad);
+}
 void assistant() {
     using netops::AiAssistant;
     const auto body = AiAssistant::requestBody("a \"b\"\n\\ \x01", "ctx", "some-model");
@@ -142,6 +303,10 @@ int main(int argc, char** argv) {
             suggestions();
         else if (name == "observed")
             observed();
+        else if (name == "investigation")
+            investigation();
+        else if (name == "oasm")
+            oasm();
         else if (name == "assistant")
             assistant();
         else

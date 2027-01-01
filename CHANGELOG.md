@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Graphical interface (`eye_horus --gui`): live traffic charts, devices, alerts, network map, packet capture with PCAP download, Wi-Fi, diagnostics and the security assistant, in Vietnamese and English. It opens in a window of its own or in the browser and answers this computer only. See `docs/GUI_VI.md`.
 - View-only access from the internet through a Cloudflare Tunnel, on a temporary address or an own domain. Each invited person has a code that can be withdrawn.
+- Step-by-step investigation in the security assistant (`--advisor investigate`, `--advisor trace <IPv4>`, key `3`, and the graphical interface): alerts and risky ports of each device become ordered steps to confirm, keep evidence, analyse, contain and recover, with an undo for each change. Nothing is run, and addresses outside the local network are never probed.
+- Open vulnerabilities from a self-hosted OASM server (Open Attack Surface Management) in those steps, read-only through its REST API. Off until `EYE_HORUS_OASM_URL` and `EYE_HORUS_OASM_KEY` are set.
 
 ### Changed
 - The packaged launchers open the graphical interface. The terminal interface stays available with `--terminal` and is used when there is no desktop.

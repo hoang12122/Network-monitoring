@@ -33,16 +33,10 @@ bool inPath(const std::string& binary) {
     }
     return false;
 }
-// What an open port means and which tool looks closer.
-class PortRule {
-public:
-    std::vector<std::uint16_t> ports;
-    std::string tool, command;
-    std::string reasonVi, reasonEn, actionVi, actionEn;
-};
-const std::vector<PortRule>& portRules() {
-    static const std::vector<PortRule> rules{
+const std::vector<PortAdvice>& portAdvice() {
+    static const std::vector<PortAdvice> rules{
         {{23},
+         true,
          "nmap",
          "nmap -sV -p {port} {host}",
          "Telnet đang mở: mật khẩu đi qua mạng ở dạng đọc được",
@@ -50,6 +44,7 @@ const std::vector<PortRule>& portRules() {
          "Tắt Telnet trên thiết bị và chuyển sang SSH",
          "Turn Telnet off on the device and use SSH"},
         {{21},
+         true,
          "nmap",
          "nmap -sV -p {port} {host}",
          "FTP đang mở: thường không mã hóa",
@@ -57,6 +52,7 @@ const std::vector<PortRule>& portRules() {
          "Chuyển sang SFTP hoặc FTPS, tắt đăng nhập ẩn danh",
          "Use SFTP or FTPS and turn anonymous login off"},
         {{22},
+         false,
          "ssh-audit",
          "ssh-audit -p {port} {host}",
          "SSH đang mở: nên kiểm tra thuật toán và cách đăng nhập",
@@ -64,6 +60,7 @@ const std::vector<PortRule>& portRules() {
          "Dùng khóa thay mật khẩu; trên máy chủ, bật fail2ban",
          "Use keys instead of passwords; run fail2ban on the server"},
         {{80, 8000, 8080},
+         false,
          "nikto",
          "nikto -h http://{host}:{port}",
          "Trang web không mã hóa đang mở",
@@ -71,6 +68,7 @@ const std::vector<PortRule>& portRules() {
          "Chuyển sang HTTPS; trang quản trị chỉ cho mạng quản lý",
          "Move to HTTPS; allow admin pages only from the management network"},
         {{443, 8443},
+         false,
          "sslscan",
          "sslscan {host}:{port}",
          "HTTPS đang mở: nên kiểm tra phiên bản TLS và chứng chỉ",
@@ -78,6 +76,7 @@ const std::vector<PortRule>& portRules() {
          "Tắt TLS 1.0 và 1.1, thay chứng chỉ hết hạn",
          "Turn TLS 1.0 and 1.1 off and replace expired certificates"},
         {{139, 445},
+         true,
          "nmap",
          "nmap -p {port} --script smb-protocols {host}",
          "Chia sẻ file Windows (SMB) đang mở",
@@ -85,6 +84,7 @@ const std::vector<PortRule>& portRules() {
          "Tắt SMBv1, chặn cổng này từ mạng ngoài, cập nhật bản vá",
          "Turn SMBv1 off, block the port from outside and install updates"},
         {{3389},
+         true,
          "nmap",
          "nmap -p {port} --script rdp-enum-encryption {host}",
          "Remote Desktop đang mở",
@@ -92,6 +92,7 @@ const std::vector<PortRule>& portRules() {
          "Bật NLA và chỉ cho truy cập qua VPN",
          "Require NLA and allow access only through a VPN"},
         {{1433, 3306, 5432, 6379, 27017},
+         true,
          "nmap",
          "nmap -sV -p {port} {host}",
          "Cơ sở dữ liệu nhận kết nối từ mạng",
@@ -118,6 +119,25 @@ const std::vector<SecurityTool>& ToolAdvisor::catalog() {
          "Phân tích gói tin bằng giao diện; mở được file của eye_horus --field capture",
          "Analyses packets in a window; opens files of eye_horus --field capture",
          "wireshark lab.pcap", "", "", "https://www.wireshark.org/docs/"},
+        {"tshark", "tshark", "tshark", Side::Observe,
+         "Wireshark trên dòng lệnh: tóm tắt file bắt gói khi truy vết",
+         "Wireshark on the command line: summarises capture files for an investigation",
+         "tshark -r lab.pcap -q -z conv,ip", "", "",
+         "https://www.wireshark.org/docs/man-pages/tshark.html"},
+        {"ss", "ss", "iproute2", Side::Observe,
+         "Xem kết nối của máy này và chương trình đang giữ chúng",
+         "Shows the connections of this computer and the programs that hold them", "sudo ss -tunap",
+         "", "", "https://man7.org/linux/man-pages/man8/ss.8.html"},
+        {"journalctl", "journalctl", "systemd", Side::Observe, "Đọc nhật ký hệ thống của máy này",
+         "Reads the system log of this computer", "sudo journalctl --since \"1 hour ago\"", "", "",
+         "https://man7.org/linux/man-pages/man1/journalctl.1.html"},
+        {"whois", "whois", "whois", Side::Observe,
+         "Tra chủ sở hữu và nơi báo lạm dụng của một địa chỉ Internet; không chạm tới địa chỉ đó",
+         "Finds the owner and abuse contact of an internet address without contacting it",
+         "whois <address>", "", "", "https://github.com/rfc1036/whois"},
+        {"mtr", "mtr", "mtr-tiny", Side::Observe, "Đo độ trễ và mất gói ở từng chặng",
+         "Measures delay and loss at each hop", "mtr -rwc 20 <host>", "", "",
+         "https://github.com/traviscross/mtr"},
         {"arp-scan", "arp-scan", "arp-scan", Side::Observe,
          "Liệt kê máy trong mạng LAN của bạn bằng ARP", "Lists the computers of your LAN by ARP",
          "sudo arp-scan --localnet", "", "", "https://github.com/royhills/arp-scan"},
@@ -207,6 +227,23 @@ const std::vector<SecurityTool>& ToolAdvisor::catalog() {
     };
     return tools;
 }
+std::string PortAdvice::commandFor(const std::string& address, std::uint16_t port) const {
+    return fill(fill(command, "{host}", address), "{port}", std::to_string(port));
+}
+const PortAdvice& ToolAdvisor::adviceFor(std::uint16_t port) {
+    static const PortAdvice other{{},
+                                  false,
+                                  "nmap",
+                                  "nmap -sV -p {port} {host}",
+                                  "Cổng đang mở",
+                                  "Port is open",
+                                  "Xác định dịch vụ; nếu không dùng thì tắt",
+                                  "Identify it; turn it off if unused"};
+    for (const auto& advice : portAdvice())
+        if (std::find(advice.ports.begin(), advice.ports.end(), port) != advice.ports.end())
+            return advice;
+    return other;
+}
 const SecurityTool* ToolAdvisor::find(const std::string& name) {
     const auto& all = catalog();
     const auto found = std::find_if(all.begin(), all.end(), [&](const SecurityTool& tool) {
@@ -285,21 +322,9 @@ std::vector<Suggestion> ToolAdvisor::suggest(const AdvisorContext& context) cons
             continue;
         }
         const auto where = service.address + ":" + std::to_string(service.port) + " - ";
-        const auto& rules = portRules();
-        const auto rule = std::find_if(rules.begin(), rules.end(), [&](const PortRule& r) {
-            return std::find(r.ports.begin(), r.ports.end(), service.port) != r.ports.end();
-        });
-        const auto target = [&](const std::string& command) {
-            return fill(fill(command, "{host}", service.address), "{port}",
-                        std::to_string(service.port));
-        };
-        if (rule != rules.end())
-            add(where + rule->reasonVi, where + rule->reasonEn, rule->actionVi, rule->actionEn,
-                rule->tool, target(rule->command));
-        else
-            add(where + "Cổng đang mở", where + "Port is open",
-                "Xác định dịch vụ; nếu không dùng thì tắt", "Identify it; turn it off if unused",
-                "nmap", target("nmap -sV -p {port} {host}"));
+        const auto& advice = adviceFor(service.port);
+        add(where + advice.reasonVi, where + advice.reasonEn, advice.actionVi, advice.actionEn,
+            advice.tool, advice.commandFor(service.address, service.port));
     }
     if (!outside.empty())
         out.push_back(
