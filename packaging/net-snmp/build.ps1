@@ -28,6 +28,7 @@ Pop-Location
 New-Item -ItemType Directory -Force "$Prefix/include", "$Prefix/lib" | Out-Null
 Copy-Item "$source/include/net-snmp" "$Prefix/include" -Recurse -Force
 Copy-Item "$source/win32/net-snmp/*.h" "$Prefix/include/net-snmp" -Force
+Copy-Item "$source/win32/snmpv3-security-includes.h" "$Prefix/include/net-snmp/library"
 Copy-Item (Get-ChildItem "$source/win32/lib" -Recurse -Filter netsnmp.lib).FullName "$Prefix/lib"
 Copy-Item "$source/COPYING" $Prefix
 Remove-Item $work -Recurse -Force

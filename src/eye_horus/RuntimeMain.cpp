@@ -18,6 +18,7 @@
 #include <vector>
 #ifdef EYE_HORUS_EMBEDDED_OPS
 int eyeHorusOperationsMain(int argc, char** argv);
+int eyeHorusAdvisorMain(int argc, char** argv);
 #endif
 #ifdef EYE_HORUS_EMBEDDED_DASHBOARD
 int eyeHorusDashboardMain(int argc, char** argv);
@@ -133,6 +134,10 @@ int main(int argc, char** argv) {
             return runEmbedded(eyeHorusAdminMain);
         if (argc >= 2 && std::string(argv[1]) == "--field")
             return runEmbedded(eyeHorusFieldMain);
+#ifdef EYE_HORUS_EMBEDDED_OPS
+        if (argc >= 2 && std::string(argv[1]) == "--advisor")
+            return runEmbedded(eyeHorusAdvisorMain);
+#endif
         if (argc >= 2 && std::string(argv[1]) == "--ops") {
 #ifdef EYE_HORUS_EMBEDDED_OPS
             return runEmbedded(eyeHorusOperationsMain);
@@ -331,7 +336,8 @@ int main(int argc, char** argv) {
                      "--admin --help (synthetic management)\n  --field --help (Wi-Fi survey, lab "
                      "capture, physical link map)\n";
 #ifdef EYE_HORUS_EMBEDDED_OPS
-        std::cout << "  --ops --help (Core operations)\n";
+        std::cout << "  --ops --help (Core operations)\n  --advisor --help (security tool "
+                     "assistant)\n";
 #endif
 #ifdef EYE_HORUS_EMBEDDED_DASHBOARD
         std::cout << "  --dashboard [--data-dir PATH] (FTXUI)\n";

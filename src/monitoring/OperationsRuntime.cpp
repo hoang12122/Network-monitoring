@@ -24,6 +24,7 @@
 #include <unistd.h>
 #endif
 #ifdef NETMON_HAVE_CURL
+#include "CaBundle.h"
 #include <curl/curl.h>
 #endif
 namespace netops {
@@ -415,7 +416,8 @@ bool WebhookNotifier::send(NotificationProvider provider, const AlertTransition&
         curl_easy_setopt(h.get(), CURLOPT_CONNECTTIMEOUT_MS, 3000L) != CURLE_OK ||
         curl_easy_setopt(h.get(), CURLOPT_TIMEOUT_MS, 5000L) != CURLE_OK ||
         curl_easy_setopt(h.get(), CURLOPT_NOSIGNAL, 1L) != CURLE_OK ||
-        curl_easy_setopt(h.get(), CURLOPT_WRITEFUNCTION, +discard) != CURLE_OK)
+        curl_easy_setopt(h.get(), CURLOPT_WRITEFUNCTION, +discard) != CURLE_OK ||
+        !useSystemCertificates(h.get()))
         return false;
     long code = 0;
     return curl_easy_perform(h.get()) == CURLE_OK &&

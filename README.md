@@ -145,6 +145,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 | `Space` / `P` | Bật, tắt giám sát tự động / đổi chu kỳ 5, 15, 30, 60 giây |
 | `D` / `N` | Mở màn hình mạng; chọn card rồi nhấn `D` để quét dải mạng đó (tối đa 1024 máy) |
 | `W` / `F` | Thông số Wi-Fi của máy / màn hình chẩn đoán RF |
+| `O` | Trợ lý công cụ bảo mật: gợi ý theo cổng đang mở, danh sách công cụ đã cài |
 | `S` | Chạy lượt kiểm tra `Ping` và cổng `TCP` trên danh sách thiết bị |
 | `C` | Dừng lượt quét đang chạy |
 | `R` | Làm mới màn hình từ `AppState` |
@@ -159,6 +160,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 ### Chẩn đoán MAC, Wi-Fi và RF (C++17)
 
 - `Enter` rồi `M`: tra cứu MAC thiết bị cùng Layer 2 qua ARP/Neighbor.
+- **Trợ lý công cụ bảo mật** cho Kali và các bản Linux khác: xem [docs/TOOL_ASSISTANT_VI.md](docs/TOOL_ASSISTANT_VI.md).
 - **Dùng với thiết bị thật** (quét Wi-Fi, bắt gói trong lab, sơ đồ dây vật lý): xem [docs/FIELD_GUIDE_VI.md](docs/FIELD_GUIDE_VI.md), bắt đầu bằng `eye_horus --field check`.
 - `W`: thông số Wi-Fi của máy local. `F`: mở màn hình RF Diagnostics (Hardware / Wi-Fi).
 - Trong màn hình RF: `1/2` đổi tab, `j/k` chọn card, `←/→` đổi trang register,

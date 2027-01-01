@@ -9,8 +9,15 @@
 #include <array>
 #include <chrono>
 #include <mutex>
+#ifdef _MSC_VER
+#pragma warning(push, 0)
+#endif
 #include <net-snmp/net-snmp-config.h>
+
 #include <net-snmp/net-snmp-includes.h>
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 #include <openssl/crypto.h>
 #endif
 namespace netops {

@@ -20,6 +20,7 @@ Eye Horus 2.0 is merged into `main`. Checks on physical hardware (Wi-Fi adapters
 - Packet capture on Windows without installing anything, through the built-in Packet Monitor (Windows 10 2004 or later, Administrator). Npcap is used when present.
 - RF screen: nearby access points (`S` scans) and the physical link map (`3`).
 - Packages that run without installing anything else: a Windows installer and ZIP, and `.deb`, `.rpm` and `.tar.gz` for Linux. CI installs and runs them on clean systems.
+- Security tool assistant (`--advisor`, key `O`): finds the tools installed on Kali and other systems, suggests one for each open port or alert, and explains defensive and offensive tools for authorised testing. Optional AI questions, off by default. See `docs/TOOL_ASSISTANT_VI.md`.
 - SNMPv2c and SNMPv3 queries in the Windows build.
 - CI for Core and Full builds on Linux, macOS and Windows.
 

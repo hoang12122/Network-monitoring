@@ -6,6 +6,7 @@
 #include "RFRegisterReader.h"
 #include "Types.h"
 #include "WifiTelemetry.h"
+#include "eye_horus/AdvisorReport.h"
 #include "eye_horus/Topology.h"
 
 #include <algorithm>
@@ -695,6 +696,10 @@ private:
     std::atomic<bool> wifiScanDone_{false};
     std::function<void()> wakeScreen_;
     bool showNetworkScreen_ = false;
+    bool showToolScreen_ = false;
+    bool toolList_ = false; // all tools instead of the suggestions
+    std::size_t toolLine_ = 0;
+    std::vector<std::string> toolLines_;
     netops::NetworkEnvironment environment_;
     std::size_t interfaceIndex_ = 0;
     std::string networkFeedback_;
@@ -1214,8 +1219,9 @@ private:
             ftxui::text(wifiSummary_.empty() ? tr(vi, " [W] Local Wi-Fi", " [W] Wi-Fi may local")
                                              : " [W] " + fitCell(wifiSummary_, 105)) |
                 ftxui::dim,
-            ftxui::text(tr(vi, " [N] Network / routes / CIDR  [F] RF diagnostics",
-                           " [N] Mang / dinh tuyen / CIDR  [F] Chan doan RF")) |
+            ftxui::text(
+                tr(vi, " [N] Network / routes / CIDR  [F] RF diagnostics  [O] Security tools",
+                   " [N] Mang / dinh tuyen / CIDR  [F] Chan doan RF  [O] Cong cu bao mat")) |
                 ftxui::dim,
             ftxui::text(
                 tr(vi, " [D] Discover scope  [S] Scan  [C] Cancel  [R] Refresh  [Enter] Details",
@@ -2084,7 +2090,73 @@ private:
         return true;
     }
 
+    void openToolScreen(bool all) {
+        const eyehorus::ToolAdvisor advisor;
+        const auto snap = controller_.getSnapshot();
+        std::vector<ProbeResult> probes;
+        for (const auto& item : snap.getLatestProbes()) {
+            probes.push_back(item.second);
+        }
+        toolLines_ =
+            all ? eyehorus::toolLines(advisor, vietnameseUi_)
+                : eyehorus::suggestionLines(
+                      advisor, eyehorus::advisorContext(probes, snap.getAlerts()), vietnameseUi_);
+        toolList_ = all;
+        toolLine_ = 0;
+        showToolScreen_ = true;
+    }
+
+    ftxui::Element buildToolScreen() const {
+        const bool vi = vietnameseUi_;
+        ftxui::Elements lines;
+        for (std::size_t i = 0; i < toolLines_.size(); ++i) {
+            auto line = ftxui::paragraph(toolLines_[i].empty() ? " " : rfDisplay(toolLines_[i]));
+            lines.push_back(i == toolLine_ ? line | ftxui::focus : line);
+        }
+        return ftxui::vbox({
+                   ftxui::text(tr(vi, " EYE HORUS | SECURITY TOOL ASSISTANT ",
+                                  " EYE HORUS | TRO LY CONG CU BAO MAT ")) |
+                       ftxui::bold | ftxui::color(ftxui::Color::Cyan),
+                   ftxui::separator(),
+                   ftxui::vbox(std::move(lines)) | ftxui::yframe | ftxui::flex,
+                   ftxui::separator(),
+                   ftxui::text(tr(vi, "[1] Suggestions  [2] All tools  [j/k] Scroll  [Esc/O] Back",
+                                  "[1] Goi y  [2] Tat ca cong cu  [j/k] Cuon  [Esc/O] Quay lai")),
+                   ftxui::text(tr(vi,
+                                  "Nothing is started from here. More: eye_horus --advisor --help",
+                                  "Man hinh nay khong chay cong cu. Xem them: eye_horus --advisor "
+                                  "--help")) |
+                       ftxui::dim,
+               }) |
+               ftxui::border | ftxui::flex;
+    }
+
+    bool handleToolKey(ftxui::Event event) {
+        if (event == ftxui::Event::Escape || event == ftxui::Event::Character('o') ||
+            event == ftxui::Event::Character('O')) {
+            showToolScreen_ = false;
+        } else if (event == ftxui::Event::Character('1') || event == ftxui::Event::Character('2')) {
+            openToolScreen(event == ftxui::Event::Character('2'));
+        } else if (event == ftxui::Event::Character('l') || event == ftxui::Event::Character('L')) {
+            vietnameseUi_ = !vietnameseUi_;
+            refreshLabels();
+            openToolScreen(toolList_);
+        } else if (event == ftxui::Event::ArrowDown || event == ftxui::Event::Character('j')) {
+            toolLine_ += toolLine_ + 1 < toolLines_.size() ? 1U : 0U;
+        } else if (event == ftxui::Event::ArrowUp || event == ftxui::Event::Character('k')) {
+            toolLine_ -= toolLine_ > 0 ? 1U : 0U;
+        } else {
+            // Keep dashboard shortcuts from starting network operations in this screen.
+            return event.is_character() || event == ftxui::Event::Return ||
+                   event == ftxui::Event::Tab || event == ftxui::Event::TabReverse;
+        }
+        return true;
+    }
+
     bool handleMainKey(ftxui::Event event, ftxui::ScreenInteractive& screen) {
+        if (showToolScreen_) {
+            return handleToolKey(event);
+        }
         if (showNetworkScreen_) {
             return handleNetworkKey(event);
         }
@@ -2121,6 +2193,10 @@ private:
             } catch (const std::exception& ex) {
                 wifiSummary_ = ex.what();
             }
+            return true;
+        }
+        if (event == ftxui::Event::Character('o') || event == ftxui::Event::Character('O')) {
+            openToolScreen(false);
             return true;
         }
         if (event == ftxui::Event::Character('f') || event == ftxui::Event::Character('F')) {
@@ -2209,6 +2285,9 @@ public:
             auto detailsModal = buildDetailsModal();
             auto mainView = ftxui::Renderer([this]() {
                 collectWifiScan();
+                if (showToolScreen_) {
+                    return buildToolScreen();
+                }
                 if (showNetworkScreen_) {
                     return buildNetworkScreen();
                 }

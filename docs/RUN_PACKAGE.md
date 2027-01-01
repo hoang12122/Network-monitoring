@@ -17,6 +17,10 @@ Nhấn `S` để kiểm tra các thiết bị mẫu, `L` để đổi sang tiế
 
 Hướng dẫn đầy đủ: `FIELD_GUIDE_VI.md` trong thư mục tài liệu.
 
+## Trợ lý công cụ bảo mật
+
+Nhấn `O` trong giao diện, hoặc chạy `eye_horus --advisor tools`. Hướng dẫn: `TOOL_ASSISTANT_VI.md`.
+
 ## Dữ liệu
 
 - Bộ cài Windows và hai bản giải nén: thư mục `data` cạnh chương trình. Gỡ cài đặt trên Windows không xóa thư mục này.

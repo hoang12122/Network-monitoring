@@ -9,12 +9,13 @@ build=$PWD/build/linux-package
 deps=$build/deps
 triplet=x64-linux
 mkdir -p "$deps" "$out"
-"$VCPKG_ROOT/vcpkg" install --triplet "$triplet" --x-install-root="$deps/vcpkg" sqlite3 openssl libpcap
+"$VCPKG_ROOT/vcpkg" install --triplet "$triplet" --x-install-root="$deps/vcpkg" sqlite3 openssl libpcap \
+    'curl[core,ssl]'
 libs=$deps/vcpkg/$triplet
 [ -f "$deps/net-snmp/lib/libnetsnmp.a" ] || packaging/net-snmp/build.sh "$deps/net-snmp" "$libs"
 
 mkdir -p "$build/licenses"
-for name in sqlite3 openssl libpcap; do cp "$libs/share/$name/copyright" "$build/licenses/$name.txt"; done
+for name in sqlite3 openssl libpcap curl zlib; do cp "$libs/share/$name/copyright" "$build/licenses/$name.txt"; done
 cp "$deps/net-snmp/COPYING" "$build/licenses/net-snmp.txt"
 
 configure() {
@@ -25,6 +26,7 @@ configure() {
         -DNETMON_SNMP_INCLUDE="$deps/net-snmp/include" \
         -DNETMON_SNMP_LIBRARY="$deps/net-snmp/lib/libnetsnmp.a" \
         -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON -DNETMON_ENABLE_NETSNMP=ON \
+        -DNETMON_ENABLE_WEBHOOKS=ON -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON \
         -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
         -DCMAKE_CXX_STANDARD_LIBRARIES="-ldl -lm" \
         -DNETMON_LICENSE_DIR="$build/licenses" "$@"

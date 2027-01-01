@@ -11,6 +11,19 @@ try() { # program
     "$1" --field check | tee /tmp/check.txt
     grep -q 'Packet capture: [1-9]' /tmp/check.txt || fail "no capture interface"
     "$1" --ops --help | grep -q snmp || fail "$1 --ops"
+    "$1" --advisor tools --en > /tmp/tools.txt
+    head -3 /tmp/tools.txt
+    if grep -q '^ID=kali' /etc/os-release; then
+        grep -q 'made for security testing' /tmp/tools.txt || fail "Kali not recognised"
+    fi
+    "$1" --advisor ask test > /tmp/ask.txt 2>&1 && fail "AI must be off by default"
+    grep -q 'AI is off' /tmp/ask.txt || fail "no HTTPS client built in"
+    # A wrong key shows whether the certificates of this system are found.
+    if [ -e /etc/ssl/certs/ca-certificates.crt ] || [ -e /etc/pki/tls/certs/ca-bundle.crt ]; then
+        ANTHROPIC_API_KEY=wrong EYE_HORUS_AI_MODEL=none "$1" --advisor ask test > /tmp/ask.txt 2>&1 || true
+        cat /tmp/ask.txt
+        grep -Eqi 'certificate|SSL' /tmp/ask.txt && fail "certificates of this system not found"
+    fi
 }
 screen() { # command, file: opens the dashboard in a terminal for a few seconds
     if ! command -v script > /dev/null; then echo "(no script command: dashboard not opened)"; return; fi

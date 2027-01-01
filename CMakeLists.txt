@@ -228,6 +228,9 @@ add_library(netmonitor_core STATIC
     src/monitoring/SnmpMonitor.cpp
     src/monitoring/SnmpBackend.cpp
     src/monitoring/OperationsRuntime.cpp
+    src/monitoring/AiAssistant.cpp
+    src/eye_horus/ToolAdvisor.cpp
+    src/eye_horus/AdvisorReport.cpp
 )
 
 target_include_directories(netmonitor_core PUBLIC
@@ -254,6 +257,8 @@ if(NETMON_ENABLE_NETSNMP)
     target_link_libraries(netmonitor_core PRIVATE ${NETMON_SNMP_LIBRARY} OpenSSL::Crypto)
     target_compile_definitions(netmonitor_core PRIVATE NETMON_HAVE_NETSNMP=1)
     if(MSVC)
+        # Comments in the Net-SNMP headers are not UTF-8.
+        set_source_files_properties(src/monitoring/SnmpBackend.cpp PROPERTIES COMPILE_OPTIONS /wd4828)
         # The static Net-SNMP of packaging/net-snmp/build.ps1 needs these as well.
         find_package(OpenSSL 3.0 REQUIRED COMPONENTS SSL)
         target_link_libraries(netmonitor_core PRIVATE OpenSSL::SSL OpenSSL::Crypto

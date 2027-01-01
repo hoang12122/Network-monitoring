@@ -1,0 +1,78 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+namespace eyehorus {
+enum class ToolSide {
+    Observe, // looks at traffic or at this computer
+    Defend,  // detects, blocks or hardens
+    Assess,  // sends probes to a system to find weaknesses
+    Exploit  // attacks; described, never given a target by this program
+};
+class SecurityTool {
+public:
+    std::string name, binary, package;
+    ToolSide side = ToolSide::Observe;
+    std::string purposeVi, purposeEn;
+    std::string command; // a first safe step; <host> and <card> are for the user to fill in
+    std::string defenceVi, defenceEn; // Exploit only: what stops it
+    std::string link;
+};
+class OpenService {
+public:
+    std::string address;
+    std::uint16_t port = 0;
+};
+class AdvisorContext {
+public:
+    std::vector<OpenService> services; // answered in the latest check of each port
+    unsigned activeAlerts = 0;
+};
+class Suggestion {
+public:
+    std::string reasonVi, reasonEn, actionVi, actionEn;
+    std::string tool, command; // both empty: advice without a tool
+    bool installed = false;
+};
+// Finds the security tools of this computer and suggests which one fits what was
+// observed. It starts none of them and sends nothing.
+class ToolAdvisor {
+public:
+    using Finder = std::function<bool(const std::string& binary)>;
+
+private:
+    std::vector<bool> installed_;
+    std::string system_;
+    bool securitySystem_ = false;
+    bool debian_ = false;
+
+    bool has(const std::string& tool) const;
+
+public:
+    // The default looks for each program in PATH and reads /etc/os-release.
+    ToolAdvisor();
+    ToolAdvisor(const Finder& find, std::istream& osRelease);
+
+    static const std::vector<SecurityTool>& catalog();
+    static const SecurityTool* find(const std::string& name);
+    // Private, loopback and link-local IPv4: the only addresses put into a command.
+    static bool localAddress(const std::string& ipv4);
+
+    bool installed(std::size_t catalogIndex) const {
+        return installed_.at(catalogIndex);
+    }
+    const std::string& system() const {
+        return system_;
+    }
+    // Kali, Parrot, BlackArch and similar.
+    bool securitySystem() const {
+        return securitySystem_;
+    }
+    // Empty when this system's package names are not known.
+    std::string installCommand(const SecurityTool& tool) const;
+    std::vector<Suggestion> suggest(const AdvisorContext& context) const;
+};
+} // namespace eyehorus

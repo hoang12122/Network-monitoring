@@ -102,11 +102,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/AppData/Local/vcpkg/archives
-          key: vcpkg-x64-windows-static-${{ runner.os }}-v1
+          key: vcpkg-x64-windows-static-${{ runner.os }}-v2
       - name: Install static C++ SDK dependencies
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static openssl:x64-windows-static
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static openssl:x64-windows-static curl:x64-windows-static
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Npcap SDK (headers and import library only)
         shell: pwsh
@@ -128,11 +128,11 @@ jobs:
             ./packaging/net-snmp/build.ps1 "$PWD/net-snmp" $libs
           }
           New-Item -ItemType Directory licenses | Out-Null
-          foreach ($name in 'sqlite3', 'openssl') { Copy-Item "$libs/share/$name/copyright" "licenses/$name.txt" }
+          foreach ($name in 'sqlite3', 'openssl', 'curl', 'zlib') { Copy-Item "$libs/share/$name/copyright" "licenses/$name.txt" }
           Copy-Item net-snmp/COPYING licenses/net-snmp.txt
       - name: Configure
         shell: pwsh
-        run: cmake --preset windows-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON "-DNETMON_PCAP_INCLUDE_DIR=$PWD/npcap-sdk/Include" "-DNETMON_PCAP_LIBRARY=$PWD/npcap-sdk/Lib/x64/wpcap.lib" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static -DNETMON_ENABLE_NETSNMP=ON "-DNETMON_SNMP_INCLUDE=$PWD/net-snmp/include" "-DNETMON_SNMP_LIBRARY=$PWD/net-snmp/lib/netsnmp.lib" "-DNETMON_LICENSE_DIR=$PWD/licenses"
+        run: cmake --preset windows-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON "-DNETMON_PCAP_INCLUDE_DIR=$PWD/npcap-sdk/Include" "-DNETMON_PCAP_LIBRARY=$PWD/npcap-sdk/Lib/x64/wpcap.lib" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static -DNETMON_ENABLE_WEBHOOKS=ON -DNETMON_ENABLE_NETSNMP=ON "-DNETMON_SNMP_INCLUDE=$PWD/net-snmp/include" "-DNETMON_SNMP_LIBRARY=$PWD/net-snmp/lib/netsnmp.lib" "-DNETMON_LICENSE_DIR=$PWD/licenses"
       - run: cmake --build --preset windows-full
       - run: ctest --preset windows-full
       - run: ./build/windows-full/Release/eye_horus.exe --demo
@@ -218,7 +218,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['ubuntu:20.04', 'ubuntu:24.04', 'debian:12', 'almalinux:8', 'fedora:latest']
+        image: ['ubuntu:20.04', 'ubuntu:24.04', 'debian:12', 'kalilinux/kali-rolling', 'almalinux:8', 'fedora:latest']
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
