@@ -156,6 +156,22 @@ std::vector<PacketMonitor::Adapter> listAdapters(bool& oldSyntax) {
     }
     return PacketMonitor::parseAdapters(text);
 }
+// Windows Server 2022 reports success when asked to start over a running recording, so the
+// state is read first. An idle tool answers in one line, in the language of the system;
+// a running one lists its settings.
+bool anotherRecording() {
+    std::string text;
+    if (!run(L"status", &text)) {
+        return false;
+    }
+    std::istringstream lines(text);
+    std::string line;
+    unsigned filled = 0;
+    while (std::getline(lines, line)) {
+        filled += line.find_first_not_of(" \t\r") != std::string::npos ? 1U : 0U;
+    }
+    return filled > 1;
+}
 bool administrator() {
     SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
     PSID group = nullptr;
@@ -337,6 +353,11 @@ std::string PacketMonitor::capture(const std::string& name, const CaptureOptions
     if (chosen == adapters.end()) {
         return "Adapter no longer present";
     }
+    if (!oldSyntax && anotherRecording()) {
+        source = "Windows Packet Monitor";
+        return "Packet Monitor is already recording for another program; end that first "
+               "(pktmon status)";
+    }
     std::optional<Promiscuous> promiscuous;
     if (options.promiscuous) {
         promiscuous.emplace(chosen->mac);
@@ -367,12 +388,10 @@ std::string PacketMonitor::capture(const std::string& name, const CaptureOptions
     const std::wstring component = std::to_wstring(chosen->id);
     const std::wstring size = options.discoveryOnly ? L"2048" : L"256";
     const std::wstring file = L" --file-name \"" + log.wstring() + L"\" --file-size 64";
-    // Never try the old syntax after a refusal: newer versions accept it while another
-    // recording runs, and stopping "ours" would then end that one.
     if (!run(oldSyntax ? L"start --etw -c " + component + L" -p " + size + L" -f \"" +
                              log.wstring() + L"\" -s 64"
                        : L"start --capture --comp " + component + L" --pkt-size " + size + file)) {
-        return "Packet Monitor could not start; another capture may be running (pktmon status)";
+        return "Packet Monitor could not start (pktmon status shows its state)";
     }
     recording = true;
     std::this_thread::sleep_for(std::chrono::seconds(options.seconds));

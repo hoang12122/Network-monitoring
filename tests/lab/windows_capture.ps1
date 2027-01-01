@@ -35,6 +35,7 @@ Check ($status -match 'not running') 'own recording stopped'
 Check ((pktmon filter list | Out-String) -notmatch 'EyeHorus') 'filters removed'
 pktmon start --capture --counters-only | Out-Null
 Check ($LASTEXITCODE -eq 0) 'no recording left running'
+pktmon status
 & $App --field capture 1 2 (Join-Path $env:RUNNER_TEMP 'busy.pcap')
 Check ($LASTEXITCODE -ne 0) 'refuses while another recording runs'
 $status = pktmon status | Out-String
