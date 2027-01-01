@@ -10,10 +10,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iomanip>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <string>
@@ -123,6 +126,7 @@ class NetlinkClient {
 private:
     int fd_ = -1;
     std::uint32_t sequence_ = 0;
+    int error_ = 0;
 
     static void appendAttribute(std::vector<unsigned char>& message, std::uint16_t type,
                                 const void* data, std::size_t length) {
@@ -164,11 +168,18 @@ public:
     NetlinkClient(const NetlinkClient&) = delete;
     NetlinkClient& operator=(const NetlinkClient&) = delete;
 
+    // errno reported by the kernel for the last request, 0 on success.
+    int error() const {
+        return error_;
+    }
+
     std::vector<std::vector<unsigned char>> request(std::uint16_t family, std::uint8_t command,
                                                     std::uint16_t firstAttr = 0,
                                                     const void* value = nullptr,
-                                                    std::size_t length = 0, bool dump = false) {
+                                                    std::size_t length = 0, bool dump = false,
+                                                    bool acknowledge = false) {
         std::vector<std::vector<unsigned char>> results;
+        error_ = fd_ < 0 ? ENOTCONN : 0;
         if (fd_ < 0) {
             return results;
         }
@@ -180,7 +191,8 @@ public:
         nlmsghdr header{};
         header.nlmsg_len = static_cast<std::uint32_t>(message.size());
         header.nlmsg_type = family;
-        header.nlmsg_flags = static_cast<std::uint16_t>(NLM_F_REQUEST | (dump ? NLM_F_DUMP : 0));
+        header.nlmsg_flags = static_cast<std::uint16_t>(NLM_F_REQUEST | (dump ? NLM_F_DUMP : 0) |
+                                                        (acknowledge ? NLM_F_ACK : 0));
         header.nlmsg_seq = seq;
         std::memcpy(message.data(), &header, sizeof(header));
         genlmsghdr commandHeader{};
@@ -192,6 +204,7 @@ public:
         kernel.nl_family = AF_NETLINK;
         if (sendto(fd_, message.data(), message.size(), 0, reinterpret_cast<sockaddr*>(&kernel),
                    sizeof(kernel)) < 0) {
+            error_ = errno;
             return results;
         }
 
@@ -199,6 +212,7 @@ public:
         for (int tries = 0; tries < 64; ++tries) {
             const ssize_t received = recv(fd_, buffer.data(), buffer.size(), 0);
             if (received <= 0) {
+                error_ = received < 0 ? errno : ENODATA;
                 break;
             }
             std::size_t offset = 0;
@@ -214,6 +228,12 @@ public:
                 if (reply.nlmsg_seq == seq) {
                     if (reply.nlmsg_type == NLMSG_DONE || reply.nlmsg_type == NLMSG_ERROR) {
                         done = true;
+                        if (reply.nlmsg_type == NLMSG_ERROR &&
+                            reply.nlmsg_len >= NLMSG_HDRLEN + sizeof(int)) {
+                            int code = 0;
+                            std::memcpy(&code, buffer.data() + offset + NLMSG_HDRLEN, sizeof(code));
+                            error_ = -code;
+                        }
                     } else if (reply.nlmsg_len >= NLMSG_HDRLEN + GENL_HDRLEN) {
                         const auto* begin = buffer.data() + offset + NLMSG_HDRLEN + GENL_HDRLEN;
                         const std::size_t amount = reply.nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN;
@@ -243,6 +263,62 @@ public:
         const Attribute id = findAttribute(bytes.data(), bytes.size(), CTRL_ATTR_FAMILY_ID);
         return id.present() ? static_cast<int>(id.asUnsigned()) : -1;
     }
+
+    // Join the nl80211 "scan" event group. Use a socket that sends no requests.
+    bool joinScanEvents() {
+        const char name[] = "nl80211";
+        const auto responses =
+            request(GENL_ID_CTRL, CTRL_CMD_GETFAMILY, CTRL_ATTR_FAMILY_NAME, name, sizeof(name));
+        if (responses.empty()) {
+            return false;
+        }
+        const auto& bytes = responses.front();
+        const Attribute groups = findAttribute(bytes.data(), bytes.size(), CTRL_ATTR_MCAST_GROUPS);
+        for (std::uint16_t i = 1; groups.present() && i <= 32; ++i) {
+            const Attribute group = findAttribute(groups.data(), groups.size(), i);
+            if (!group.present() ||
+                findAttribute(group.data(), group.size(), CTRL_ATTR_MCAST_GRP_NAME).asText() !=
+                    "scan") {
+                continue;
+            }
+            const unsigned id =
+                findAttribute(group.data(), group.size(), CTRL_ATTR_MCAST_GRP_ID).asUnsigned();
+            return setsockopt(fd_, SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, &id, sizeof(id)) == 0;
+        }
+        return false;
+    }
+
+    // True when the kernel reports a finished scan for this interface before the deadline.
+    bool waitForScan(int family, int index, std::chrono::steady_clock::time_point deadline) {
+        std::array<unsigned char, 32768> buffer{};
+        while (std::chrono::steady_clock::now() < deadline) {
+            const ssize_t received = recv(fd_, buffer.data(), buffer.size(), 0);
+            if (received < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+                continue;
+            }
+            if (received < static_cast<ssize_t>(NLMSG_HDRLEN + GENL_HDRLEN)) {
+                return false;
+            }
+            nlmsghdr header{};
+            genlmsghdr event{};
+            std::memcpy(&header, buffer.data(), sizeof(header));
+            std::memcpy(&event, buffer.data() + NLMSG_HDRLEN, sizeof(event));
+            const std::size_t skip = NLMSG_HDRLEN + GENL_HDRLEN;
+            const Attribute target =
+                findAttribute(buffer.data() + skip, static_cast<std::size_t>(received) - skip,
+                              NL80211_ATTR_IFINDEX);
+            if (header.nlmsg_type != family || static_cast<int>(target.asUnsigned()) != index) {
+                continue;
+            }
+            if (event.cmd == NL80211_CMD_NEW_SCAN_RESULTS) {
+                return true;
+            }
+            if (event.cmd == NL80211_CMD_SCAN_ABORTED) {
+                return false;
+            }
+        }
+        return false;
+    }
 };
 
 std::string ssidFromInformationElements(const Attribute& elements) {
@@ -270,27 +346,44 @@ void readCachedAssociation(NetlinkClient& netlink, int family, int index, WifiSa
     const auto responses = netlink.request(static_cast<std::uint16_t>(family), NL80211_CMD_GET_SCAN,
                                            NL80211_ATTR_IFINDEX, &index, sizeof(index), true);
     for (const auto& bytes : responses) {
-        const Attribute bss = findAttribute(bytes.data(), bytes.size(), NL80211_ATTR_BSS);
-        if (!bss.present()) {
-            continue;
-        }
-        const Attribute status = findAttribute(bss.data(), bss.size(), NL80211_BSS_STATUS);
-        if (!status.present() || status.asUnsigned() != NL80211_BSS_STATUS_ASSOCIATED) {
+        const auto network = nl80211wire::parseBss(bytes.data(), bytes.size());
+        if (!network || !network->associated) {
             continue;
         }
         sample.setConnected(true);
-        sample.setBssid(macText(findAttribute(bss.data(), bss.size(), NL80211_BSS_BSSID)));
-        sample.setSsid(ssidFromInformationElements(
-            findAttribute(bss.data(), bss.size(), NL80211_BSS_INFORMATION_ELEMENTS)));
-        const Attribute freq = findAttribute(bss.data(), bss.size(), NL80211_BSS_FREQUENCY);
-        if (freq.present()) {
-            sample.setFrequencyMhz(static_cast<int>(freq.asUnsigned()));
+        sample.setBssid(network->bssid);
+        sample.setSsid(network->ssid);
+        if (network->frequencyMhz > 0) {
+            sample.setFrequencyMhz(network->frequencyMhz);
         }
-        const Attribute signal = findAttribute(bss.data(), bss.size(), NL80211_BSS_SIGNAL_MBM);
-        if (signal.present()) {
-            sample.setRssiDbm(signal.asSigned() / 100);
+        if (network->rssiDbm) {
+            sample.setRssiDbm(*network->rssiDbm);
         }
         return;
+    }
+}
+
+double bitrate(const Attribute& details, std::uint16_t type) {
+    const Attribute rates = findAttribute(details.data(), details.size(), type);
+    if (!rates.present()) {
+        return -1.0;
+    }
+    Attribute rate = findAttribute(rates.data(), rates.size(), NL80211_RATE_INFO_BITRATE32);
+    if (!rate.present()) {
+        rate = findAttribute(rates.data(), rates.size(), NL80211_RATE_INFO_BITRATE);
+    }
+    return rate.present() ? static_cast<double>(rate.asUnsigned()) / 10.0 : -1.0;
+}
+
+void readNoise(NetlinkClient& netlink, int family, int index, WifiSample& sample) {
+    const auto responses =
+        netlink.request(static_cast<std::uint16_t>(family), NL80211_CMD_GET_SURVEY,
+                        NL80211_ATTR_IFINDEX, &index, sizeof(index), true);
+    for (const auto& bytes : responses) {
+        if (const auto noise = nl80211wire::parseSurveyNoise(bytes.data(), bytes.size())) {
+            sample.setNoiseDbm(*noise);
+            return;
+        }
     }
 }
 
@@ -311,22 +404,133 @@ void readStationDetails(NetlinkClient& netlink, int family, int index, WifiSampl
         if (signal.present()) {
             sample.setRssiDbm(signal.asSigned());
         }
-        const Attribute rates =
-            findAttribute(details.data(), details.size(), NL80211_STA_INFO_TX_BITRATE);
-        if (rates.present()) {
-            Attribute rate = findAttribute(rates.data(), rates.size(), NL80211_RATE_INFO_BITRATE32);
-            if (!rate.present()) {
-                rate = findAttribute(rates.data(), rates.size(), NL80211_RATE_INFO_BITRATE);
-            }
-            if (rate.present()) {
-                sample.setTxRateMbps(static_cast<double>(rate.asUnsigned()) / 10.0);
-            }
-        }
+        sample.setTxRateMbps(bitrate(details, NL80211_STA_INFO_TX_BITRATE));
+        sample.setRxRateMbps(bitrate(details, NL80211_STA_INFO_RX_BITRATE));
         break;
     }
 }
 
+// The scan cache lists the whole BSS set again under every interface of a radio,
+// so entries are requested per interface.
+std::vector<WifiNetwork> cachedNetworks(NetlinkClient& client, int family, int index,
+                                        const std::string& name) {
+    std::vector<WifiNetwork> found;
+    for (const auto& bytes :
+         client.request(static_cast<std::uint16_t>(family), NL80211_CMD_GET_SCAN,
+                        NL80211_ATTR_IFINDEX, &index, sizeof(index), true)) {
+        if (auto network = nl80211wire::parseBss(bytes.data(), bytes.size())) {
+            network->interfaceName = name;
+            found.push_back(std::move(*network));
+        }
+    }
+    return found;
+}
+
+std::vector<std::pair<int, std::string>> wirelessInterfaces(NetlinkClient& client, int family) {
+    std::vector<std::pair<int, std::string>> found;
+    for (const auto& bytes : client.request(static_cast<std::uint16_t>(family),
+                                            NL80211_CMD_GET_INTERFACE, 0, nullptr, 0, true)) {
+        const Attribute index = findAttribute(bytes.data(), bytes.size(), NL80211_ATTR_IFINDEX);
+        const Attribute name = findAttribute(bytes.data(), bytes.size(), NL80211_ATTR_IFNAME);
+        if (index.present() && name.present()) {
+            found.emplace_back(static_cast<int>(index.asUnsigned()), name.asText());
+        }
+    }
+    return found;
+}
+
 } // namespace
+
+std::optional<WifiNetwork> nl80211wire::parseBss(const unsigned char* attributes,
+                                                 std::size_t size) {
+    const Attribute bss = findAttribute(attributes, size, NL80211_ATTR_BSS);
+    if (!bss.present()) {
+        return std::nullopt;
+    }
+    WifiNetwork network;
+    network.bssid = macText(findAttribute(bss.data(), bss.size(), NL80211_BSS_BSSID));
+    if (network.bssid.empty()) {
+        return std::nullopt;
+    }
+    Attribute elements = findAttribute(bss.data(), bss.size(), NL80211_BSS_INFORMATION_ELEMENTS);
+    if (!elements.present()) {
+        elements = findAttribute(bss.data(), bss.size(), NL80211_BSS_BEACON_IES);
+    }
+    network.ssid = ssidFromInformationElements(elements);
+    if (network.ssid.find_first_not_of('\0') == std::string::npos) {
+        network.ssid.clear(); // hidden networks may send an all-zero name
+    }
+    const Attribute frequency = findAttribute(bss.data(), bss.size(), NL80211_BSS_FREQUENCY);
+    if (frequency.present()) {
+        network.frequencyMhz = static_cast<int>(frequency.asUnsigned());
+    }
+    const Attribute mbm = findAttribute(bss.data(), bss.size(), NL80211_BSS_SIGNAL_MBM);
+    if (mbm.size() >= 4) {
+        network.rssiDbm = mbm.asSigned() / 100;
+    }
+    const Attribute unspecified = findAttribute(bss.data(), bss.size(), NL80211_BSS_SIGNAL_UNSPEC);
+    if (unspecified.present() && unspecified.asUnsigned() <= 100) {
+        network.signalPercent = static_cast<int>(unspecified.asUnsigned());
+    }
+    const Attribute status = findAttribute(bss.data(), bss.size(), NL80211_BSS_STATUS);
+    network.associated = status.present() && status.asUnsigned() == NL80211_BSS_STATUS_ASSOCIATED;
+    return network;
+}
+
+std::optional<int> nl80211wire::parseSurveyNoise(const unsigned char* attributes,
+                                                 std::size_t size) {
+    const Attribute survey = findAttribute(attributes, size, NL80211_ATTR_SURVEY_INFO);
+    if (!survey.present() ||
+        !findAttribute(survey.data(), survey.size(), NL80211_SURVEY_INFO_IN_USE).present()) {
+        return std::nullopt;
+    }
+    const Attribute noise = findAttribute(survey.data(), survey.size(), NL80211_SURVEY_INFO_NOISE);
+    return noise.size() == 1 ? std::optional<int>(noise.asSigned()) : std::nullopt;
+}
+
+WifiScanResult WifiTelemetry::scan(bool trigger) {
+    WifiScanResult result;
+    NetlinkClient client;
+    const int family = client.familyId("nl80211");
+    if (family < 0) {
+        result.note = "No Wi-Fi driver is loaded (nl80211 not present)";
+        return result;
+    }
+    const auto interfaces = wirelessInterfaces(client, family);
+    if (interfaces.empty()) {
+        result.note = "No Wi-Fi adapter found";
+        return result;
+    }
+    bool allFresh = trigger;
+    for (const auto& [index, name] : interfaces) {
+        if (trigger) {
+            NetlinkClient events; // joined first, so a quick scan cannot be missed
+            const bool listening = events.joinScanEvents();
+            client.request(static_cast<std::uint16_t>(family), NL80211_CMD_TRIGGER_SCAN,
+                           NL80211_ATTR_IFINDEX, &index, sizeof(index), false, true);
+            const int code = client.error();
+            // EBUSY: another program is already scanning; wait for its results.
+            const bool completed =
+                listening && (code == 0 || code == EBUSY) &&
+                events.waitForScan(family, index,
+                                   std::chrono::steady_clock::now() + std::chrono::seconds(12));
+            if (!completed) {
+                allFresh = false;
+                result.note =
+                    code == EPERM || code == EACCES
+                        ? "A new scan needs root or CAP_NET_ADMIN; showing the system cache"
+                    : code == ENETDOWN ? name + " is down; showing the system cache"
+                                       : "No new scan completed; showing the system cache";
+            }
+        }
+        auto found = cachedNetworks(client, family, index, name);
+        result.networks.insert(result.networks.end(), std::make_move_iterator(found.begin()),
+                               std::make_move_iterator(found.end()));
+    }
+    result.fresh = allFresh;
+    sortNetworks(result.networks);
+    return result;
+}
 
 const char* WifiTelemetry::backendName() {
     return "Linux generic netlink / nl80211 / cfg80211 (read-only)";
@@ -355,6 +559,7 @@ std::vector<WifiSample> WifiTelemetry::collect() {
         readCachedAssociation(client, family, static_cast<int>(ifindex.asUnsigned()), sample);
         if (sample.connected()) {
             readStationDetails(client, family, static_cast<int>(ifindex.asUnsigned()), sample);
+            readNoise(client, family, static_cast<int>(ifindex.asUnsigned()), sample);
         } else {
             sample.setNote("Disconnected, or associated BSS not exposed by driver/permissions");
         }

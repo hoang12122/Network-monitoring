@@ -6,9 +6,11 @@
 #include "RFRegisterReader.h"
 #include "Types.h"
 #include "WifiTelemetry.h"
+#include "eye_horus/Topology.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -16,6 +18,8 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <functional>
+#include <future>
 #include <iomanip>
 #include <map>
 #include <sstream>
@@ -439,6 +443,10 @@ private:
     std::size_t wifiIndex_ = 0;
     std::size_t registerPage_ = 0;
     bool wifiTab_ = false;
+    bool mapTab_ = false;
+    WifiScanResult nearby_;
+    std::vector<eyehorus::MappedLink> links_;
+    std::string mapError_;
     bool snapshotLoaded_ = false;
     std::string hardwareError_;
     std::string wifiError_;
@@ -477,6 +485,7 @@ public:
         }
         try {
             replaceWifi(WifiTelemetry::collect());
+            nearby_ = WifiTelemetry::scan(false);
         } catch (const std::exception& ex) {
             replaceWifi({});
             wifiError_ = ex.what();
@@ -484,7 +493,7 @@ public:
     }
 
     void readSelectedLive() {
-        if (wifiTab_ || hardware_.empty()) {
+        if (wifiTab_ || mapTab_ || hardware_.empty()) {
             feedback_ = "Select a local adapter on the Hardware tab first.";
             return;
         }
@@ -523,6 +532,33 @@ public:
     }
     void setWifiTab(bool value) {
         wifiTab_ = value;
+        mapTab_ = false;
+    }
+    bool mapTab() const {
+        return mapTab_;
+    }
+    void showMap(const std::string& directory) {
+        wifiTab_ = false;
+        mapTab_ = true;
+        mapError_.clear();
+        links_.clear();
+        try {
+            const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch());
+            links_ = eyehorus::buildTopology(eyehorus::TopologyStore(directory).load(),
+                                             static_cast<std::uint64_t>(now.count()));
+        } catch (const std::exception& ex) {
+            mapError_ = ex.what();
+        }
+    }
+    const auto& links() const {
+        return links_;
+    }
+    const WifiScanResult& nearby() const {
+        return nearby_;
+    }
+    void setNearby(WifiScanResult result) {
+        nearby_ = std::move(result);
     }
     bool snapshotLoaded() const {
         return snapshotLoaded_;
@@ -531,7 +567,7 @@ public:
         return feedback_;
     }
     const std::string& error() const {
-        return wifiTab_ ? wifiError_ : hardwareError_;
+        return mapTab_ ? mapError_ : wifiTab_ ? wifiError_ : hardwareError_;
     }
     void clearFeedback() {
         feedback_.clear();
@@ -547,6 +583,9 @@ public:
     }
 
     void move(int direction) {
+        if (mapTab_) {
+            return;
+        }
         auto& index = wifiTab_ ? wifiIndex_ : hardwareIndex_;
         const auto count = wifiTab_ ? wifi_.size() : hardware_.size();
         if (direction < 0 && index > 0) {
@@ -652,6 +691,9 @@ private:
     std::string wifiSummary_;
     RfScreenState rfState_;
     bool showRfScreen_ = false;
+    std::future<WifiScanResult> wifiScan_;
+    std::atomic<bool> wifiScanDone_{false};
+    std::function<void()> wakeScreen_;
     bool showNetworkScreen_ = false;
     netops::NetworkEnvironment environment_;
     std::size_t interfaceIndex_ = 0;
@@ -700,6 +742,9 @@ private:
 
     void cleanup() {
         scheduler_.stop();
+        if (wifiScan_.valid()) {
+            wifiScan_.wait(); // the scan thread still refers to this screen
+        }
         controller_.setOnStateChanged(nullptr);
         controller_.cancelActiveOperation();
         controller_.waitForBackgroundTask();
@@ -1694,12 +1739,94 @@ private:
         return ftxui::vbox(std::move(rows));
     }
 
+    ftxui::Element buildNearby() const {
+        const bool vi = vietnameseUi_;
+        const auto& nearby = rfState_.nearby();
+        const std::string count = std::to_string(nearby.networks.size());
+        const std::string origin = wifiScan_.valid() ? tr(vi, "scanning...", "dang quet...")
+                                   : nearby.fresh    ? tr(vi, "new scan", "vua quet")
+                                                  : tr(vi, "system cache", "bo nho dem he thong");
+        ftxui::Elements rows{
+            ftxui::text(tr(vi, "Access points in range: ", "Diem phat xung quanh: ") + count +
+                        " (" + origin + ")") |
+            ftxui::bold};
+        constexpr std::size_t kShown = 12;
+        for (std::size_t i = 0; i < std::min(kShown, nearby.networks.size()); ++i) {
+            rows.push_back(ftxui::text(WifiTelemetry::formatNetwork(nearby.networks[i])));
+        }
+        if (nearby.networks.size() > kShown) {
+            rows.push_back(ftxui::text(tr(vi, "All: eye_horus --field wifi",
+                                          "Xem het: eye_horus --field wifi")) |
+                           ftxui::dim);
+        }
+        if (!nearby.note.empty()) {
+            rows.push_back(ftxui::paragraph(nearby.note) | ftxui::color(ftxui::Color::Yellow));
+        }
+        return ftxui::vbox(std::move(rows));
+    }
+
+    ftxui::Element buildPhysicalMap() const {
+        const bool vi = vietnameseUi_;
+        if (rfState_.links().empty()) {
+            return ftxui::vbox({
+                ftxui::paragraph(
+                    tr(vi, "No physical links collected yet.", "Chua thu thap duoc day noi nao.")),
+                ftxui::paragraph(
+                    std::string(tr(vi, "On a wired port run: ", "Tren cong mang day, chay: ")) +
+                    "eye_horus --field listen <interface> 65"),
+                ftxui::paragraph(std::string(tr(vi, "For a switch run: ", "Voi switch, chay: ")) +
+                                 "eye_horus --field snmp <IPv4> 2c"),
+            });
+        }
+        ftxui::Elements rows;
+        for (const auto& item : rfState_.links()) {
+            const auto color = item.status == eyehorus::LinkStatus::BothEnds ? ftxui::Color::Green
+                               : item.status == eyehorus::LinkStatus::OneEnd
+                                   ? ftxui::Color::Yellow
+                                   : ftxui::Color::GrayDark;
+            rows.push_back(ftxui::paragraph(eyehorus::formatLink(item)) | ftxui::color(color));
+        }
+        rows.push_back(ftxui::separator());
+        rows.push_back(
+            ftxui::paragraph(tr(vi, "Green: both ends report the same cable. Yellow: one end only.",
+                                "Xanh: ca hai dau cung bao mot day. Vang: moi doc duoc mot dau.")) |
+            ftxui::dim);
+        return ftxui::vbox(std::move(rows));
+    }
+
+    void startWifiScan() {
+        if (wifiScan_.valid()) {
+            return;
+        }
+        // Takes several seconds; the screen must stay responsive.
+        wifiScanDone_ = false;
+        wifiScan_ = std::async(std::launch::async, [this]() {
+            auto result = WifiTelemetry::scan(true);
+            wifiScanDone_ = true;
+            wakeScreen_();
+            return result;
+        });
+    }
+
+    void collectWifiScan() {
+        if (wifiScan_.valid() && wifiScanDone_) {
+            try {
+                rfState_.setNearby(wifiScan_.get());
+            } catch (const std::exception& ex) {
+                WifiScanResult failed;
+                failed.note = ex.what();
+                rfState_.setNearby(std::move(failed));
+            }
+        }
+    }
+
     ftxui::Element buildRfWifi() const {
         const bool vi = vietnameseUi_;
         if (rfState_.wifi().empty()) {
-            return ftxui::paragraph(tr(vi, "No readable local Wi-Fi telemetry.",
-                                       "Khong doc duoc thong so Wi-Fi local.")) |
-                   ftxui::dim;
+            return ftxui::vbox({ftxui::paragraph(tr(vi, "No readable local Wi-Fi telemetry.",
+                                                    "Khong doc duoc thong so Wi-Fi local.")) |
+                                    ftxui::dim,
+                                ftxui::separator(), buildNearby()});
         }
         const auto& sample = rfState_.wifi()[rfState_.selection()];
         const auto rate = [](double value) {
@@ -1722,7 +1849,10 @@ private:
             ftxui::text("Quality: " + rfMetric(sample.signalPercent(), "%") +
                         " | Freq: " + rfMetric(sample.frequencyMhz(), " MHz")),
             ftxui::text("TX: " + rate(sample.txRateMbps()) + " | RX: " + rate(sample.rxRateMbps())),
-            ftxui::paragraph(rfDisplay(sample.note())) | ftxui::dim,
+            sample.note().empty() ? ftxui::emptyElement()
+                                  : ftxui::paragraph(rfDisplay(sample.note())) | ftxui::dim,
+            ftxui::separator(),
+            buildNearby(),
             ftxui::separator(),
             ftxui::paragraph(tr(vi, "OS telemetry only; not direct RF register values.",
                                 "Thong so tu OS; khong phai gia tri thanh ghi RF truc tiep.")) |
@@ -1734,7 +1864,10 @@ private:
         const bool vi = vietnameseUi_;
         auto hardwareTab = ftxui::text(" [1] Hardware ");
         auto wifiTab = ftxui::text(" [2] Wi-Fi Telemetry ");
-        if (rfState_.wifiTab()) {
+        auto mapTab = ftxui::text(tr(vi, " [3] Physical links ", " [3] So do day noi "));
+        if (rfState_.mapTab()) {
+            mapTab = mapTab | ftxui::inverted;
+        } else if (rfState_.wifiTab()) {
             wifiTab = wifiTab | ftxui::inverted;
         } else {
             hardwareTab = hardwareTab | ftxui::inverted;
@@ -1742,8 +1875,8 @@ private:
         ftxui::Elements footer{
             ftxui::text(tr(vi, "[j/k or arrows] Adapter  [Left/Right] Register page  [R] Refresh",
                            "[j/k hoac mui ten] Card  [Trai/Phai] Trang  [R] Lam moi")),
-            ftxui::text(tr(vi, "[G] Read supported local PHY diagnostic registers",
-                           "[G] Doc thanh ghi PHY local duoc ho tro")),
+            ftxui::text(tr(vi, "[S] Scan Wi-Fi now  [G] Read supported PHY registers",
+                           "[S] Quet Wi-Fi  [G] Doc thanh ghi PHY duoc ho tro")),
             ftxui::text(tr(vi, "[I] Import rf_snapshot.txt  [X] Clear import  [L] Language",
                            "[I] Nhap rf_snapshot.txt  [X] Bo du lieu  [L] Ngon ngu")),
             ftxui::text(tr(vi, "[Esc/F] Back  | Local machine only; no register writes",
@@ -1764,15 +1897,17 @@ private:
                                 ftxui::text(rfState_.snapshotLoaded() ? " SNAPSHOT LOADED "
                                                                       : " LOCAL / READ ONLY ")}),
                    ftxui::separator(),
-                   ftxui::hbox({hardwareTab, wifiTab}),
+                   ftxui::hbox({hardwareTab, wifiTab, mapTab}),
                    ftxui::separator(),
-                   ftxui::hbox(
-                       {buildRfList(),
-                        ftxui::window(
-                            ftxui::text(rfState_.wifiTab() ? " OS telemetry " : " RF hardware "),
-                            (rfState_.wifiTab() ? buildRfWifi() : buildRfHardware()) |
-                                ftxui::yframe | ftxui::flex) |
-                            ftxui::flex}) |
+                   ftxui::hbox({rfState_.mapTab() ? ftxui::emptyElement() : buildRfList(),
+                                ftxui::window(ftxui::text(rfState_.mapTab()    ? " LLDP / CDP "
+                                                          : rfState_.wifiTab() ? " OS telemetry "
+                                                                               : " RF hardware "),
+                                              (rfState_.mapTab()    ? buildPhysicalMap()
+                                               : rfState_.wifiTab() ? buildRfWifi()
+                                                                    : buildRfHardware()) |
+                                                  ftxui::yframe | ftxui::flex) |
+                                    ftxui::flex}) |
                        ftxui::flex,
                    ftxui::separator(),
                    ftxui::vbox(std::move(footer)),
@@ -1790,6 +1925,11 @@ private:
             rfState_.setWifiTab(false);
         } else if (event == ftxui::Event::Character('2')) {
             rfState_.setWifiTab(true);
+        } else if (event == ftxui::Event::Character('3')) {
+            rfState_.showMap(controller_.getDataDir());
+        } else if (event == ftxui::Event::Character('s') || event == ftxui::Event::Character('S')) {
+            rfState_.setWifiTab(true);
+            startWifiScan();
         } else if (event == ftxui::Event::Character('j') || event == ftxui::Event::ArrowDown) {
             rfState_.move(1);
         } else if (event == ftxui::Event::Character('k') || event == ftxui::Event::ArrowUp) {
@@ -1804,7 +1944,11 @@ private:
             }
         } else if (event == ftxui::Event::Character('r') || event == ftxui::Event::Character('R')) {
             rfState_.clearFeedback();
-            rfState_.refresh();
+            if (rfState_.mapTab()) {
+                rfState_.showMap(controller_.getDataDir());
+            } else {
+                rfState_.refresh();
+            }
         } else if (event == ftxui::Event::Character('g') || event == ftxui::Event::Character('G')) {
             rfState_.readSelectedLive();
         } else if (event == ftxui::Event::Character('i') || event == ftxui::Event::Character('I')) {
@@ -2059,10 +2203,12 @@ public:
         auto screen = ftxui::ScreenInteractive::Fullscreen();
         try {
             controller_.setOnStateChanged([&screen]() { screen.PostEvent(ftxui::Event::Custom); });
+            wakeScreen_ = [&screen]() { screen.PostEvent(ftxui::Event::Custom); };
             auto deviceModal = buildDeviceModal();
             auto storageModal = buildStorageModal();
             auto detailsModal = buildDetailsModal();
             auto mainView = ftxui::Renderer([this]() {
+                collectWifiScan();
                 if (showNetworkScreen_) {
                     return buildNetworkScreen();
                 }

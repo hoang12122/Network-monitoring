@@ -152,6 +152,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 ### Chẩn đoán MAC, Wi-Fi và RF (C++17)
 
 - `Enter` rồi `M`: tra cứu MAC thiết bị cùng Layer 2 qua ARP/Neighbor.
+- **Dùng với thiết bị thật** (quét Wi-Fi, bắt gói trong lab, sơ đồ dây vật lý): xem [docs/FIELD_GUIDE_VI.md](docs/FIELD_GUIDE_VI.md), bắt đầu bằng `eye_horus --field check`.
 - `W`: thông số Wi-Fi của máy local. `F`: mở màn hình RF Diagnostics (Hardware / Wi-Fi).
 - Trong màn hình RF: `1/2` đổi tab, `j/k` chọn card, `←/→` đổi trang register,
   `R` làm mới, `G` đọc thanh ghi PHY được hỗ trợ, `I` nhập snapshot,
@@ -400,7 +401,8 @@ In VS Code, open the project folder, install the recommended extensions from `.v
 
 ### Native MAC, Wi-Fi and RF diagnostics (C++17)
 
-Use `Enter` then `M` for on-link MAC lookup, `W` for local Wi-Fi telemetry,
+For real equipment (Wi-Fi survey, lab capture, physical link map) run
+`eye_horus --field --help`. Use `Enter` then `M` for on-link MAC lookup, `W` for local Wi-Fi telemetry,
 and `F` to open the full-screen RF diagnostics view. In that view, `1/2` switch
 tabs, `j/k` select adapters, `Left/Right` page registers, `R` refreshes, `I`
 imports a snapshot, `X` clears it and `Esc/F` returns. CLI modes: `--mac <IPv4>`, `--wifi`,

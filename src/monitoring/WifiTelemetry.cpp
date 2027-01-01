@@ -1,5 +1,6 @@
 #include "WifiTelemetry.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 #include <utility>
@@ -118,5 +119,68 @@ std::string WifiTelemetry::formatSample(const WifiSample& sample) {
     if (!sample.note().empty()) {
         text << " note=" << sample.note();
     }
+    return text.str();
+}
+
+int WifiTelemetry::channelFromFrequency(int mhz) {
+    if (mhz == 2484) {
+        return 14;
+    }
+    if (mhz >= 2412 && mhz <= 2472 && (mhz - 2407) % 5 == 0) {
+        return (mhz - 2407) / 5;
+    }
+    if (mhz == 5935) {
+        return 2; // 6 GHz operating class 136
+    }
+    if (mhz >= 5955 && mhz <= 7115 && (mhz - 5950) % 5 == 0) {
+        return (mhz - 5950) / 5;
+    }
+    if (mhz >= 5160 && mhz <= 5885 && mhz % 5 == 0) {
+        return (mhz - 5000) / 5;
+    }
+    return 0;
+}
+
+int WifiNetwork::channel() const {
+    return WifiTelemetry::channelFromFrequency(frequencyMhz);
+}
+
+const char* WifiNetwork::band() const {
+    if (frequencyMhz >= 2400 && frequencyMhz < 2500) {
+        return "2.4 GHz";
+    }
+    if (frequencyMhz >= 5925 && frequencyMhz <= 7125) {
+        return "6 GHz";
+    }
+    if (frequencyMhz >= 5000 && frequencyMhz < 5925) {
+        return "5 GHz";
+    }
+    return "?";
+}
+
+void WifiTelemetry::sortNetworks(std::vector<WifiNetwork>& networks) {
+    std::stable_sort(networks.begin(), networks.end(), [](const auto& a, const auto& b) {
+        return a.rssiDbm.value_or(-1000) > b.rssiDbm.value_or(-1000);
+    });
+}
+
+std::string WifiTelemetry::formatNetwork(const WifiNetwork& network) {
+    std::ostringstream text;
+    std::string name = network.ssid.empty() ? "<hidden>" : network.ssid;
+    // Names arrive over the air: keep UTF-8, never pass control bytes to a terminal.
+    for (char& ch : name) {
+        const auto byte = static_cast<unsigned char>(ch);
+        if (byte < 32 || byte == 127) {
+            ch = '?';
+        }
+    }
+    text << (network.associated ? "* " : "  ") << network.bssid << "  ";
+    if (network.rssiDbm) {
+        text << std::setw(4) << *network.rssiDbm << " dBm";
+    } else {
+        text << " N/A    ";
+    }
+    text << "  ch " << std::setw(3) << network.channel() << "  " << std::setw(7) << network.band()
+         << "  " << name;
     return text.str();
 }

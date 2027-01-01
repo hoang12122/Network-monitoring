@@ -18,9 +18,11 @@
 #include <wlanapi.h>
 // clang-format on
 #include <algorithm>
+#include <chrono>
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -70,7 +72,107 @@ std::string ssidToText(const DOT11_SSID& raw) {
     return text;
 }
 
+std::string interfaceLabel(DWORD index) {
+    return "Wi-Fi adapter " + std::to_string(index + 1);
+}
+
+std::vector<WifiNetwork> visibleNetworks(HANDLE handle, const GUID& guid, const std::string& name,
+                                         const std::string& associatedBssid, DWORD& code) {
+    std::vector<WifiNetwork> found;
+    PWLAN_BSS_LIST list = nullptr;
+    code = WlanGetNetworkBssList(handle, &guid, nullptr, dot11_BSS_type_any, FALSE, nullptr, &list);
+    if (code != ERROR_SUCCESS || list == nullptr) {
+        return found;
+    }
+    for (DWORD i = 0; i < list->dwNumberOfItems; ++i) {
+        const WLAN_BSS_ENTRY& entry = list->wlanBssEntries[i];
+        WifiNetwork network;
+        network.interfaceName = name;
+        network.ssid = ssidToText(entry.dot11Ssid);
+        network.bssid = formatMac(entry.dot11Bssid, 6);
+        if (entry.lRssi < 0 && entry.lRssi >= -127) {
+            network.rssiDbm = static_cast<int>(entry.lRssi);
+        }
+        if (entry.uLinkQuality <= 100) {
+            network.signalPercent = static_cast<int>(entry.uLinkQuality);
+        }
+        network.frequencyMhz = static_cast<int>(entry.ulChCenterFrequency / 1000);
+        network.associated = !associatedBssid.empty() && network.bssid == associatedBssid;
+        found.push_back(std::move(network));
+    }
+    WlanFreeMemory(list);
+    return found;
+}
+
+std::string connectedBssid(HANDLE handle, const GUID& guid) {
+    DWORD size = 0;
+    PVOID buffer = nullptr;
+    std::string bssid;
+    if (WlanQueryInterface(handle, &guid, wlan_intf_opcode_current_connection, nullptr, &size,
+                           &buffer, nullptr) == ERROR_SUCCESS &&
+        buffer != nullptr) {
+        if (size >= sizeof(WLAN_CONNECTION_ATTRIBUTES)) {
+            const auto* data = static_cast<const WLAN_CONNECTION_ATTRIBUTES*>(buffer);
+            bssid = formatMac(data->wlanAssociationAttributes.dot11Bssid, 6);
+        }
+        WlanFreeMemory(buffer);
+    }
+    return bssid;
+}
+
 } // namespace
+
+WifiScanResult WifiTelemetry::scan(bool trigger) {
+    WifiScanResult result;
+    HANDLE handle = nullptr;
+    DWORD version = 0;
+    if (WlanOpenHandle(2, nullptr, &version, &handle) != ERROR_SUCCESS) {
+        result.note = "The Windows WLAN AutoConfig service is not running";
+        return result;
+    }
+    PWLAN_INTERFACE_INFO_LIST interfaces = nullptr;
+    if (WlanEnumInterfaces(handle, nullptr, &interfaces) != ERROR_SUCCESS ||
+        interfaces == nullptr || interfaces->dwNumberOfItems == 0) {
+        result.note = "No Wi-Fi adapter found";
+    } else {
+        bool started = trigger;
+        if (trigger) {
+            for (DWORD i = 0; i < interfaces->dwNumberOfItems; ++i) {
+                started = WlanScan(handle, &interfaces->InterfaceInfo[i].InterfaceGuid, nullptr,
+                                   nullptr, nullptr) == ERROR_SUCCESS &&
+                          started;
+            }
+            if (started) {
+                // Drivers certified for Windows must finish a scan within four seconds.
+                std::this_thread::sleep_for(std::chrono::milliseconds(4200));
+            } else {
+                result.note = "A new scan could not be started; showing the system cache";
+            }
+        }
+        result.fresh = started;
+        for (DWORD i = 0; i < interfaces->dwNumberOfItems; ++i) {
+            const GUID& guid = interfaces->InterfaceInfo[i].InterfaceGuid;
+            DWORD code = ERROR_SUCCESS;
+            auto found = visibleNetworks(handle, guid, interfaceLabel(i),
+                                         connectedBssid(handle, guid), code);
+            if (code != ERROR_SUCCESS) {
+                result.fresh = false;
+                result.note =
+                    code == ERROR_ACCESS_DENIED
+                        ? "Windows blocked the Wi-Fi list: turn on Location services "
+                          "(Settings > Privacy & security > Location)"
+                        : "WlanGetNetworkBssList failed (code " + std::to_string(code) + ")";
+            }
+            result.networks.insert(result.networks.end(), found.begin(), found.end());
+        }
+    }
+    if (interfaces != nullptr) {
+        WlanFreeMemory(interfaces);
+    }
+    WlanCloseHandle(handle, nullptr);
+    sortNetworks(result.networks);
+    return result;
+}
 
 const char* WifiTelemetry::backendName() {
     return "Windows Native Wi-Fi (user mode; driver mediated via WLAN service/NDIS)";
@@ -93,7 +195,7 @@ std::vector<WifiSample> WifiTelemetry::collect() {
     for (DWORD i = 0; i < interfaces->dwNumberOfItems; ++i) {
         const WLAN_INTERFACE_INFO& item = interfaces->InterfaceInfo[i];
         WifiSample sample;
-        sample.setInterfaceName("Wi-Fi adapter " + std::to_string(i + 1));
+        sample.setInterfaceName(interfaceLabel(i));
         sample.setSource("WlanQueryInterface");
         sample.setInterfaceMac(findLocalMac(item.InterfaceGuid));
         sample.setConnected(item.isState == wlan_interface_state_connected);
@@ -114,8 +216,16 @@ std::vector<WifiSample> WifiTelemetry::collect() {
                 sample.setSignalPercent(static_cast<int>(link.wlanSignalQuality));
                 sample.setTxRateMbps(static_cast<double>(link.ulTxRate) / 1000.0);
                 sample.setRxRateMbps(static_cast<double>(link.ulRxRate) / 1000.0);
-                sample.setNote("Signal quality is percent, not RSSI dBm; some fields may require "
-                               "location access");
+                sample.setNote("Some fields may require location access");
+                DWORD listCode = ERROR_SUCCESS;
+                for (const auto& network :
+                     visibleNetworks(handle, item.InterfaceGuid, sample.interfaceName(),
+                                     sample.bssid(), listCode)) {
+                    if (network.associated) {
+                        sample.setRssiDbm(network.rssiDbm.value_or(-1));
+                        sample.setFrequencyMhz(network.frequencyMhz);
+                    }
+                }
             } else {
                 sample.setNote("WlanQueryInterface failed (code " + std::to_string(code) +
                                "); check WLAN/location permissions");

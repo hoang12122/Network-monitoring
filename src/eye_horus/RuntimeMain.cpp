@@ -24,6 +24,7 @@ int eyeHorusDashboardMain(int argc, char** argv);
 #endif
 int eyeHorusCheckMain(int argc, char** argv);
 int eyeHorusAdminMain(int argc, char** argv);
+int eyeHorusFieldMain(int argc, char** argv);
 using namespace eyehorus;
 namespace {
 DeviceProfile profile(std::string id, std::string ip) {
@@ -130,6 +131,8 @@ int main(int argc, char** argv) {
             return runEmbedded(eyeHorusCheckMain);
         if (argc >= 2 && std::string(argv[1]) == "--admin")
             return runEmbedded(eyeHorusAdminMain);
+        if (argc >= 2 && std::string(argv[1]) == "--field")
+            return runEmbedded(eyeHorusFieldMain);
         if (argc >= 2 && std::string(argv[1]) == "--ops") {
 #ifdef EYE_HORUS_EMBEDDED_OPS
             return runEmbedded(eyeHorusOperationsMain);
@@ -325,7 +328,8 @@ int main(int argc, char** argv) {
         std::cout << "Eye Horus RC15 local application\nUsage: eye_horus --demo | --replay "
                      "<TSV> | --wifi-local | --inspect-pcap <authorized file> | --version\nNo "
                      "remote listener. Demo is synthetic.\n  --check --help (offline diagnosis)\n  "
-                     "--admin --help (synthetic management)\n";
+                     "--admin --help (synthetic management)\n  --field --help (Wi-Fi survey, lab "
+                     "capture, physical link map)\n";
 #ifdef EYE_HORUS_EMBEDDED_OPS
         std::cout << "  --ops --help (Core operations)\n";
 #endif

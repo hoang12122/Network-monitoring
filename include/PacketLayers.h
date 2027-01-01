@@ -88,6 +88,10 @@ public:
     std::uint16_t neighborTtl() const {
         return neighborTtl_;
     }
+    // Link, network and transport headers; excludes application content.
+    std::size_t headerBytes() const {
+        return layer2_ + layer3_ + layer4_;
+    }
     std::string neighborMac() const;
     std::vector<std::string> describe() const;
 };

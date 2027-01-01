@@ -62,6 +62,8 @@ add_library(netmonitor_native STATIC
     src/monitoring/SnmpDecoder.cpp
     src/monitoring/NetworkDiagnostics.cpp
     src/monitoring/PcapInspector.cpp
+    src/monitoring/PcapRuntime.cpp
+    src/monitoring/PcapWriter.cpp
     src/monitoring/TrafficCounters.cpp
     src/storage/OperationsJournal.cpp
 )
@@ -83,6 +85,11 @@ if(NETMON_ENABLE_PCAP)
         target_include_directories(netmonitor_native PRIVATE ${NETMON_PCAP_INCLUDE_DIR})
         target_link_libraries(netmonitor_native PRIVATE ${NETMON_PCAP_LIBRARY})
         target_compile_definitions(netmonitor_native PRIVATE NETMON_HAVE_PCAP=1)
+        if(MSVC)
+            # Load wpcap.dll on first use, so the program starts without Npcap.
+            target_link_libraries(netmonitor_native PUBLIC delayimp)
+            target_link_options(netmonitor_native PUBLIC /DELAYLOAD:wpcap.dll /IGNORE:4199)
+        endif()
     else()
         message(STATUS "libpcap SDK absent: Linux native capture fallback; other OS capture unavailable")
     endif()
@@ -316,6 +323,7 @@ add_executable(netmonitor
 
 target_link_libraries(netmonitor PRIVATE
     netmonitor_core
+    eye_horus_layer2
     ftxui::component
 )
 

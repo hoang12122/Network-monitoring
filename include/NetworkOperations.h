@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -149,6 +150,23 @@ public:
     std::vector<std::string> describe() const;
 };
 
+// Options of one explicit, time-limited local capture.
+class CaptureOptions {
+public:
+    using Sink = std::function<void(const unsigned char* bytes, std::size_t captured,
+                                    std::size_t wire, int linkType, std::uint64_t unixMicros)>;
+    unsigned seconds = 5; // 1-300
+    // Needed for frames not addressed to this computer: LLDP/CDP and mirrored ports.
+    bool promiscuous = false;
+    bool discoveryOnly = false; // keep LLDP and CDP frames only
+    std::uint64_t frameLimit = 100000;
+    Sink sink;
+};
+class CaptureInterface {
+public:
+    std::string name, description, mac;
+};
+
 class PacketTelemetry {
 private:
     static void accumulate(CaptureReport& report, const unsigned char* bytes, std::size_t captured,
@@ -162,6 +180,8 @@ public:
     static std::vector<std::string> interfaces();
     // Explicit interface; no promiscuous/monitor mode, payload storage or transmit.
     static CaptureReport capture(const std::string& interfaceName, unsigned seconds = 5);
+    static CaptureReport capture(const std::string& interfaceName, const CaptureOptions& options);
+    static std::vector<CaptureInterface> describedInterfaces();
 };
 
 // One availability sample per observed TCP check, not a claim about time uptime.

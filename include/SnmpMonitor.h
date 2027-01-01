@@ -1,10 +1,12 @@
 #pragma once
 #include "NetworkMonitor.h"
+#include "SnmpRow.h"
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace netops {
 enum class SnmpVersion { V1, V2c, V3 };
@@ -90,4 +92,7 @@ public:
 // management session. Does not acquire credentials from captured traffic.
 std::unique_ptr<SnmpBackend> makeNativeSnmpBackend();
 bool nativeSnmpSupported();
+// Read-only, bounded walk of one table. Throws with a reason on failure.
+std::vector<SnmpRow> snmpWalk(const SnmpProfile& profile, const std::string& root,
+                              int timeoutMs = 2000);
 } // namespace netops

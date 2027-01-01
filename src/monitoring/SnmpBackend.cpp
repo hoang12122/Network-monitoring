@@ -1,5 +1,7 @@
 #include "SnmpMonitor.h"
+#include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,80 +22,95 @@ public:
     }
 };
 #ifdef NETMON_HAVE_NETSNMP
-// Serialize library initialization and use a private session for each request.
-// Numeric OIDs, no walks, SET, default credentials, or protocol downgrade.
+// Serializes library initialization and use; a private session for each request.
+// Numeric OIDs, no SET, default credentials, or protocol downgrade.
+std::mutex& snmpMutex() {
+    static std::mutex guard;
+    return guard;
+}
+using Session = std::unique_ptr<void, decltype(&snmp_sess_close)>;
+// Caller holds snmpMutex(). Empty when credentials are missing or invalid.
+Session openSession(const SnmpProfile& p, int timeout) {
+    const auto none = []() { return Session(nullptr, &snmp_sess_close); };
+    static const bool initialized = []() {
+        netsnmp_ds_set_boolean(NETSNMP_DS_LIBRARY_ID, NETSNMP_DS_LIB_DONT_READ_CONFIGS, 1);
+        netsnmp_ds_set_boolean(NETSNMP_DS_LIBRARY_ID, NETSNMP_DS_LIB_DONT_PERSIST_STATE, 1);
+        // Only numeric OIDs are used: skip MIB files, whose parse errors flood the terminal.
+#ifdef _WIN32
+        _putenv_s("MIBS", "");
+#else
+        setenv("MIBS", "", 1);
+#endif
+        init_snmp("netmonitor");
+        return true;
+    }();
+    (void)initialized;
+    netsnmp_session s{};
+    snmp_sess_init(&s);
+    std::string peer = "udp:" + p.address() + ":161";
+    s.peername = peer.data();
+    s.timeout = static_cast<long>(timeout) * 1000L;
+    s.retries = 0;
+    class CleanKeys {
+        netsnmp_session& s_;
+
+    public:
+        explicit CleanKeys(netsnmp_session& s) : s_(s) {}
+        ~CleanKeys() {
+            OPENSSL_cleanse(s_.securityAuthKey, sizeof(s_.securityAuthKey));
+            OPENSSL_cleanse(s_.securityPrivKey, sizeof(s_.securityPrivKey));
+        }
+    } clean(s);
+    if (p.version() == SnmpVersion::V3) {
+        const char* user = std::getenv("NETMON_SNMP_USER");
+        const char* auth = std::getenv("NETMON_SNMP_AUTH");
+        const char* priv = std::getenv("NETMON_SNMP_PRIV");
+        if (!user || !auth || !priv)
+            return none();
+        const std::string_view u(user), a(auth), v(priv);
+        if (u.empty() || u.size() > 32 || a.size() < 8 || a.size() > 256 || v.size() < 8 ||
+            v.size() > 256)
+            return none();
+        s.version = SNMP_VERSION_3;
+        s.securityModel = SNMP_SEC_MODEL_USM;
+        s.securityName = const_cast<char*>(user);
+        s.securityNameLen = u.size();
+        s.securityLevel = SNMP_SEC_LEVEL_AUTHPRIV;
+        s.securityAuthProto = usmHMAC192SHA256AuthProtocol;
+        s.securityAuthProtoLen = 10;
+        s.securityPrivProto = usmAESPrivProtocol;
+        s.securityPrivProtoLen = 10;
+        s.securityAuthKeyLen = sizeof(s.securityAuthKey);
+        s.securityPrivKeyLen = sizeof(s.securityPrivKey);
+        if (generate_Ku(s.securityAuthProto, static_cast<u_int>(s.securityAuthProtoLen),
+                        reinterpret_cast<const u_char*>(auth), a.size(), s.securityAuthKey,
+                        &s.securityAuthKeyLen) != SNMPERR_SUCCESS ||
+            generate_Ku(s.securityAuthProto, static_cast<u_int>(s.securityAuthProtoLen),
+                        reinterpret_cast<const u_char*>(priv), v.size(), s.securityPrivKey,
+                        &s.securityPrivKeyLen) != SNMPERR_SUCCESS)
+            return none();
+    } else {
+        const char* allow = std::getenv("NETMON_SNMP_ALLOW_LEGACY");
+        const char* community = std::getenv("NETMON_SNMP_COMMUNITY");
+        if (!allow || std::string(allow) != "1" || !community)
+            return none();
+        const std::string_view c(community);
+        if (c.empty() || c.size() > 128)
+            return none();
+        s.version = p.version() == SnmpVersion::V1 ? SNMP_VERSION_1 : SNMP_VERSION_2c;
+        s.community = reinterpret_cast<u_char*>(const_cast<char*>(community));
+        s.community_len = c.size();
+    }
+    return Session(snmp_sess_open(&s), &snmp_sess_close);
+}
 class NativeBackend final : public SnmpBackend {
 public:
     SnmpReading read(const SnmpProfile& p, int timeout) override {
-        static std::mutex guard;
-        std::lock_guard<std::mutex> lock(guard);
-        static const bool initialized = []() {
-            netsnmp_ds_set_boolean(NETSNMP_DS_LIBRARY_ID, NETSNMP_DS_LIB_DONT_READ_CONFIGS, 1);
-            init_snmp("netmonitor");
-            return true;
-        }();
-        (void)initialized;
-        netsnmp_session s{};
-        snmp_sess_init(&s);
-        std::string peer = "udp:" + p.address() + ":161";
-        s.peername = peer.data();
-        s.timeout = static_cast<long>(timeout) * 1000L;
-        s.retries = 0;
-        class CleanKeys {
-            netsnmp_session& s_;
-
-        public:
-            explicit CleanKeys(netsnmp_session& s) : s_(s) {}
-            ~CleanKeys() {
-                OPENSSL_cleanse(s_.securityAuthKey, sizeof(s_.securityAuthKey));
-                OPENSSL_cleanse(s_.securityPrivKey, sizeof(s_.securityPrivKey));
-            }
-        } clean(s);
-        if (p.version() == SnmpVersion::V3) {
-            const char* user = std::getenv("NETMON_SNMP_USER");
-            const char* auth = std::getenv("NETMON_SNMP_AUTH");
-            const char* priv = std::getenv("NETMON_SNMP_PRIV");
-            if (!user || !auth || !priv)
-                return SnmpReading(ProbeStatus::Error);
-            const std::string_view u(user), a(auth), v(priv);
-            if (u.empty() || u.size() > 32 || a.size() < 8 || a.size() > 256 || v.size() < 8 ||
-                v.size() > 256)
-                return SnmpReading(ProbeStatus::Error);
-            s.version = SNMP_VERSION_3;
-            s.securityModel = SNMP_SEC_MODEL_USM;
-            s.securityName = const_cast<char*>(user);
-            s.securityNameLen = u.size();
-            s.securityLevel = SNMP_SEC_LEVEL_AUTHPRIV;
-            s.securityAuthProto = usmHMAC192SHA256AuthProtocol;
-            s.securityAuthProtoLen = 10;
-            s.securityPrivProto = usmAESPrivProtocol;
-            s.securityPrivProtoLen = 10;
-            s.securityAuthKeyLen = sizeof(s.securityAuthKey);
-            s.securityPrivKeyLen = sizeof(s.securityPrivKey);
-            if (generate_Ku(s.securityAuthProto, static_cast<u_int>(s.securityAuthProtoLen),
-                            reinterpret_cast<const u_char*>(auth), a.size(), s.securityAuthKey,
-                            &s.securityAuthKeyLen) != SNMPERR_SUCCESS ||
-                generate_Ku(s.securityAuthProto, static_cast<u_int>(s.securityAuthProtoLen),
-                            reinterpret_cast<const u_char*>(priv), v.size(), s.securityPrivKey,
-                            &s.securityPrivKeyLen) != SNMPERR_SUCCESS)
-                return SnmpReading(ProbeStatus::Error);
-        } else {
-            const char* allow = std::getenv("NETMON_SNMP_ALLOW_LEGACY");
-            const char* community = std::getenv("NETMON_SNMP_COMMUNITY");
-            if (!allow || std::string(allow) != "1" || !community)
-                return SnmpReading(ProbeStatus::Error);
-            const std::string_view c(community);
-            if (c.empty() || c.size() > 128)
-                return SnmpReading(ProbeStatus::Error);
-            s.version = p.version() == SnmpVersion::V1 ? SNMP_VERSION_1 : SNMP_VERSION_2c;
-            s.community = reinterpret_cast<u_char*>(const_cast<char*>(community));
-            s.community_len = c.size();
-        }
-        const auto start = std::chrono::steady_clock::now();
-        void* raw = snmp_sess_open(&s);
-        if (!raw)
+        std::lock_guard<std::mutex> lock(snmpMutex());
+        const auto session = openSession(p, timeout);
+        if (!session)
             return SnmpReading(ProbeStatus::Error);
-        std::unique_ptr<void, decltype(&snmp_sess_close)> session(raw, &snmp_sess_close);
+        const auto start = std::chrono::steady_clock::now();
         // Read uptime first. Optional metric rows are separate
         // so unsupported v1 OIDs cannot suppress the mandatory health check.
         std::map<SnmpMetric, std::uint64_t> values;
@@ -174,6 +191,66 @@ bool nativeSnmpSupported() {
     return false;
 #endif
 }
+#ifdef NETMON_HAVE_NETSNMP
+std::vector<SnmpRow> snmpWalk(const SnmpProfile& profile, const std::string& root, int timeoutMs) {
+    std::lock_guard<std::mutex> lock(snmpMutex());
+    const auto session = openSession(profile, timeoutMs);
+    if (!session)
+        throw std::runtime_error("SNMP session refused: check the NETMON_SNMP_* variables");
+    oid base[MAX_OID_LEN]{}, current[MAX_OID_LEN]{};
+    size_t baseLength = MAX_OID_LEN;
+    if (!snmp_parse_oid(root.c_str(), base, &baseLength))
+        throw std::invalid_argument("invalid SNMP root OID");
+    std::copy_n(base, baseLength, current);
+    size_t length = baseLength;
+    std::vector<SnmpRow> rows;
+    for (;;) {
+        netsnmp_pdu* request = snmp_pdu_create(SNMP_MSG_GETNEXT);
+        if (!request)
+            throw std::runtime_error("SNMP request failed");
+        if (!snmp_add_null_var(request, current, length)) {
+            snmp_free_pdu(request);
+            throw std::runtime_error("SNMP request failed");
+        }
+        netsnmp_pdu* answer = nullptr;
+        const int rc = snmp_sess_synch_response(session.get(), request, &answer);
+        const std::unique_ptr<netsnmp_pdu, decltype(&snmp_free_pdu)> owner(answer, &snmp_free_pdu);
+        if (rc == STAT_TIMEOUT)
+            throw std::runtime_error("SNMP timeout: wrong address, community/user, or blocked UDP "
+                                     "port 161");
+        if (rc != STAT_SUCCESS || !answer)
+            throw std::runtime_error("SNMP request rejected by the device");
+        if (answer->errstat == SNMP_ERR_NOSUCHNAME)
+            break; // end of the tree in SNMPv1
+        const auto* x = answer->variables;
+        if (answer->errstat != SNMP_ERR_NOERROR || answer->command != SNMP_MSG_RESPONSE || !x)
+            throw std::runtime_error("SNMP request rejected by the device");
+        if (x->type == SNMP_ENDOFMIBVIEW || x->name_length < baseLength ||
+            snmp_oid_compare(base, baseLength, x->name, baseLength) != 0)
+            break;
+        if (x->name_length > MAX_OID_LEN ||
+            snmp_oid_compare(x->name, x->name_length, current, length) <= 0)
+            throw std::runtime_error("SNMP table does not advance; walk stopped");
+        if (rows.size() >= 100000)
+            throw std::runtime_error("SNMP table too large");
+        SnmpRow row;
+        for (size_t i = 0; i < x->name_length; ++i)
+            row.oid += '.' + std::to_string(x->name[i]);
+        if (x->type == ASN_OCTET_STR && x->val_len && x->val.string)
+            row.value.assign(reinterpret_cast<const char*>(x->val.string), x->val_len);
+        else if (x->type == ASN_INTEGER && x->val.integer)
+            row.value = std::to_string(*x->val.integer);
+        rows.push_back(std::move(row));
+        length = x->name_length;
+        std::copy_n(x->name, length, current);
+    }
+    return rows;
+}
+#else
+std::vector<SnmpRow> snmpWalk(const SnmpProfile&, const std::string&, int) {
+    throw std::runtime_error("this build has no Net-SNMP; save snmpwalk output and import it");
+}
+#endif
 std::unique_ptr<SnmpBackend> makeNativeSnmpBackend() {
 #ifdef NETMON_HAVE_NETSNMP
     return std::make_unique<NativeBackend>();

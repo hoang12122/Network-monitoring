@@ -1,4 +1,5 @@
 #include "NetworkOperations.h"
+#include "PcapRuntime.h"
 
 #include <algorithm>
 #include <chrono>
@@ -7,10 +8,21 @@
 #include <sstream>
 #include <thread>
 
-#if defined(NETMON_HAVE_PCAP)
 #if defined(_WIN32)
 #include <winsock2.h>
+
+#include <ws2tcpip.h>
+
+#include <iphlpapi.h>
+#elif defined(__APPLE__)
+#include <ifaddrs.h>
+#include <net/if_dl.h>
+#include <sys/socket.h>
+#elif defined(__linux__)
+#include <fstream>
 #endif
+
+#if defined(NETMON_HAVE_PCAP)
 #include <pcap.h>
 #elif defined(__linux__)
 #include <arpa/inet.h>
@@ -28,6 +40,66 @@ namespace {
 std::uint16_t u16(const unsigned char* b) {
     return static_cast<std::uint16_t>((static_cast<unsigned>(b[0]) << 8U) | b[1]);
 }
+#if defined(NETMON_HAVE_PCAP) || defined(__linux__)
+#if defined(_WIN32) || defined(__APPLE__)
+std::string macText(const unsigned char* bytes) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string text;
+    for (unsigned i = 0; i < 6; ++i) {
+        if (i != 0) {
+            text += ':';
+        }
+        text += digits[bytes[i] >> 4U];
+        text += digits[bytes[i] & 15U];
+    }
+    return text;
+}
+#endif
+// Hardware address by capture name; empty when the system does not report one.
+std::string interfaceMac(const std::string& name) {
+#if defined(_WIN32)
+    // Npcap names look like \Device\NPF_{adapter GUID}.
+    const auto brace = name.find('{');
+    ULONG size = 0;
+    if (brace == std::string::npos ||
+        GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, nullptr, &size) != ERROR_BUFFER_OVERFLOW) {
+        return {};
+    }
+    std::vector<unsigned char> buffer(size);
+    auto* first = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+    if (GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, first, &size) != NO_ERROR) {
+        return {};
+    }
+    for (const auto* a = first; a != nullptr; a = a->Next) {
+        if (a->AdapterName != nullptr && name.substr(brace) == a->AdapterName &&
+            a->PhysicalAddressLength == 6) {
+            return macText(a->PhysicalAddress);
+        }
+    }
+    return {};
+#elif defined(__APPLE__)
+    ifaddrs* first = nullptr;
+    if (getifaddrs(&first) != 0) {
+        return {};
+    }
+    const std::unique_ptr<ifaddrs, decltype(&freeifaddrs)> owner(first, freeifaddrs);
+    for (const auto* a = first; a != nullptr; a = a->ifa_next) {
+        if (a->ifa_addr != nullptr && a->ifa_addr->sa_family == AF_LINK && name == a->ifa_name) {
+            const auto* link = reinterpret_cast<const sockaddr_dl*>(a->ifa_addr);
+            if (link->sdl_alen == 6) {
+                return macText(reinterpret_cast<const unsigned char*>(LLADDR(link)));
+            }
+        }
+    }
+    return {};
+#else
+    std::ifstream in("/sys/class/net/" + name + "/address");
+    std::string text;
+    in >> text;
+    return text.size() == 17 && text != "00:00:00:00:00:00" ? text : std::string();
+#endif
+}
+#endif
 } // namespace
 PacketKind PacketSummary::kind() const {
     return kind_;
@@ -279,14 +351,25 @@ void PacketTelemetry::accumulate(CaptureReport& report, const unsigned char* byt
 }
 std::vector<std::string> PacketTelemetry::interfaces() {
     std::vector<std::string> result;
+    for (auto& item : describedInterfaces()) {
+        result.push_back(std::move(item.name));
+    }
+    return result;
+}
+std::vector<CaptureInterface> PacketTelemetry::describedInterfaces() {
+    std::vector<CaptureInterface> result;
 #if defined(NETMON_HAVE_PCAP)
+    if (!pcapRuntimeReady()) {
+        return result;
+    }
     pcap_if_t* list = nullptr;
     char error[PCAP_ERRBUF_SIZE]{};
     if (pcap_findalldevs(&list, error) == 0) {
         const std::unique_ptr<pcap_if_t, decltype(&pcap_freealldevs)> owner(list, pcap_freealldevs);
         for (auto* p = list; p; p = p->next) {
             if (p->name && std::strcmp(p->name, "any") != 0) {
-                result.emplace_back(p->name);
+                result.push_back(
+                    {p->name, p->description ? p->description : "", interfaceMac(p->name)});
             }
         }
     }
@@ -294,7 +377,7 @@ std::vector<std::string> PacketTelemetry::interfaces() {
     auto* list = if_nameindex();
     if (list) {
         for (auto* p = list; p->if_index != 0 && p->if_name; ++p) {
-            result.emplace_back(p->if_name);
+            result.push_back({p->if_name, "", interfaceMac(p->if_name)});
         }
         if_freenameindex(list);
     }
@@ -302,26 +385,52 @@ std::vector<std::string> PacketTelemetry::interfaces() {
     return result;
 }
 CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds) {
+    CaptureOptions options;
+    options.seconds = seconds;
+    return capture(name, options);
+}
+CaptureReport PacketTelemetry::capture(const std::string& name, const CaptureOptions& options) {
     CaptureReport report;
-    if (seconds == 0 || seconds > 30) {
-        report.error_ = "Capture duration must be 1-30 seconds";
+    if (options.seconds == 0 || options.seconds > 300) {
+        report.error_ = "Capture duration must be 1-300 seconds";
         return report;
     }
+#if defined(NETMON_HAVE_PCAP)
+    if (!pcapRuntimeReady()) {
+        report.error_ = "Npcap is not installed; get it from https://npcap.com";
+        return report;
+    }
+#endif
     const auto names = interfaces();
     if (name.empty() || std::find(names.begin(), names.end(), name) == names.end()) {
         report.error_ = "Choose an enumerated local interface; capture backend may be missing";
         return report;
     }
     const auto start = std::chrono::steady_clock::now();
-    const auto end = start + std::chrono::seconds(seconds);
+    const auto end = start + std::chrono::seconds(options.seconds);
     // Bounded transient bytes; enough for standard Ethernet and some L7 envelopes.
     constexpr std::size_t snaplen = 2048;
-    constexpr std::uint64_t frameLimit = 100000;
+    const std::uint64_t frameLimit = options.frameLimit;
+    const auto accept = [&](const unsigned char* bytes, std::size_t captured, std::size_t wire,
+                            int link, std::uint64_t micros) {
+        // The fallback below has no kernel filter, so discovery frames are selected here too.
+        if (options.discoveryOnly &&
+            !PacketLayers::inspect(bytes, captured, wire, link).hasNeighbor()) {
+            return;
+        }
+        accumulate(report, bytes, captured, wire, link);
+        if (options.sink) {
+            options.sink(bytes, captured, wire, link, micros);
+        }
+    };
 #if defined(NETMON_HAVE_PCAP)
-    report.source_ = "libpcap/Npcap (non-promiscuous)";
+    report.source_ =
+        options.promiscuous ? "libpcap/Npcap (promiscuous)" : "libpcap/Npcap (non-promiscuous)";
     char err[PCAP_ERRBUF_SIZE]{};
     const std::unique_ptr<pcap_t, decltype(&pcap_close)> handle(
-        pcap_open_live(name.c_str(), static_cast<int>(snaplen), 0, 100, err), pcap_close);
+        pcap_open_live(name.c_str(), static_cast<int>(snaplen), options.promiscuous ? 1 : 0, 100,
+                       err),
+        pcap_close);
     if (!handle) {
         report.error_ = err;
         return report;
@@ -331,12 +440,34 @@ CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds
         return report;
     }
     const int link = pcap_datalink(handle.get());
+    if (options.discoveryOnly) {
+        if (link != DLT_EN10MB) {
+            report.error_ = "LLDP/CDP need an Ethernet interface";
+            return report;
+        }
+        bpf_program program{};
+        // LLDP and CDP, untagged or inside one VLAN tag.
+        const char* filter = "ether proto 0x88cc or ether dst 01:00:0c:cc:cc:cc or "
+                             "(vlan and ether proto 0x88cc)";
+        if (pcap_compile(handle.get(), &program, filter, 1, PCAP_NETMASK_UNKNOWN) != 0) {
+            report.error_ = pcap_geterr(handle.get());
+            return report;
+        }
+        const int installed = pcap_setfilter(handle.get(), &program);
+        pcap_freecode(&program);
+        if (installed != 0) {
+            report.error_ = pcap_geterr(handle.get());
+            return report;
+        }
+    }
     while (std::chrono::steady_clock::now() < end && report.frames_ < frameLimit) {
         pcap_pkthdr* hdr = nullptr;
         const unsigned char* data = nullptr;
         const int r = pcap_next_ex(handle.get(), &hdr, &data);
         if (r == 1 && hdr) {
-            accumulate(report, data, hdr->caplen, hdr->len, link);
+            accept(data, hdr->caplen, hdr->len, link,
+                   static_cast<std::uint64_t>(hdr->ts.tv_sec) * 1000000U +
+                       static_cast<std::uint64_t>(hdr->ts.tv_usec));
         } else if (r == 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         } else {
@@ -349,7 +480,8 @@ CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds
         report.dropped_ = stats.ps_drop;
     }
 #elif defined(__linux__)
-    report.source_ = "Linux AF_PACKET (non-promiscuous)";
+    report.source_ =
+        options.promiscuous ? "Linux AF_PACKET (promiscuous)" : "Linux AF_PACKET (non-promiscuous)";
     const int fd = socket(AF_PACKET, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) {
         report.error_ = std::strerror(errno);
@@ -373,6 +505,16 @@ CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds
         bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
         report.error_ = "Cannot bind selected interface";
         return report;
+    }
+    if (options.promiscuous) {
+        packet_mreq membership{};
+        membership.mr_ifindex = address.sll_ifindex;
+        membership.mr_type = PACKET_MR_PROMISC; // released when the socket closes
+        if (setsockopt(fd, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &membership, sizeof(membership)) !=
+            0) {
+            report.error_ = std::strerror(errno);
+            return report;
+        }
     }
     std::array<unsigned char, snaplen> buf{};
     while (std::chrono::steady_clock::now() < end && report.frames_ < frameLimit) {
@@ -399,7 +541,10 @@ CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds
             break;
         }
         const auto wire = static_cast<std::size_t>(len);
-        accumulate(report, buf.data(), std::min(wire, buf.size()), wire, 1);
+        const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::system_clock::now().time_since_epoch());
+        accept(buf.data(), std::min(wire, buf.size()), wire, 1,
+               static_cast<std::uint64_t>(now.count()));
     }
     tpacket_stats stats{};
     socklen_t len = sizeof(stats);
@@ -410,6 +555,7 @@ CaptureReport PacketTelemetry::capture(const std::string& name, unsigned seconds
     (void)end;
     (void)snaplen;
     (void)frameLimit;
+    (void)accept;
     report.error_ = "Build with the supported libpcap/Npcap development library";
 #endif
     report.durationMs_ =

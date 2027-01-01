@@ -75,17 +75,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev libpcap-dev
-      - run: cmake --preset unix-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev libpcap-dev libsnmp-dev lldpd snmpd iproute2
+      - run: cmake --preset unix-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON -DNETMON_ENABLE_NETSNMP=ON
       - run: cmake --build --preset unix-full
       - run: ctest --preset unix-full
       - run: ./build/unix-full/eye_horus --dashboard --version
+      - name: Physical link map against real LLDP and SNMP agents
+        # The distribution profile confines lldpd to its default paths.
+        run: |
+          sudo aa-teardown || true
+          sudo ./tests/lab/lldp_lab.sh ./build/unix-full/eye_horus
   full-macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - run: brew install ninja sqlite openssl@3
-      - run: cmake --preset unix-full -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
+      - run: cmake --preset unix-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON -DCMAKE_PREFIX_PATH="$(brew --prefix sqlite);$(brew --prefix openssl@3)"
       - run: cmake --build --preset unix-full
       - run: ctest --preset unix-full
   full-windows:
@@ -102,12 +107,18 @@ jobs:
         run: |
           & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install sqlite3:x64-windows-static openssl:x64-windows-static
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install Npcap SDK (headers and import library only)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://npcap.com/dist/npcap-sdk-1.15.zip -OutFile npcap-sdk.zip
+          Expand-Archive npcap-sdk.zip -DestinationPath npcap-sdk
       - name: Configure
         shell: pwsh
-        run: cmake --preset windows-full "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+        run: cmake --preset windows-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON "-DNETMON_PCAP_INCLUDE_DIR=$PWD/npcap-sdk/Include" "-DNETMON_PCAP_LIBRARY=$PWD/npcap-sdk/Lib/x64/wpcap.lib" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
       - run: cmake --build --preset windows-full
       - run: ctest --preset windows-full
       - run: ./build/windows-full/Release/eye_horus.exe --demo
+      - run: ./build/windows-full/Release/eye_horus.exe --field check
       - run: cpack --config build/windows-full/CPackConfig.cmake -G ZIP -C Release -B dist
       - uses: actions/upload-artifact@v4
         with:

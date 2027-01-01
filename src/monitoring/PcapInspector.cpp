@@ -50,7 +50,7 @@ bool inspectNg(std::istream& in, std::uint64_t size, std::ostream& out,
     };
     while (consumed < size) {
         std::array<unsigned char, 12> h{};
-        if (++blocks > 50000 || size - consumed < h.size() ||
+        if (++blocks > 150000 || size - consumed < h.size() ||
             !in.read(reinterpret_cast<char*>(h.data()), 12))
             return fail();
         const bool shb = number(h.data(), false) == 0x0a0d0d0aU;
@@ -87,7 +87,7 @@ bool inspectNg(std::istream& in, std::uint64_t size, std::ostream& out,
             interfaces.emplace_back(shortNumber(block.data() + 8, little),
                                     number(block.data() + 12, little));
         } else if (type == 6) {
-            if (length < 32 || ++frames > 10000)
+            if (length < 32 || ++frames > 100000)
                 return fail();
             const auto id = number(block.data() + 8, little),
                        cap = number(block.data() + 20, little),
@@ -169,7 +169,7 @@ bool PcapInspector::inspectFile(const std::string& path, std::ostream& out,
     std::uint64_t consumed = 24;
     unsigned frames = 0;
     while (consumed < size) {
-        if (++frames > 10000 || size - consumed < record.size() ||
+        if (++frames > 100000 || size - consumed < record.size() ||
             !in.read(reinterpret_cast<char*>(record.data()),
                      static_cast<std::streamsize>(record.size()))) {
             out << "PCAP record limit/truncation\n";

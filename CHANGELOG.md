@@ -8,13 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2.0.0-rc15] - 2027-01-01
 
-Eye Horus 2.0 is merged into `main`. Hardware checks (real Wi-Fi, live capture, physical topology, RF registers) and an independent audit are still pending, so this stays a release candidate.
+Eye Horus 2.0 is merged into `main`. Checks on physical hardware (Wi-Fi adapters, lab switches, RF registers) and an independent audit are still pending, so this stays a release candidate.
 
 ### Added
 - Automatic monitoring every 5/15/30/60 s, six device health states, P95 RTT, jitter and ICMP loss.
 - SQLite operations journal with per-service SLI, alert state and 90-day retention.
 - Network, packet, SNMP, ICMP, MAC, Wi-Fi and RF diagnostics, and the single `eye_horus` executable that starts every mode.
 - Full Vietnamese text for the network screen, device health and cycle status.
+- `eye_horus --field`: Wi-Fi survey of access points in range, capture to PCAP files without application content, and a physical link map from LLDP, CDP and the LLDP-MIB of switches. See `docs/FIELD_GUIDE_VI.md`.
+- RSSI and frequency on Windows, noise floor and receive rate on Linux, frequency on macOS.
+- Windows builds support Npcap and still start when it is not installed.
+- RF screen: nearby access points (`S` scans) and the physical link map (`3`).
 - CI for Core and Full builds on Linux, macOS and Windows, with packaged downloads.
 
 ### Fixed

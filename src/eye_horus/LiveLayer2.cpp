@@ -1,4 +1,5 @@
 #include "eye_horus/LiveLayer2.h"
+#include "PcapRuntime.h"
 #include <algorithm>
 #include <stdexcept>
 #ifdef EYE_HORUS_HAVE_PCAP
@@ -26,7 +27,7 @@ std::vector<MacEvidence> discoveryFrameEvidence(const unsigned char* data, std::
 }
 bool liveLayer2Available() noexcept {
 #ifdef EYE_HORUS_HAVE_PCAP
-    return true;
+    return netops::pcapRuntimeReady();
 #else
     return false;
 #endif
@@ -38,6 +39,8 @@ std::vector<MacEvidence> collectLiveLayer2(const std::string& name, const std::s
         throw std::invalid_argument(
             "explicit local Ethernet interface, scope and duration 1-10 seconds required");
 #ifdef EYE_HORUS_HAVE_PCAP
+    if (!netops::pcapRuntimeReady())
+        throw std::runtime_error("Npcap is not installed; get it from https://npcap.com");
     char error[PCAP_ERRBUF_SIZE]{};
     pcap_if_t* raw = nullptr;
     if (pcap_findalldevs(&raw, error) != 0)
@@ -50,7 +53,7 @@ std::vector<MacEvidence> collectLiveLayer2(const std::string& name, const std::s
     if (!found)
         throw std::invalid_argument("interface is not a listed local device");
     std::unique_ptr<pcap_t, decltype(&pcap_close)> handle(
-        pcap_open_live(name.c_str(), 256, 0, 100, error), pcap_close);
+        pcap_open_live(name.c_str(), 2048, 0, 100, error), pcap_close);
     if (!handle || pcap_datalink(handle.get()) != DLT_EN10MB ||
         pcap_setnonblock(handle.get(), 1, error) != 0)
         throw std::runtime_error("local Ethernet capture unavailable");

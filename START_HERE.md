@@ -56,6 +56,10 @@ cpack --config build/windows-full/CPackConfig.cmake -C Release -G ZIP -B dist
 
 Thay đường dẫn build theo preset đã thành công. CPack xuất một executable chính cùng tài liệu và fixture. Không phải installer tự chứa toàn bộ runtime/SDK; chạy trên máy có thư viện cần thiết. Các target cũ còn để tương thích test, không đóng gói riêng.
 
+## Dùng với thiết bị thật
+
+Quét Wi-Fi, bắt gói trong lab và vẽ sơ đồ dây vật lý: xem [docs/FIELD_GUIDE_VI.md](docs/FIELD_GUIDE_VI.md). Bắt đầu bằng `eye_horus --field check`.
+
 ## Trạng thái phát hành
 
 CI trên GitHub build và chạy toàn bộ kiểm thử tự động trên Linux, macOS và Windows; kết quả từng lần chạy nằm ở tab Actions. Phần chưa nghiệm thu vì cần thiết bị thật: card Wi-Fi, bắt gói tin trong mạng lab, topology vật lý, thanh ghi RF và đánh giá bảo mật độc lập. Chi tiết trong [docs/ACCEPTANCE_RC14.md](docs/ACCEPTANCE_RC14.md). Vì vậy đây vẫn là ứng viên phát hành (RC15), chưa phải bản Stable.
