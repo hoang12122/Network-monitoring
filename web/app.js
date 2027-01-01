@@ -1,0 +1,914 @@
+'use strict';
+
+// --- Language, elements, requests -------------------------------------------------
+
+const store = {
+  get(name, fallback) { try { return localStorage.getItem('eh.' + name) ?? fallback; } catch { return fallback; } },
+  set(name, value) { try { localStorage.setItem('eh.' + name, value); } catch { /* private window */ } },
+};
+let lang = store.get('lang', 'vi');
+const t = (vi, en) => lang === 'vi' ? vi : en;
+// An invited person on the internet: everything of class "own" is hidden, and refused anyway.
+const guest = document.documentElement.dataset.guest === '1';
+const beat = guest ? 3000 : 1000;
+
+// Texts of the program itself are English; these are the ones a person meets here.
+const phrases = [
+  [/^Ready\. Press D.*/, () => 'Sẵn sàng.'],
+  [/^Loaded (\d+) device\(s\).*/, m => `Đã nạp ${m[1]} thiết bị.`],
+  [/^Probing (\d+) enabled.*/, m => `Đang kiểm tra ${m[1]} thiết bị…`],
+  [/^Probe cycle complete: (\d+).*/, m => `Đã kiểm tra ${m[1]} thiết bị.`],
+  [/^Probe cycle cancelled.*/, () => 'Đã dừng lượt kiểm tra.'],
+  [/^Discovering (\S+?)\.\.\.$/, m => `Đang quét ${m[1]}…`],
+  [/^Discovery complete: (\d+) active host\(s\) on (.*)/, m => `Quét xong ${m[2]}: ${m[1]} máy trả lời.`],
+  [/^Discovery cancelled: (\d+).*/, m => `Đã dừng quét, thấy ${m[1]} máy.`],
+  [/^Cancelling.*/, () => 'Đang dừng…'],
+  [/^Operation already in progress.*/, () => 'Một lượt quét hoặc kiểm tra khác đang chạy.'],
+  [/^No enabled devices.*/, () => 'Chưa có thiết bị nào được bật giám sát.'],
+  [/^Added device (.*)\.$/, m => `Đã thêm ${m[1]}.`],
+  [/^Updated device.*/, () => 'Đã cập nhật thiết bị.'],
+  [/^Removed device.*/, () => 'Đã xóa thiết bị.'],
+  [/^Removed (\d+) resolved.*/, m => `Đã xóa ${m[1]} cảnh báo đã xong.`],
+  [/^Duplicate IPv4 address: (.*)/, m => `Địa chỉ ${m[1]} đã có trong danh sách.`],
+  [/^Enter an IPv4 address.*/, () => 'Nhập một địa chỉ IPv4, ví dụ 192.168.1.1.'],
+  [/^Ports are numbers.*/, () => 'Cổng là số từ 1 đến 65535, ví dụ 22, 80.'],
+  [/^At most (\d+) ports/, m => `Tối đa ${m[1]} cổng mỗi lần.`],
+  [/^Ports are checked on local.*/, () => 'Chỉ kiểm tra cổng trên địa chỉ nội bộ và thiết bị trong danh sách của bạn.'],
+  [/^A device needs a name.*/, () => 'Thiết bị cần có tên, tối đa 100 ký tự.'],
+  [/^The device no longer exists.*/, () => 'Thiết bị không còn tồn tại.'],
+  [/^Choose a network this computer.*/, () => 'Chọn một mạng mà máy này đang nối vào, tối đa 1024 địa chỉ.'],
+  [/^A capture is already running.*/, () => 'Một lượt bắt gói khác đang chạy.'],
+  [/^Choose an interface.*/, () => 'Chọn một card mạng trong danh sách.'],
+  [/^No capture interface available.*/, () => 'Không có card nào bắt gói được. Hãy chạy Eye Horus bằng quyền quản trị.'],
+  [/^Trace restricted.*/, () => 'Chỉ dò đường tới địa chỉ trong mạng máy này đang nối vào.'],
+  [/^Duration must.*/, () => 'Thời gian phải từ 1 đến 300 giây.'],
+  [/^This page belongs to an earlier run.*/, () => 'Trang này thuộc lần chạy trước. Hãy mở lại Eye Horus.'],
+  [/^Enter your invitation code again.*/, () => 'Hãy nhập lại mã mời.'],
+  [/^Enter the name of the person.*/, () => 'Nhập tên người được mời, tối đa 60 ký tự.'],
+  [/^At most 50 people.*/, () => 'Mời được tối đa 50 người.'],
+  [/^cloudflared is not installed.*/, () => 'Máy này chưa cài cloudflared.'],
+  [/^cloudflared could not be started.*/, () => 'Không khởi động được cloudflared.'],
+  [/^Enter the address you chose.*/, () => 'Nhập địa chỉ bạn đã chọn, ví dụ eye.example.com.'],
+  [/^This is not a tunnel token.*/, () => 'Đây không phải token của tunnel. Token bắt đầu bằng eyJ.'],
+  [/^Port 8766 is used.*/, () => 'Cổng 8766 đang bị chương trình khác dùng.'],
+  [/^Provided Tunnel token is not valid.*/, () => 'Cloudflare không nhận token này. Hãy chép lại từ trang Cloudflare.'],
+  [/^failed to request quick Tunnel.*/, () => 'Không xin được link từ Cloudflare. Hãy kiểm tra máy có Internet rồi thử lại.'],
+  [/^edge discovery.*/, () => 'Không tới được máy chủ Cloudflare. Hãy kiểm tra Internet, DNS và tường lửa (cổng ra 7844).'],
+  [/^No Wi-Fi driver.*|^No Wi-Fi adapter found.*/, () => 'Không tìm thấy card Wi-Fi.'],
+  [/^A new scan could not.*|^No new scan completed.*/, () => 'Chưa quét mới được, đang hiện kết quả hệ điều hành đã lưu.'],
+  [/^macOS hides names.*/, () => 'macOS ẩn tên mạng cho đến khi ứng dụng dòng lệnh được phép dùng Vị trí.'],
+  [/^The Windows WLAN AutoConfig.*/, () => 'Dịch vụ WLAN AutoConfig của Windows đang tắt.'],
+  [/^Wi-Fi scanning is not supported.*/, () => 'Hệ điều hành này không hỗ trợ quét Wi-Fi.'],
+  [/^Disconnected, or associated.*/, () => 'chưa kết nối'],
+  [/^Some fields may require location.*|^CoreWLAN can restrict.*/, () => 'một số mục cần bật quyền Vị trí'],
+  [/^High RTT: ([\d.]+) ms \(threshold: ([\d.]+) ms\)/, m => `Độ trễ cao: ${Number(m[1]).toFixed(0)} ms (ngưỡng ${Number(m[2]).toFixed(0)} ms)`],
+  [/^(TIMEOUT|NO_REPLY).*/, () => 'Không phản hồi'],
+  [/^REFUSED.*/, () => 'Từ chối kết nối'],
+  [/^ERROR(: )?/, () => 'Lỗi kiểm tra '],
+];
+function say(text) {
+  if (!text) return '';
+  if (lang !== 'vi') return text.replace(/^(TIMEOUT|NO_REPLY).*/, 'No reply').replace(/^High RTT: ([\d.]+) ms \(threshold: ([\d.]+) ms\)/, (_, a, b) => `High latency: ${Number(a).toFixed(0)} ms (limit ${Number(b).toFixed(0)} ms)`).replace(/ \| C(ompleted c)?ycle.*$/, '').replace('Ready. Press D to discover LAN or S to probe devices.', 'Ready.');
+  for (const [pattern, text2] of phrases) {
+    const match = text.match(pattern);
+    if (match) return pattern.source.startsWith('^ERROR') ? text.replace(pattern, text2(match)) : text2(match);
+  }
+  return text;
+}
+
+// h('button.main', {onclick}, 'text'): text always goes in as text, never as HTML.
+function h(spec, props, ...children) {
+  const [tag, ...classes] = spec.split('.');
+  const node = document.createElement(tag || 'div');
+  if (classes.length) node.className = classes.join(' ');
+  if (props && (typeof props !== 'object' || props instanceof Node || Array.isArray(props))) { children.unshift(props); props = null; }
+  for (const [name, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+    else if (name === 'color') node.style.setProperty('--c', value.startsWith('--') ? `var(${value})` : value);
+    else if (name === 'width') node.style.width = value;
+    else if (name in node && typeof value !== 'string') node[name] = value;
+    else node.setAttribute(name, value === true ? '' : value);
+  }
+  node.append(...children.flat(3).filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+function s(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes || {})) node.setAttribute(name, value);
+  node.append(...children.filter(Boolean));
+  return node;
+}
+
+class Refused extends Error {}
+async function answer(response) {
+  const data = await response.json();
+  if (!response.ok || data.error) throw new Refused(say(data.error) || 'HTTP ' + response.status);
+  return data;
+}
+const query = values => new URLSearchParams(values || {}).toString();
+const read = (name, values) => fetch(`/api/${name}?${query(values)}`).then(answer);
+const act = (name, values) => fetch('/api/' + name, { method: 'POST', headers: { 'X-Eye-Horus': '1' }, body: new URLSearchParams(values || {}) }).then(answer);
+
+function toast(text, bad) {
+  const node = h(bad ? 'div.toast.bad' : 'div.toast', text);
+  document.getElementById('toasts').append(node);
+  setTimeout(() => node.remove(), bad ? 9000 : 4500);
+}
+// Runs the action of a button: the button waits with it and a failure is shown.
+async function doing(button, work) {
+  if (button) button.disabled = true;
+  try { return await work(); } catch (error) {
+    toast(error instanceof Refused ? error.message : t('Không kết nối được với Eye Horus.', 'Cannot reach Eye Horus.'), true);
+  } finally { if (button) button.disabled = false; }
+}
+
+// --- Numbers and time -------------------------------------------------------------
+
+const digits = (v, n) => v.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: n, minimumFractionDigits: 0 });
+function scaled(v, base, units) {
+  let i = 0;
+  while (v >= base && i < units.length - 1) { v /= base; i++; }
+  return [digits(v, v >= 100 || i === 0 ? 0 : v >= 10 ? 1 : 2), units[i]];
+}
+const bitRate = bytes => scaled(bytes * 8, 1000, ['b/s', 'kb/s', 'Mb/s', 'Gb/s']);
+const rateText = bytes => bitRate(bytes).join(' ');
+const sizeText = bytes => scaled(bytes, 1024, ['B', 'KB', 'MB', 'GB', 'TB']).join(' ');
+const ms = v => v === null || v === undefined ? '–' : digits(v, v < 10 ? 1 : 0) + ' ms';
+const when = iso => { const d = new Date(iso); return isNaN(d) ? '–' : Charts.full(d.getTime()); };
+const byIp = (a, b) => a.split('.').reduce((n, p) => n * 256 + Number(p), 0) - b.split('.').reduce((n, p) => n * 256 + Number(p), 0);
+
+// --- Shared pieces ----------------------------------------------------------------
+
+const marks = {
+  good: 'M6 0a6 6 0 1 0 0 12A6 6 0 0 0 6 0z', warn: 'M6 0l6 12H0z',
+  bad: 'M2 0l4 4 4-4 2 2-4 4 4 4-2 2-4-4-4 4-2-2 4-4-4-4z', idle: 'M0 4.5h12v3H0z',
+};
+const mark = kind => s('svg', { viewBox: '0 0 12 12', 'aria-hidden': 'true' }, s('path', { d: marks[kind] }));
+const healths = {
+  online: ['good', 'Hoạt động', 'Online'], degraded: ['warn', 'Chập chờn', 'Degraded'],
+  down: ['bad', 'Mất kết nối', 'Unreachable'], error: ['warn', 'Lỗi đo', 'Check failed'],
+  unknown: ['idle', 'Chưa kiểm tra', 'Not checked'], off: ['idle', 'Đang tắt', 'Paused'],
+};
+const healthText = key => t(healths[key][1], healths[key][2]);
+const healthBadge = key => h(`span.state.${healths[key][0]}`, mark(healths[key][0]), healthText(key));
+function serviceChip(service) {
+  const open = service.status === 'RESPONDING', known = service.status !== 'ERROR';
+  const kind = open ? 'good' : known ? 'bad' : 'idle';
+  return h(`span.chip.${kind}`, { title: open ? t('Mở, ', 'Open, ') + ms(service.rtt) : say(service.status) }, mark(kind), String(service.port));
+}
+const panel = (title, tools, ...content) => h('section.panel', title || tools ? h('header', title ? h('h2', title) : null, tools) : null, content);
+const empty = (...content) => h('div.empty', ...content);
+function segments(options, value, change, label) {
+  const box = h('div.seg', { role: 'group', 'aria-label': label });
+  const paint = now => [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(options[i][0] === now)));
+  box.append(...options.map(([key, text]) => h('button', { type: 'button', onclick: () => { paint(key); change(key); } }, text)));
+  paint(value);
+  return box;
+}
+function bars(rows, format) {
+  const max = Math.max(1, ...rows.map(r => r.value));
+  return h('div.bars', rows.map(r => h('div.bar', { title: r.title }, h('span', r.name),
+    h('span.track', h('i', { color: r.color || '--s1', width: r.value / max * 100 + '%' })), h('span.num', format(r.value)))));
+}
+function table(heads, rows, rowProps) {
+  return h('div.scroll', h('table', h('thead', h('tr', heads.map(x => x instanceof Node ? x : h(x.num ? 'th.num' : 'th', x.num || x)))),
+    h('tbody', rows.map((cells, i) => h('tr', rowProps ? rowProps(i) : null, cells.map((c, k) => c instanceof HTMLTableCellElement ? c : h(heads[k] && heads[k].num ? 'td.num' : 'td', c)))))));
+}
+const key = (name, color, box) => h(box ? 'span.key.box' : 'span.key', h('i', { color }), name);
+const copyLine = text => h('div.command', h('code', text), h('button', {
+  onclick: async e => {
+    try { await navigator.clipboard.writeText(text); e.target.textContent = t('Đã chép', 'Copied'); } catch { getSelection().selectAllChildren(e.target.previousSibling); }
+  },
+}, t('Chép', 'Copy')));
+
+const dialog = document.getElementById('dialog');
+let dialogClosed = null;
+function openDialog(content, closed) {
+  if (dialog.open) dialog.close();
+  dialog.replaceChildren(content);
+  dialogClosed = closed || null;
+  dialog.showModal();
+}
+dialog.addEventListener('close', () => { const done = dialogClosed; dialogClosed = null; dialog.replaceChildren(); if (done) done(); });
+dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+function confirmThen(text, action, label) {
+  openDialog(h('div.stack', h('h2', text), h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Giữ lại', 'Keep')),
+    h('button.main', { onclick: () => { dialog.close(); action(); } }, label))));
+}
+
+// --- State from the program -------------------------------------------------------
+
+let state = { revision: 0, devices: [], alerts: [], monitoring: false, interval: 15, message: '' };
+let network = { interfaces: [], routes: [], dns: [], neighbors: [], main: '', host: '' };
+let page = null, connected = true, knownAlerts = null, stopped = false;
+const deviceName = ip => (state.devices.find(d => d.ip === ip) || {}).name || ip;
+const publicIp = ip => !/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+
+function announceAlerts() {
+  const active = state.alerts.filter(a => a.active);
+  const now = new Set(active.map(a => a.ip + a.time));
+  if (knownAlerts) for (const alert of active) {
+    if (knownAlerts.has(alert.ip + alert.time)) continue;
+    const text = `${deviceName(alert.ip)}: ${say(alert.message)}`;
+    toast(text, true);
+    if (store.get('notify', '0') === '1' && 'Notification' in window && Notification.permission === 'granted') new Notification('Eye Horus', { body: text });
+  }
+  knownAlerts = now;
+}
+async function refreshState(force) {
+  try {
+    const next = await read('state', { revision: force ? 0 : state.revision });
+    if (!connected) { connected = true; document.getElementById('lost').hidden = true; }
+    if (next.devices) {
+      state = next;
+      announceAlerts();
+      paintFrame();
+      if (page && page.state) page.state();
+    }
+  } catch (error) {
+    connected = false;
+    if (guest && error instanceof Refused) { location.reload(); return; }
+    const lost = document.getElementById('lost');
+    lost.textContent = stopped ? t('Eye Horus đã dừng. Bạn có thể đóng trang này.', 'Eye Horus has stopped. You can close this page.')
+      : error instanceof Refused ? error.message : t('Không còn kết nối với Eye Horus. Nếu cửa sổ chương trình đã đóng, hãy mở lại Eye Horus.', 'The connection to Eye Horus is gone. If its window was closed, start Eye Horus again.');
+    lost.hidden = false;
+  }
+}
+const refreshNetwork = async () => { network = await read('network'); return network; };
+
+// --- Frame: navigation and the bar on top -----------------------------------------
+
+const icons = {
+  overview: 'M2 10h4l2-6 4 12 2-6h4', traffic: 'M5 16V4M5 4L2 7M5 4l3 3M14 4v12M14 16l-3-3M14 16l3-3',
+  devices: 'M3 4h14v9H3zM7 17h6M10 13v4', capture: 'M3 4h14L12 10v6l-4-2v-4z', wifi: 'M2 8a12 12 0 0 1 16 0M5 11.5a7.5 7.5 0 0 1 10 0M10 15.5h.01',
+  map: 'M10 3v4M4 13v-3h12v3M8 3h4v4H8zM2 13h4v4H2zM14 13h4v4h-4z', tools: 'M4 4l12 12M12 4l4 4-3 1-2-2zM4 16l5-5',
+  advisor: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM7 10l2 2 4-4',
+  online: 'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M3 10h14M10 3c-5 5-5 9 0 14c5-5 5-9 0-14', alerts: 'M10 3a5 5 0 0 1 5 5v4l2 2H3l2-2V8a5 5 0 0 1 5-5zM8 17h4',
+};
+const pages = {};
+const names = () => ({
+  overview: t('Tổng quan', 'Overview'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
+  map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
+});
+const ownPages = ['capture', 'tools', 'advisor', 'online'];
+const frame = {};
+function buildFrame() {
+  document.documentElement.lang = lang;
+  const eye = s('svg', { viewBox: '4 4 56 54', fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
+    ...['M8 20Q30 6 56 19', 'M8 32Q30 14 52 30Q34 44 8 32Z', 'M27 41L25 56', 'M36 40Q40 54 50 53Q57 51 53 45'].map(d => s('path', { class: 'brow', d })),
+    s('circle', { class: 'iris', cx: 31, cy: 30, r: 6.5 }));
+  frame.brand = h('div.brand', eye, h('span', 'Eye Horus'));
+  frame.count = h('span.count', { hidden: true });
+  frame.links = Object.entries(names()).filter(([id]) => !guest || !ownPages.includes(id)).map(([id, text]) => h('a.nav', { href: '#' + id, 'data-id': id },
+    s('svg', { viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: icons[id] })), text, id === 'alerts' ? frame.count : null));
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.getElementById('side').replaceChildren(frame.brand, h('nav', { 'aria-label': t('Các trang', 'Pages') }, frame.links), h('div.side-end',
+    h('div.row', h('button', { onclick: () => { lang = lang === 'vi' ? 'en' : 'vi'; store.set('lang', lang); buildFrame(); paintFrame(); openPage(); } }, t('English', 'Tiếng Việt')),
+      h('button', { onclick: () => { const next = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = next; store.set('theme', next); buildFrame(); paintFrame(); Charts.redraw(); } }, dark ? t('Nền sáng', 'Light') : t('Nền tối', 'Dark'))),
+    guest ? h('form', { method: 'post', action: '/logout' }, h('button', t('Thoát', 'Sign out'))) : h('button.risk', { onclick: () => confirmThen(t('Dừng Eye Horus? Việc giám sát sẽ ngừng, dữ liệu được lưu lại.', 'Stop Eye Horus? Monitoring ends and your data is saved.'), () => doing(null, async () => { stopped = true; await act('quit'); }), t('Dừng Eye Horus', 'Stop Eye Horus')) }, t('Dừng Eye Horus', 'Stop Eye Horus'))));
+  frame.nav = document.querySelector('#side nav');
+  frame.message = h('span.message', { role: 'status' });
+  frame.watch = h('input', { type: 'checkbox', onchange: () => monitor(frame.watch.checked, state.interval) });
+  frame.interval = h('select.own', { 'aria-label': t('Chu kỳ', 'Interval'), onchange: () => monitor(true, frame.interval.value) },
+    [5, 15, 30, 60, 300].map(n => h('option', { value: String(n) }, n < 60 ? t(`mỗi ${n} giây`, `every ${n} s`) : t(`mỗi ${n / 60} phút`, `every ${n / 60} min`))));
+  frame.probe = h('button.own', { onclick: () => doing(frame.probe, () => state.busy ? act('cancel') : act('probe')).then(() => refreshState()) });
+  document.getElementById('bar').replaceChildren(frame.message, h('label.tick.own', frame.watch, t('Tự giám sát', 'Monitor')), frame.interval, frame.probe);
+  markPage();
+}
+const monitor = (on, interval) => doing(frame.watch, () => act('monitor', { on: on ? 1 : 0, interval })).then(() => refreshState());
+function paintFrame() {
+  const active = state.alerts.filter(a => a.active).length;
+  const watched = state.devices.filter(d => d.enabled);
+  frame.brand.dataset.state = active || watched.some(d => d.health === 'down') ? 'bad' : watched.some(d => d.health === 'degraded') ? 'warn' : watched.some(d => d.health === 'online') ? 'good' : '';
+  frame.count.hidden = !active;
+  frame.count.textContent = active;
+  if (guest) frame.message.textContent = t('Bạn đang xem online. Trang này chỉ để xem.', 'You are viewing online. This page is view only.');
+  else if (!state.message.startsWith('Saved CSV')) frame.message.textContent = say(state.message);
+  frame.watch.checked = state.monitoring;
+  if (document.activeElement !== frame.interval) frame.interval.value = String(state.interval);
+  frame.probe.textContent = state.busy ? t('Dừng', 'Stop') : t('Kiểm tra ngay', 'Check now');
+  document.title = (active ? `(${active}) ` : '') + (names()[current()] || '') + ' - Eye Horus';
+}
+const current = () => pages[location.hash.slice(1)] && !(guest && ownPages.includes(location.hash.slice(1))) ? location.hash.slice(1) : 'overview';
+const markPage = () => frame.links.forEach(a => a.dataset.id === current() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+function openPage() {
+  if (page && page.leave) page.leave();
+  Charts.hideTip();
+  const root = document.getElementById('page');
+  root.replaceChildren();
+  page = pages[current()](root) || {};
+  markPage();
+  paintFrame();
+  if (page.state) page.state();
+  scrollTo(0, 0);
+}
+
+// --- Live traffic, used by two pages ----------------------------------------------
+
+const ranges = () => [['60', t('1 phút', '1 min')], ['300', t('5 phút', '5 min')], ['900', t('15 phút', '15 min')], ['3600', t('1 giờ', '1 h')], ['86400', t('24 giờ', '24 h')], ['604800', t('7 ngày', '7 days')]];
+let chosenInterface = store.get('interface', '');
+function trafficView(height, detailed) {
+  let seconds = store.get('range', '300'), timer = null, data = null, alive = true;
+  const down = h('b'), up = h('b'), peak = h('b'), total = h('b');
+  const pick = h('select', { 'aria-label': t('Card mạng', 'Interface'), onchange: () => { chosenInterface = pick.value; store.set('interface', chosenInterface); load(); } });
+  const host = h('div'), host2 = h('div'), tableHost = h('div', { hidden: true });
+  const view = h('section.panel',
+    h('header', h('h2', t('Lưu lượng mạng', 'Network traffic')), pick, segments(ranges(), seconds, v => { seconds = v; store.set('range', v); load(); }, t('Khoảng thời gian', 'Time range'))),
+    h('div.rates', h('div.rate', key(t('Tải xuống', 'Download'), '--s1'), down), h('div.rate', key(t('Tải lên', 'Upload'), '--s2'), up),
+      h('div.rate.less', h('span.soft.small', t('Cao nhất trong khoảng này', 'Highest in this range')), peak), h('div.rate.less', h('span.soft.small', t('Từ khi mở Eye Horus', 'Since Eye Horus started')), total)),
+    host, detailed ? h('div', h('div.keys', h('h2', t('Gói tin mỗi giây', 'Packets per second')), key(t('Nhận', 'Received'), '--s1'), key(t('Gửi', 'Sent'), '--s2'))) : null, detailed ? host2 : null,
+    h('div', h('button.link', { onclick: e => { tableHost.hidden = !tableHost.hidden; e.target.textContent = tableHost.hidden ? t('Xem dạng bảng', 'Show as table') : t('Ẩn bảng', 'Hide table'); paint(); } }, t('Xem dạng bảng', 'Show as table'))), tableHost);
+  const chart = new Charts.TimeChart(host, { height, mode: 'mirror', floor: 125, format: rateText, label: t('Biểu đồ tải xuống và tải lên theo thời gian', 'Download and upload over time') });
+  const packets = detailed ? new Charts.TimeChart(host2, { height: 200, mode: 'mirror', floor: 1, format: v => digits(v, 1), label: t('Số gói mỗi giây', 'Packets per second') }) : null;
+  const put = (node, [value, unit]) => node.replaceChildren(value, h('small', unit));
+  function paint() {
+    if (!data) return;
+    const shown = data.interfaces.filter(i => i.rxSinceBoot + i.txSinceBoot > 0 || i.name === chosenInterface);
+    const options = (shown.length ? shown : data.interfaces).map(i => [i.name, i.label]);
+    if (document.activeElement !== pick && [...pick.options].map(o => o.value).join() !== options.map(o => o[0]).join()) pick.replaceChildren(...options.map(([v, text]) => h('option', { value: v }, text)));
+    pick.value = chosenInterface;
+    const now = data.interfaces.find(i => i.name === chosenInterface) || { rx: 0, tx: 0, rxTotal: 0, txTotal: 0 };
+    put(down, bitRate(now.rx));
+    put(up, bitRate(now.tx));
+    const highest = Math.max(0, ...data.points.map(p => Math.max(p[1], p[2])));
+    put(peak, bitRate(highest));
+    total.textContent = sizeText(now.rxTotal + now.txTotal);
+    const x = data.points.map(p => p[0]), long = Number(seconds) > 3600;
+    const end = x.length ? x[x.length - 1] : Date.now(), range = [end - seconds * 1000, end];
+    const wait = long ? t('Chưa có dữ liệu cho khoảng này. Eye Horus ghi một điểm mỗi phút khi đang chạy.', 'Nothing recorded for this range yet. Eye Horus stores one point per minute while it runs.') : t('Đang đo…', 'Measuring…');
+    chart.o.gap = long ? Math.max(180000, seconds * 1000 / 600 * 2.5) : 10000;
+    chart.set(x, [{ name: t('Tải xuống', 'Download'), color: '--s1', values: data.points.map(p => p[1]) }, { name: t('Tải lên', 'Upload'), color: '--s2', values: data.points.map(p => p[2]) }], range, wait);
+    if (packets) packets.set(long ? [] : x, [{ name: t('Nhận', 'Received'), color: '--s1', values: data.points.map(p => p[3]) }, { name: t('Gửi', 'Sent'), color: '--s2', values: data.points.map(p => p[4]) }], range, long ? t('Số gói chỉ được giữ trong một giờ gần nhất.', 'Packet counts are kept for the last hour only.') : wait);
+    if (!tableHost.hidden) {
+      const box = table([t('Thời điểm', 'Time'), { num: t('Tải xuống', 'Download') }, { num: t('Tải lên', 'Upload') }], data.points.slice(-60).reverse().map(p => [Charts.full(p[0]), rateText(p[1]), rateText(p[2])]));
+      box.classList.add('tall');
+      tableHost.replaceChildren(box);
+    }
+  }
+  async function load() {
+    clearTimeout(timer);
+    try {
+      if (!chosenInterface || (data && !data.interfaces.some(i => i.name === chosenInterface))) {
+        const list = (await read('traffic', { interface: '' })).interfaces;
+        if (!list.some(i => i.name === chosenInterface)) {
+          if (!network.main) await refreshNetwork();
+          const busiest = [...list].sort((a, b) => b.rxSinceBoot + b.txSinceBoot - a.rxSinceBoot - a.txSinceBoot)[0];
+          chosenInterface = list.some(i => i.name === network.main) ? network.main : busiest ? busiest.name : '';
+        }
+      }
+      const asked = seconds;
+      const next = await read('traffic', { interface: chosenInterface, seconds });
+      if (!alive) return;
+      if (asked === seconds) { data = next; paint(); if (view.onData) view.onData(data); }
+    } catch { /* the bar on top says that the connection is gone */ }
+    clearTimeout(timer);
+    if (alive) timer = setTimeout(load, document.hidden ? 5000 : Number(seconds) > 3600 ? 20000 : beat);
+  }
+  load();
+  view.leave = () => { alive = false; clearTimeout(timer); chart.destroy(); if (packets) packets.destroy(); };
+  return view;
+}
+
+// --- Latency chart of several devices ----------------------------------------------
+
+function latencySeries(devices) {
+  const times = [...new Set(devices.flatMap(d => d.history.map(p => Math.round(Date.parse(p[0]) / 1000))))].filter(Number.isFinite).sort((a, b) => a - b);
+  // One check round takes a few seconds: devices measured in it share a position.
+  const x = [], slot = new Map();
+  for (const time of times) { if (!x.length || time - x[x.length - 1] > 3) x.push(time); slot.set(time, x.length - 1); }
+  return [x.map(v => v * 1000), devices.map((d, k) => {
+    const values = x.map(() => undefined);
+    for (const [iso, rtt] of d.history) { const i = slot.get(Math.round(Date.parse(iso) / 1000)); if (i !== undefined) values[i] = rtt; }
+    return { name: d.name, color: '--s' + (k + 1), values };
+  })];
+}
+
+// --- Overview ----------------------------------------------------------------------
+
+pages.overview = root => {
+  const live = trafficView(300);
+  const summary = h('div.stack'), alerts = h('div'), host = h('div'), keys = h('div.keys'), list = h('div');
+  const chart = new Charts.TimeChart(host, { height: 230, floor: 5, gap: 400000, format: ms, missing: t('mất gói', 'lost'), label: t('Độ trễ của từng thiết bị', 'Latency of each device') });
+  root.append(live, h('div.wide',
+    panel(t('Độ trễ ping', 'Ping latency'), null, keys, host),
+    panel(t('Tình trạng thiết bị', 'Device health'), h('a.button', { href: '#devices' }, t('Xem thiết bị', 'View devices')), summary)),
+  h('div.wide', panel(t('Cần chú ý', 'Needs attention'), null, list), panel(t('Cảnh báo gần đây', 'Recent alerts'), h('a.button', { href: '#alerts' }, t('Xem tất cả', 'View all')), alerts)));
+  return {
+    leave() { live.leave(); chart.destroy(); },
+    state() {
+      const devices = state.devices.filter(d => d.enabled);
+      const drawn = devices.slice(0, 6);
+      const [x, series] = latencySeries(drawn);
+      keys.replaceChildren(...drawn.map((d, i) => key(d.name, '--s' + (i + 1))), ...(devices.length > 6 ? [h('span.soft.small', t(`và ${devices.length - 6} thiết bị khác ở trang Thiết bị`, `and ${devices.length - 6} more on the Devices page`))] : []));
+      chart.set(x, series, null, devices.length ? t('Chưa có lượt kiểm tra nào.', 'No check has run yet.') : t('Thêm thiết bị để theo dõi độ trễ.', 'Add a device to follow its latency.'));
+      const groups = ['online', 'degraded', 'down', 'error', 'unknown', 'off'].map(id => [id, state.devices.filter(d => d.health === id).length]).filter(g => g[1]);
+      const colors = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', idle: 'var(--idle)' };
+      const split = h('div.split', { role: 'img', 'aria-label': groups.map(g => `${healthText(g[0])}: ${g[1]}`).join(', ') }, groups.map(g => { const part = h('i', { color: colors[healths[g[0]][0]] }); part.style.flex = g[1]; return part; }));
+      summary.replaceChildren(...(state.devices.length ? [split, h('ul.list', groups.map(g => h('li', healthBadge(g[0]), h('b', String(g[1])))),
+        h('li', h('span.soft', t('Độ trễ trung bình', 'Mean latency')), h('b', ms(state.meanRtt))))] : [empty(t('Chưa có thiết bị nào. ', 'No devices yet. '), h('a', { href: '#devices' }, t('Thêm hoặc quét mạng', 'Add one or scan the network')))]));
+      const troubled = devices.filter(d => ['down', 'degraded', 'error'].includes(d.health) || d.services.some(v => v.status !== 'RESPONDING'));
+      list.replaceChildren(troubled.length ? table([t('Thiết bị', 'Device'), t('Trạng thái', 'State'), t('Cổng', 'Ports'), { num: t('Mất gói', 'Loss') }], troubled.slice(0, 8).map(d => [nameCell(d), healthBadge(d.health), h('div.chips', d.services.map(serviceChip)), d.loss === null ? '–' : digits(d.loss, 0) + '%']), i => ({ class: 'open', onclick: () => openDevice(troubled[i].id) }))
+        : empty(devices.some(d => d.health === 'online') ? t('Mọi thiết bị đang giám sát đều trả lời bình thường.', 'Every monitored device answers normally.') : t('Chưa có kết quả kiểm tra.', 'No check results yet.')));
+      const recent = state.alerts.slice(0, 6);
+      alerts.replaceChildren(recent.length ? h('ul.list', recent.map(a => h('li', h('span', h(`span.state.${a.active ? 'bad' : 'good'}`, mark(a.active ? 'bad' : 'good'), deviceName(a.ip)), h('div.soft.small', say(a.message))), h('span.soft.small', when(a.time))))) : empty(t('Không có cảnh báo.', 'No alerts.')));
+    },
+  };
+};
+
+// --- Traffic -----------------------------------------------------------------------
+
+pages.traffic = root => {
+  const live = trafficView(340, true), list = h('div');
+  root.append(h('div.head', h('h1', t('Lưu lượng', 'Traffic'))), live, panel(t('Mọi card mạng của máy này', 'All interfaces of this computer'), null, list));
+  live.onData = data => {
+    const rows = [...data.interfaces].sort((a, b) => b.rxSinceBoot + b.txSinceBoot - a.rxSinceBoot - a.txSinceBoot);
+    list.replaceChildren(table([t('Card mạng', 'Interface'), { num: t('Tải xuống', 'Download') }, { num: t('Tải lên', 'Upload') }, { num: t('Đã nhận', 'Received') }, { num: t('Đã gửi', 'Sent') }, { num: t('Lỗi', 'Errors') }],
+      rows.map(i => [h('span.name', i.label), rateText(i.rx), rateText(i.tx), sizeText(i.rxSinceBoot), sizeText(i.txSinceBoot), digits(i.errors, 0)])),
+    h('p.soft.small', t('Đã nhận và đã gửi tính từ khi card mạng được bật. Số liệu là của riêng máy này, không phải của cả mạng.', 'Received and sent count from when the interface came up. They belong to this computer, not to the whole network.')));
+  };
+  return { leave: live.leave };
+};
+
+// --- Devices -----------------------------------------------------------------------
+
+const nameCell = d => h('span', h('span.name', d.name), h('span.soft.small', d.ip));
+const commonPorts = '21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 554, 587, 631, 993, 1433, 1883, 3306, 3389, 5000, 5432, 5900, 6379, 8000, 8080, 8443, 9100';
+
+function editDevice(device) {
+  const d = device || { id: '', name: '', ip: '', ports: [], notes: '', enabled: true };
+  const name = h('input', { required: true, maxlength: '100', value: d.name }), ip = h('input', { required: true, inputmode: 'decimal', placeholder: '192.168.1.10', value: d.ip });
+  const ports = h('input', { placeholder: '22, 80, 443', value: d.ports.join(', ') }), notes = h('input', { maxlength: '500', value: d.notes });
+  const enabled = h('input', { type: 'checkbox', checked: d.enabled }), error = h('p.error', { role: 'alert' });
+  const find = h('button', { type: 'button', onclick: () => doing(find, async () => {
+    find.textContent = t('Đang tìm…', 'Looking…');
+    try {
+      const open = (await act('tool', { kind: 'ports', target: ip.value, ports: commonPorts })).ports.filter(p => p.status === 'RESPONDING').map(p => p.port);
+      if (open.length) ports.value = open.join(', ');
+      error.textContent = open.length ? '' : t('Không thấy cổng phổ biến nào mở.', 'No common port is open.');
+    } catch (e) { error.textContent = e.message; } finally { find.textContent = t('Tìm cổng đang mở', 'Find open ports'); }
+  }) }, t('Tìm cổng đang mở', 'Find open ports'));
+  const save = h('button.main', t('Lưu thiết bị', 'Save device'));
+  openDialog(h('form', { onsubmit: async e => {
+    e.preventDefault();
+    save.disabled = true;
+    try {
+      await act('device', { id: d.id, name: name.value.trim(), ip: ip.value.trim(), ports: ports.value, notes: notes.value, enabled: enabled.checked ? 1 : 0 });
+      dialog.close();
+      toast(t('Đã lưu thiết bị.', 'Device saved.'));
+      refreshState();
+    } catch (x) { error.textContent = x.message; } finally { save.disabled = false; }
+  } }, h('h2', device ? t('Sửa thiết bị', 'Edit device') : t('Thêm thiết bị', 'Add device')),
+  h('div.pair', h('label.field', t('Tên', 'Name'), name), h('label.field', t('Địa chỉ IPv4', 'IPv4 address'), ip)),
+  h('div.form', h('label.field.grow', t('Cổng TCP cần theo dõi (không bắt buộc)', 'TCP ports to watch (optional)'), ports), find),
+  h('label.field', t('Ghi chú', 'Notes'), notes), h('label.tick', enabled, t('Giám sát thiết bị này', 'Monitor this device')), error,
+  h('div.actions.end', h('button', { type: 'button', onclick: () => dialog.close() }, t('Bỏ qua', 'Cancel')), save)));
+}
+const keep = (d, change) => act('device', Object.assign({ id: d.id, name: d.name, ip: d.ip, ports: d.ports.join(','), notes: d.notes, enabled: d.enabled ? 1 : 0 }, change));
+const removeDevices = ids => confirmThen(ids.length === 1 ? t('Xóa thiết bị này khỏi danh sách?', 'Remove this device from the list?') : t(`Xóa ${ids.length} thiết bị khỏi danh sách?`, `Remove ${ids.length} devices from the list?`),
+  () => doing(null, async () => { await act('device/delete', { ids: ids.join(',') }); toast(t('Đã xóa.', 'Removed.')); refreshState(); }), t('Xóa', 'Remove'));
+
+function openDevice(id) {
+  const facts = h('div'), host = h('div'), services = h('div'), title = h('div.head'), sli = h('div');
+  const chart = new Charts.TimeChart(host, { height: 200, floor: 5, gap: 400000, format: ms, missing: t('mất gói', 'lost'), label: t('Độ trễ theo thời gian', 'Latency over time') });
+  function paint() {
+    const d = state.devices.find(x => x.id === id);
+    if (!d) { dialog.close(); return; }
+    title.replaceChildren(h('h1', d.name), healthBadge(d.health));
+    facts.replaceChildren(h('p.soft', d.ip + (d.notes ? ', ' + d.notes : '')), h('dl.facts', [[t('Độ trễ', 'Latency'), ms(d.rtt)], [t('Trung bình', 'Mean'), ms(d.mean)], ['P95', ms(d.p95)], ['Jitter', ms(d.jitter)], [t('Mất gói', 'Loss'), d.loss === null ? '–' : digits(d.loss, 1) + '%'], [t('Thấy lần cuối', 'Last seen'), d.seen ? when(d.seen) : '–']].map(([a, b]) => h('div', h('dt', a), h('dd', b)))));
+    const [x, series] = latencySeries([d]);
+    chart.set(x, series, null, t('Chưa có lượt kiểm tra nào.', 'No check has run yet.'));
+    services.replaceChildren(d.services.length ? table([t('Cổng', 'Port'), t('Kết quả', 'Result'), { num: t('Thời gian kết nối', 'Connect time') }, ''], d.services.map(v => [String(v.port), h(`span.state.${v.status === 'RESPONDING' ? 'good' : v.status === 'ERROR' ? 'idle' : 'bad'}`, mark(v.status === 'RESPONDING' ? 'good' : v.status === 'ERROR' ? 'idle' : 'bad'), v.status === 'RESPONDING' ? t('Mở', 'Open') : say(v.status)), ms(v.rtt),
+      state.journal ? h('button', { onclick: e => doing(e.target, async () => { const r = await read('history', { target: d.ip, port: v.port }); sli.replaceChildren(h('h2', t(`Lịch sử 30 ngày, cổng ${v.port}`, `30-day history, port ${v.port}`)), h('pre', r.lines.join('\n'))); }) }, t('Lịch sử', 'History')) : ''])) : h('p.soft', t('Chưa theo dõi cổng nào. Bấm Sửa để thêm.', 'No ports watched. Choose Edit to add some.')));
+  }
+  openDialog(h('div.stack', title, facts, host, services, sli, h('div.actions',
+    h('button.own', { onclick: () => editDevice(state.devices.find(d => d.id === id)) }, t('Sửa', 'Edit')),
+    h('button.own', { onclick: e => doing(e.target, async () => { const d = state.devices.find(x => x.id === id); await keep(d, { enabled: d.enabled ? 0 : 1 }); await refreshState(); }) }, t('Bật hoặc tắt giám sát', 'Pause or resume')),
+    h('button.own', { onclick: () => { const d = state.devices.find(x => x.id === id); dialog.close(); toolTarget = d.ip; location.hash = 'tools'; } }, t('Chẩn đoán', 'Diagnose')),
+    h('button.risk.own', { onclick: () => removeDevices([id]) }, t('Xóa', 'Remove')), h('button', { onclick: () => dialog.close() }, t('Đóng', 'Close')))), () => { open = null; chart.destroy(); });
+  let open = paint;
+  paint();
+  const watch = setInterval(() => open ? paint() : clearInterval(watch), 2000);
+}
+async function scanDialog() {
+  await doing(null, refreshNetwork);
+  const scopes = network.interfaces.filter(i => i.scan);
+  const pick = h('select', scopes.map(i => h('option', { value: i.cidr }, `${i.cidr} (${state.platform === 'windows' ? i.ip : i.name}, ${i.hosts} ${t('địa chỉ', 'addresses')})`)));
+  if (network.scope) pick.value = network.scope;
+  const go = h('button.main', { onclick: () => doing(go, async () => { await act('discover', { cidr: pick.value }); dialog.close(); toast(t('Đang quét. Máy trả lời sẽ được thêm vào danh sách.', 'Scanning. Computers that answer are added to the list.')); refreshState(); }) }, t('Quét mạng', 'Scan network'));
+  openDialog(h('div.stack', h('h2', t('Quét mạng nội bộ', 'Scan the local network')), scopes.length ? [h('p.soft', t('Gửi một ping tới từng địa chỉ trong mạng. Chỉ quét mạng của bạn hoặc mạng bạn được phép kiểm tra.', 'Sends one ping to each address. Scan only your own network or one you may examine.')), h('label.field', t('Mạng', 'Network'), pick)]
+    : h('p', t('Không thấy mạng nội bộ nào có thể quét (tối đa 1024 địa chỉ).', 'No local network that can be scanned (at most 1024 addresses).')),
+  h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Bỏ qua', 'Cancel')), scopes.length ? go : null)));
+}
+pages.devices = root => {
+  let search = '', only = 'all', sort = 'ip', turn = 1;
+  const selected = new Set(), list = h('div');
+  const removal = h('button.risk', { hidden: true, onclick: () => removeDevices([...selected]) });
+  const find = h('input', { type: 'search', placeholder: t('Tìm tên, địa chỉ, cổng, ghi chú', 'Find name, address, port, notes'), 'aria-label': t('Tìm thiết bị', 'Find a device'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
+  const rank = { down: 0, error: 1, degraded: 2, online: 3, unknown: 4, off: 5 };
+  const order = { name: (a, b) => a.name.localeCompare(b.name), ip: (a, b) => byIp(a.ip, b.ip), health: (a, b) => rank[a.health] - rank[b.health], rtt: (a, b) => (a.rtt ?? 1e9) - (b.rtt ?? 1e9), loss: (a, b) => (a.loss ?? -1) - (b.loss ?? -1) };
+  const head = (id, text, num) => h(num ? 'th.num' : 'th', { 'aria-sort': sort === id ? (turn > 0 ? 'ascending' : 'descending') : null }, h('button', { onclick: () => { turn = sort === id ? -turn : 1; sort = id; paint(); } }, text + (sort === id ? (turn > 0 ? ' ▲' : ' ▼') : '')));
+  function paint() {
+    for (const id of selected) if (!state.devices.some(d => d.id === id)) selected.delete(id);
+    const shown = state.devices.filter(d => (only === 'all' || (only === 'trouble' ? ['down', 'degraded', 'error'].includes(d.health) : d.health === only)) && (!search || [d.name, d.ip, d.notes, d.ports.join(' ')].join(' ').toLowerCase().includes(search))).sort((a, b) => order[sort](a, b) * turn);
+    removal.hidden = !selected.size;
+    removal.textContent = t(`Xóa ${selected.size} đã chọn`, `Remove ${selected.size} selected`);
+    const all = h('input', { type: 'checkbox', 'aria-label': t('Chọn tất cả', 'Select all'), checked: shown.length > 0 && shown.every(d => selected.has(d.id)), onchange: () => { shown.forEach(d => all.checked ? selected.add(d.id) : selected.delete(d.id)); paint(); } });
+    list.replaceChildren(shown.length ? table([h('th.own', all), head('ip', t('Thiết bị', 'Device')), head('health', t('Trạng thái', 'State')), head('rtt', t('Độ trễ', 'Latency'), true), h('th', t('Gần đây', 'Recent')), head('loss', t('Mất gói', 'Loss'), true), h('th', t('Cổng', 'Ports')), h('th', '')],
+      shown.map(d => [h('td.own', { onclick: e => e.stopPropagation() }, h('input', { type: 'checkbox', checked: selected.has(d.id), 'aria-label': t('Chọn ', 'Select ') + d.name, onchange: e => { e.target.checked ? selected.add(d.id) : selected.delete(d.id); paint(); } })),
+        nameCell(d), healthBadge(d.health), h('td.num', ms(d.rtt)), h('td', { title: t('Các lượt ping gần nhất; vạch đỏ là mất gói', 'Latest pings; a red bar is a lost one') }, Charts.spark(d.history.slice(-40).map(p => p[1]))), h('td.num', d.loss === null ? '–' : digits(d.loss, 0) + '%'),
+        h('div.chips', d.services.length ? d.services.map(serviceChip) : d.ports.map(p => h('span.chip.idle', mark('idle'), String(p)))), h('td.num', h('button', { onclick: e => { e.stopPropagation(); openDevice(d.id); } }, t('Chi tiết', 'Details')))]), i => ({ class: 'open', onclick: () => openDevice(shown[i].id) }))
+      : empty(state.devices.length ? t('Không có thiết bị nào khớp bộ lọc.', 'No device matches the filter.') : t('Danh sách trống. Bấm Quét mạng để tìm máy trong mạng, hoặc Thêm thiết bị để nhập tay.', 'The list is empty. Scan the network to find computers, or add a device by hand.')));
+  }
+  root.append(h('div.head', h('h1', t('Thiết bị', 'Devices')), removal, h('a.button.own', { href: '/api/export?name=devices' }, t('Tải CSV', 'Download CSV')), h('button.own', { onclick: scanDialog }, t('Quét mạng', 'Scan network')), h('button.main.own', { onclick: () => editDevice() }, t('Thêm thiết bị', 'Add device'))),
+    panel(null, null, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['online', healthText('online')], ['trouble', t('Có vấn đề', 'Trouble')], ['off', healthText('off')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), list));
+  return { state: paint };
+};
+
+// --- Alerts ------------------------------------------------------------------------
+
+pages.alerts = root => {
+  let only = 'all';
+  const list = h('div');
+  const notify = h('input', { type: 'checkbox', checked: store.get('notify', '0') === '1' && 'Notification' in window && Notification.permission === 'granted', onchange: async () => {
+    if (notify.checked && 'Notification' in window && await Notification.requestPermission() !== 'granted') { notify.checked = false; toast(t('Trình duyệt đang chặn thông báo cho trang này.', 'The browser blocks notifications for this page.'), true); }
+    store.set('notify', notify.checked ? '1' : '0');
+  } });
+  const clear = h('button.own', { onclick: () => doing(clear, async () => { await act('alerts/clear'); refreshState(); }) }, t('Xóa cảnh báo đã xong', 'Clear resolved'));
+  const paint = () => {
+    const shown = state.alerts.filter(a => only === 'all' || a.active);
+    clear.disabled = !state.alerts.some(a => !a.active);
+    list.replaceChildren(shown.length ? table([t('Trạng thái', 'State'), t('Thiết bị', 'Device'), t('Nội dung', 'What happened'), t('Thời điểm', 'Time')], shown.map(a => [h(`span.state.${a.active ? 'bad' : 'good'}`, mark(a.active ? 'bad' : 'good'), a.active ? t('Đang xảy ra', 'Open') : t('Đã hồi phục', 'Resolved')), h('span', h('span.name', deviceName(a.ip)), h('span.soft.small', a.ip)), say(a.message), when(a.time)]))
+      : empty(t('Không có cảnh báo. Eye Horus báo khi một thiết bị mất phản hồi, hoặc trễ trên 200 ms, ba lần liên tiếp.', 'No alerts. Eye Horus warns when a device misses three checks in a row, or stays above 200 ms.')));
+  };
+  root.append(h('div.head', h('h1', t('Cảnh báo', 'Alerts')), h('a.button.own', { href: '/api/export?name=events' }, t('Tải CSV', 'Download CSV')), clear),
+    panel(null, null, h('div.form', segments([['all', t('Tất cả', 'All')], ['active', t('Đang xảy ra', 'Open')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter')), h('label.tick', notify, t('Hiện thông báo trên màn hình', 'Show desktop notifications'))), list));
+  return { state: paint };
+};
+
+// --- Network map -------------------------------------------------------------------
+
+pages.map = root => {
+  let links = [], nodes = [], moved = JSON.parse(store.get('map', '{}')), snmp = false;
+  const canvas = h('div'), cables = h('div'), job = h('p.soft');
+  const listenTo = h('select', { 'aria-label': t('Card mạng dây', 'Wired interface') }), listen = h('button.main', { onclick: () => doing(listen, async () => { await act('capture', { interface: listenTo.value, seconds: 65, discovery: 1 }); watch(); }) }, t('Nghe switch 65 giây', 'Listen for 65 seconds'));
+  const switchIp = h('input', { placeholder: '192.168.1.2', inputmode: 'decimal' }), version = h('select', h('option', { value: '3' }, 'SNMPv3'), h('option', { value: '2c' }, 'SNMPv2c'));
+  const ask = h('button', { onclick: () => doing(ask, async () => { const r = await act('topology/snmp', { target: switchIp.value, version: version.value }); toast(t(`${r.name}: ${r.links} thiết bị nối vào.`, `${r.name}: ${r.links} neighbours.`)); await load(); }) }, t('Đọc switch', 'Read switch'));
+  let timer = null, alive = true;
+  function build() {
+    const gateway = (network.routes.find(r => r.network === '0.0.0.0/0' && r.gateway) || {}).gateway;
+    const own = new Set(network.interfaces.map(i => i.ip));
+    const device = ip => state.devices.find(d => d.ip === ip);
+    nodes = [];
+    const edges = [];
+    const add = (id, tier, name, sub, extra) => { let n = nodes.find(x => x.id === id); if (!n) nodes.push(n = Object.assign({ id, tier, name, sub }, extra)); return n; };
+    const kindOf = d => d ? healths[d.health][0] : 'idle';
+    add('self', 2, network.host || t('Máy này', 'This computer'), [...own][0] || '', { self: true, kind: 'good' });
+    if (gateway) { const d = device(gateway); add(gateway, 1, d ? d.name : t('Cổng mạng', 'Gateway'), gateway, { device: d, kind: kindOf(d) }); edges.push(['self', gateway]); }
+    const outside = state.devices.filter(d => publicIp(d.ip));
+    if (gateway || outside.length) { add('net', 0, 'Internet', '', { kind: outside.some(d => d.health === 'online') ? 'good' : 'idle' }); edges.push([gateway || 'self', 'net']); }
+    for (const d of state.devices) {
+      if (d.ip === gateway || own.has(d.ip) || d.ip.startsWith('127.')) continue;
+      add(d.ip, publicIp(d.ip) ? -1 : 3, d.name, d.ip, { device: d, kind: kindOf(d) });
+      edges.push([d.ip, publicIp(d.ip) ? 'net' : gateway || 'self']);
+    }
+    for (const link of links) {
+      if (link.status === 'stale' || !link.remote.id) continue;
+      const end = (e, address) => e.id === 'host:' + network.host ? 'self' : address && nodes.some(n => n.id === address) ? address : (add(e.id, e.id.startsWith('host:') ? 3 : 1, e.name || e.id, address || '', { kind: 'idle' }), e.id);
+      edges.push([end(link.local), end(link.remote, link.address), `${link.local.port} – ${link.remote.port}`]);
+    }
+    return edges;
+  }
+  function draw() {
+    const edges = build(), W = 1180, perRow = 7, rows = [];
+    for (const tier of [-1, 0, 1, 2, 3]) { const own = nodes.filter(n => n.tier === tier); for (let i = 0; i < own.length; i += perRow) rows.push(own.slice(i, i + perRow)); }
+    rows.forEach((row, y) => row.forEach((n, x) => { n.x = W * (x + 1) / (row.length + 1); n.y = 42 + y * 104; if (moved[n.id]) [n.x, n.y] = moved[n.id]; }));
+    const H = Math.max(160, ...nodes.map(n => n.y + 42));
+    const svg = s('svg', { class: 'map', viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': t('Sơ đồ mạng', 'Network map') });
+    const lines = edges.map(([a, b, label]) => ({ a: nodes.find(n => n.id === a), b: nodes.find(n => n.id === b), label })).filter(e => e.a && e.b);
+    for (const e of lines) {
+      e.line = s('line', { class: e.label ? 'edge cable' : 'edge' });
+      svg.append(e.line);
+      if (e.label) { e.text = s('text', { class: 'sub', 'text-anchor': 'middle' }); e.text.textContent = e.label; svg.append(e.text); }
+    }
+    const place = () => {
+      for (const e of lines) {
+        for (const [k, v] of Object.entries({ x1: e.a.x, y1: e.a.y, x2: e.b.x, y2: e.b.y })) e.line.setAttribute(k, v);
+        if (e.text) { e.text.setAttribute('x', (e.a.x + e.b.x) / 2); e.text.setAttribute('y', (e.a.y + e.b.y) / 2 - 6); }
+      }
+      for (const n of nodes) n.g.setAttribute('transform', `translate(${n.x - 74} ${n.y - 24})`);
+    };
+    const cut = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+    for (const n of nodes) {
+      const name = s('text', { x: 28, y: n.sub ? 20 : 29 }), sub = s('text', { class: 'sub', x: 28, y: 37 }), full = s('title');
+      name.textContent = cut(n.name, 15);
+      sub.textContent = cut(n.sub, 17);
+      full.textContent = `${n.name} ${n.sub}` + (n.device ? ', ' + healthText(n.device.health) : '');
+      const dot = s('path', { class: n.kind, d: marks[n.kind], transform: 'translate(10 18)' });
+      n.g = s('g', { class: n.self ? 'node self' : 'node', tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
+      let start = null;
+      n.g.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY, n.x, n.y, false]; n.g.setPointerCapture(e.pointerId); });
+      n.g.addEventListener('pointermove', e => {
+        if (!start) return;
+        const zoom = W / svg.getBoundingClientRect().width, dx = (e.clientX - start[0]) * zoom, dy = (e.clientY - start[1]) * zoom;
+        if (Math.hypot(dx, dy) > 5) start[4] = true;
+        if (start[4]) { n.x = Math.max(76, Math.min(W - 76, start[2] + dx)); n.y = Math.max(26, Math.min(H - 26, start[3] + dy)); place(); }
+      });
+      n.g.addEventListener('pointerup', () => { if (!start) return; if (start[4]) { moved[n.id] = [n.x, n.y]; store.set('map', JSON.stringify(moved)); } else if (n.device) openDevice(n.device.id); start = null; });
+      n.g.addEventListener('keydown', e => { if (e.key === 'Enter' && n.device) openDevice(n.device.id); });
+      svg.append(n.g);
+    }
+    place();
+    canvas.replaceChildren(svg);
+  }
+  function drawCables() {
+    const status = { both: ['good', t('Hai đầu đều xác nhận', 'Both ends agree')], one: ['warn', t('Mới đọc một đầu', 'One end read')], multiple: ['warn', t('Nhiều thiết bị trên một cổng', 'Several on one port')], stale: ['idle', t('Cũ hơn 24 giờ', 'Older than 24 h')] };
+    const rows = links.filter(l => l.remote.id);
+    cables.replaceChildren(rows.length ? table([t('Từ', 'From'), t('Cổng', 'Port'), t('Tới', 'To'), t('Cổng', 'Port'), t('Nguồn', 'Source'), t('Độ tin cậy', 'Confidence'), t('Lúc', 'Seen')], rows.map(l => [l.local.name || l.local.id, l.local.port, h('span', h('span.name', l.remote.name || l.remote.id), h('span.soft.small', l.address)), l.remote.port, l.source.toUpperCase(), h(`span.state.${status[l.status][0]}`, mark(status[l.status][0]), status[l.status][1]), Charts.full(l.seen * 1000)]))
+      : empty(t('Chưa đọc được dây nào. Cắm dây mạng vào switch có bật LLDP hoặc CDP, rồi nghe switch hoặc đọc bằng SNMP ở trên.', 'No cables read yet. Connect to a switch with LLDP or CDP on, then listen or read it by SNMP above.')));
+  }
+  async function load() { const r = await read('topology'); links = r.links; snmp = r.snmp; if (alive) { draw(); drawCables(); ask.disabled = !snmp; } }
+  async function watch() {
+    clearTimeout(timer);
+    if (!alive) return;
+    const r = (await read('capture')).job;
+    if (r.running && r.discovery) {
+      job.textContent = t(`Đang nghe ${r.interface}, còn ${Math.max(0, Math.round(r.seconds - (Date.now() - r.startedMs) / 1000))} giây…`, `Listening on ${r.interface}, ${Math.max(0, Math.round(r.seconds - (Date.now() - r.startedMs) / 1000))} s left…`);
+      timer = setTimeout(watch, 1000);
+    } else if (r.started && r.discovery) {
+      job.textContent = r.error ? captureProblem(r.error) : r.links > 0 ? t(`Nghe thấy ${r.links} thiết bị.`, `Heard ${r.links} devices.`) : t('Không nghe thấy switch nào. Hãy dùng card mạng dây và kiểm tra LLDP hoặc CDP đã bật.', 'No switch heard. Use a wired interface and check that LLDP or CDP is on.');
+      await load();
+    }
+  }
+  root.append(h('div.head', h('h1', t('Sơ đồ mạng', 'Network map')), h('button', { onclick: () => { moved = {}; store.set('map', '{}'); draw(); } }, t('Sắp xếp lại', 'Reset layout'))),
+    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)')), canvas),
+    panel(t('Dây mạng vật lý', 'Physical cables'), null, h('div.form.own', h('label.field', t('Card mạng dây', 'Wired interface'), listenTo), listen, h('label.field', t('Hoặc địa chỉ switch', 'Or switch address'), switchIp), version, ask), job,
+      h('details.own', h('summary.soft', t('Tài khoản SNMP đặt ở đâu?', 'Where do SNMP credentials go?')), h('div.inside', h('p.soft', t('Eye Horus đọc các biến môi trường NETMON_SNMP_* khi khởi động, nên mật khẩu không đi qua trang này. Xem docs/FIELD_GUIDE_VI.md.', 'Eye Horus reads the NETMON_SNMP_* environment variables at start, so passwords never pass through this page. See docs/FIELD_GUIDE_VI.md.')))), cables));
+  doing(null, async () => {
+    if (guest) { await refreshNetwork(); await load(); return; }
+    const list = await read('capture', { list: 1 });
+    listenTo.replaceChildren(...list.interfaces.filter(i => i.mac).map(i => h('option', { value: i.name }, i.description || i.name)));
+    listen.disabled = !listenTo.options.length;
+    await refreshNetwork();
+    if ([...listenTo.options].some(o => o.value === network.main)) listenTo.value = network.main;
+    await load();
+    watch();
+  });
+  let last = '';
+  return { state() { const now = JSON.stringify(state.devices.map(d => [d.id, d.ip, d.name, d.health])); if (now !== last && network.interfaces.length) draw(); last = now; }, leave() { alive = false; clearTimeout(timer); } };
+};
+
+// --- Packets -----------------------------------------------------------------------
+
+const captureProblem = text => /permi|operation not|denied|root|administrator|cap_net/i.test(text)
+  ? state.platform === 'windows' ? t('Bắt gói cần quyền quản trị. Hãy mở mục "Eye Horus (Administrator)" trong Start menu.', 'Packet capture needs administrator rights. Open "Eye Horus (Administrator)" in the Start menu.')
+    : t('Bắt gói cần quyền root. Bấm Dừng Eye Horus, rồi mở lại bằng lệnh: sudo eye-horus', 'Packet capture needs root. Stop Eye Horus, then start it with: sudo eye-horus')
+  : say(text);
+pages.capture = root => {
+  const groups = ['TCP', 'UDP', 'ICMP', 'ARP', 'IPv6', t('Khác', 'Other')];
+  let timer = null, alive = true, wasRunning = false;
+  const pick = h('select'), seconds = h('select', [10, 30, 60, 300].map(n => h('option', { value: String(n) }, n < 60 ? t(`${n} giây`, `${n} s`) : t(`${n / 60} phút`, `${n / 60} min`))));
+  seconds.value = '30';
+  const promiscuous = h('input', { type: 'checkbox' }), save = h('input', { type: 'checkbox' });
+  const go = h('button.main', { onclick: () => doing(go, async () => { if (wasRunning) await act('capture/stop'); else await act('capture', { interface: pick.value, seconds: seconds.value, promiscuous: promiscuous.checked ? 1 : 0, save: save.checked ? 1 : 0 }); await load(); }) });
+  const problem = h('div'), facts = h('dl.facts'), host = h('div'), keys = h('div.keys', groups.map((g, i) => key(g, '--s' + (i + 1), true))), apps = h('div'), hosts = h('div'), talks = h('div'), files = h('div');
+  const chart = new Charts.TimeChart(host, { height: 240, mode: 'stack', floor: 125, format: rateText, label: t('Lưu lượng theo giao thức mỗi giây', 'Traffic per protocol and second') });
+  function paint(r) {
+    wasRunning = r.running;
+    go.textContent = r.running ? t('Dừng bắt gói', 'Stop capture') : t('Bắt đầu bắt gói', 'Start capture');
+    problem.replaceChildren(...(r.error ? [h('p.note.bad', captureProblem(r.error))] : r.running && state.platform === 'windows' && !r.frames ? [h('p.note', t('Windows giao kết quả khi lượt bắt kết thúc.', 'Windows hands over the result when the capture ends.'))] : []));
+    const shown = r.started && !r.discovery;
+    facts.replaceChildren(...[[t('Số gói', 'Packets'), digits(shown ? r.frames : 0, 0)], [t('Dung lượng', 'Volume'), sizeText(shown ? r.bytes : 0)], [t('Kết nối mới (SYN)', 'New connections (SYN)'), digits(shown ? r.syns : 0, 0)], [t('Kết nối bị ngắt (RST)', 'Resets (RST)'), digits(shown ? r.resets : 0, 0)], [t('Gói hỏng', 'Damaged'), digits(shown ? r.malformed : 0, 0)], [t('Bỏ sót', 'Missed'), shown && r.dropped >= 0 ? digits(r.dropped, 0) : '–']].map(([a, b]) => h('div', h('dt', a), h('dd', b))));
+    const x = shown ? r.series.map(p => p[0]) : [];
+    const end = x.length ? Math.max(x[x.length - 1], r.startedMs + 10000) : 0;
+    chart.set(x, groups.map((name, i) => ({ name, color: '--s' + (i + 1), values: x.map((_, k) => r.series[k][i + 1]) })), x.length ? [Math.min(x[0], r.startedMs), end] : null, r.running ? t('Đang chờ gói tin…', 'Waiting for packets…') : t('Chọn card mạng rồi bấm Bắt đầu bắt gói.', 'Choose an interface, then start the capture.'));
+    const label = { Unknown: t('Không nhận ra', 'Not recognised') };
+    const nothing = () => empty(t('Chưa có dữ liệu.', 'Nothing yet.'));
+    apps.replaceChildren(shown && r.apps.length ? bars(r.apps.sort((a, b) => b[2] - a[2]).map(a => ({ name: label[a[0]] || a[0], value: a[2], title: digits(a[1], 0) + t(' gói', ' packets') })), sizeText) : nothing());
+    hosts.replaceChildren(shown && r.hosts.length ? bars(r.hosts.map(a => ({ name: a[0], value: a[2], title: digits(a[1], 0) + t(' gói', ' packets') })), sizeText) : nothing());
+    talks.replaceChildren(shown && r.conversations.length ? table([t('Giữa hai máy', 'Between'), { num: t('Số gói', 'Packets') }, { num: t('Dung lượng', 'Volume') }], r.conversations.map(a => [a[0], digits(a[1], 0), sizeText(a[2])])) : nothing());
+  }
+  async function load(list) {
+    clearTimeout(timer);
+    try {
+      const before = wasRunning, r = await read('capture', list ? { list: 1 } : {});
+      if (!alive) return;
+      paint(r.job);
+      if (list) {
+        pick.replaceChildren(...r.interfaces.map(i => h('option', { value: i.name }, i.description || i.name)));
+        if (r.interfaces.some(i => i.name === network.main)) pick.value = network.main;
+        if (r.problem && !r.interfaces.length) problem.replaceChildren(h('p.note.bad', captureProblem(r.problem)));
+        go.disabled = !r.interfaces.length;
+        files.replaceChildren(r.files.length ? h('ul.list', r.files.map(f => h('li', h('span', Charts.full(Number(f.match(/\d+/)[0]) * 1000)), h('a.button', { href: '/api/captures/file?' + query({ name: f }) }, t('Tải PCAP', 'Download PCAP'))))) : empty(t('Chưa lưu lượt nào. Chọn "Lưu file PCAP" trước khi bắt.', 'Nothing saved. Tick "Save PCAP file" before a capture.')));
+      } else if (before && !r.job.running) { load(true); return; }
+      if (r.job.running) timer = setTimeout(load, 1000);
+    } catch (e) { if (alive) timer = setTimeout(load, 3000); }
+  }
+  root.append(h('div.head', h('h1', t('Bắt gói', 'Packets'))),
+    panel(null, null, h('div.form', h('label.field', t('Card mạng', 'Interface'), pick), h('label.field', t('Thời gian', 'Duration'), seconds), h('label.tick', save, t('Lưu file PCAP', 'Save PCAP file')), h('label.tick', promiscuous, t('Nhận cả gói gửi cho máy khác', 'Also packets for other computers')), go), problem, facts, keys, host,
+      h('p.soft.small', t('Eye Horus chỉ đọc phần đầu gói. Nội dung tin nhắn, mật khẩu không được đọc hay lưu. Chỉ dùng trên mạng của bạn hoặc mạng bạn được phép kiểm tra.', 'Eye Horus reads packet headers only. Messages and passwords are neither read nor stored. Use it only on networks you may examine.'))),
+    h('div.cols', panel(t('Ứng dụng', 'Applications'), null, apps), panel(t('Máy dùng nhiều nhất', 'Busiest addresses'), null, hosts)),
+    h('div.wide', panel(t('Cặp máy trao đổi nhiều nhất', 'Busiest conversations'), null, talks), panel(t('Lượt đã lưu', 'Saved captures'), null, files)));
+  doing(null, async () => { if (!network.main) await refreshNetwork(); await load(true); });
+  return { leave() { alive = false; clearTimeout(timer); chart.destroy(); } };
+};
+
+// --- Wi-Fi -------------------------------------------------------------------------
+
+pages.wifi = root => {
+  let band = 'all', data = null;
+  const adapters = h('div'), list = h('div'), channels = h('div'), note = h('p.soft');
+  const quality = n => n.rssi !== null ? Math.max(0, Math.min(100, (n.rssi + 100) * 2)) : n.signal;
+  const scan = h('button.main.own', { onclick: () => doing(scan, async () => { scan.textContent = t('Đang quét…', 'Scanning…'); try { await load(true); } finally { scan.textContent = t('Quét Wi-Fi', 'Scan Wi-Fi'); } }) }, t('Quét Wi-Fi', 'Scan Wi-Fi'));
+  function paint() {
+    const value = (v, unit) => v === null ? '–' : digits(v, 1) + unit;
+    adapters.replaceChildren(...(data.adapters.length ? data.adapters.map(a => panel(a.ssid || a.name, h(`span.state.${a.connected ? 'good' : 'idle'}`, mark(a.connected ? 'good' : 'idle'), a.connected ? t('Đã kết nối', 'Connected') : t('Chưa kết nối', 'Not connected')),
+      h('dl.facts', [[t('Tín hiệu', 'Signal'), value(a.rssi, ' dBm')], [t('Nhiễu', 'Noise'), value(a.noise, ' dBm')], ['SNR', a.rssi !== null && a.noise !== null ? a.rssi - a.noise + ' dB' : '–'], [t('Tần số', 'Frequency'), value(a.frequency, ' MHz')], [t('Tốc độ gửi', 'Send rate'), value(a.txRate, ' Mb/s')], [t('Tốc độ nhận', 'Receive rate'), value(a.rxRate, ' Mb/s')]].map(([x, y]) => h('div', h('dt', x), h('dd', y)))),
+      h('p.soft.small', [a.name, a.bssid, say(a.note)].filter(Boolean).join(', '))))
+      : [panel(null, null, empty(t('Máy này không có card Wi-Fi đọc được. Máy ảo thường không thấy card Wi-Fi của máy thật.', 'No readable Wi-Fi adapter here. A virtual machine usually does not see the real one.')))]));
+    const shown = data.networks.filter(n => band === 'all' || n.band === band);
+    list.replaceChildren(shown.length ? table([t('Tên mạng', 'Network'), t('Tín hiệu', 'Signal'), { num: 'dBm' }, t('Băng tần', 'Band'), { num: t('Kênh', 'Channel') }, 'BSSID'], shown.map(n => [h('span.name', n.ssid || t('(ẩn tên)', '(hidden)'), n.connected ? ' ✓' : ''), h('span.meter', h('i', { color: '--s1', width: (quality(n) || 0) * 1.2 + 'px' })), n.rssi === null ? '–' : String(n.rssi), n.band, String(n.channel || '–'), h('span.soft', n.bssid)]))
+      : empty(t('Chưa thấy mạng nào. Bấm Quét Wi-Fi để tìm.', 'No networks yet. Scan to look for some.')));
+    const use = new Map();
+    for (const n of shown) if (n.channel) { const id = `${n.band}|${n.channel}`; use.set(id, (use.get(id) || 0) + 1); }
+    const rows = [...use].map(([id, value]) => ({ id: id.split('|'), value })).sort((a, b) => a.id[0].localeCompare(b.id[0]) || a.id[1] - b.id[1]);
+    channels.replaceChildren(rows.length ? bars(rows.map(r => ({ name: t(`Kênh ${r.id[1]}, ${r.id[0]}`, `Channel ${r.id[1]}, ${r.id[0]}`), value: r.value })), v => String(v)) : empty(t('Chưa có dữ liệu.', 'Nothing yet.')));
+    note.textContent = say(data.note);
+  }
+  async function load(fresh) { data = await read('wifi', fresh ? { scan: 1 } : {}); if (root.contains(list)) paint(); }
+  root.append(h('div.head', h('h1', 'Wi-Fi'), segments([['all', t('Mọi băng tần', 'All bands')], ['2.4 GHz', '2.4 GHz'], ['5 GHz', '5 GHz'], ['6 GHz', '6 GHz']], band, v => { band = v; if (data) paint(); }, t('Băng tần', 'Band')), scan), adapters, note,
+    h('div.wide', panel(t('Mạng trong tầm sóng', 'Networks in range'), null, list), panel(t('Số mạng trên mỗi kênh', 'Networks per channel'), null, channels)));
+  doing(null, () => load(false));
+  const timer = setInterval(() => load(false).catch(() => {}), 10000);
+  return { leave() { clearInterval(timer); } };
+};
+
+// --- Diagnose ----------------------------------------------------------------------
+
+let toolTarget = '';
+pages.tools = root => {
+  let kind = 'ping';
+  const kinds = { ping: 'Ping', ports: t('Kiểm tra cổng', 'Check ports'), dns: 'DNS', trace: t('Dò đường', 'Trace'), route: t('Tuyến đi', 'Route'), mac: t('Địa chỉ MAC', 'MAC address') };
+  const about = { ping: t('Gửi bốn ping và đo thời gian trả lời.', 'Sends four pings and times the replies.'), ports: t('Thử kết nối tới từng cổng TCP. Chỉ dùng với máy của bạn hoặc máy bạn được phép kiểm tra.', 'Tries to connect to each TCP port. Use it only on computers you may examine.'), dns: t('Hỏi một máy chủ DNS về một tên miền.', 'Asks one DNS server about a name.'), trace: t('Tìm các chặng tới một máy trong mạng nội bộ.', 'Finds the hops to a computer on the local network.'), route: t('Cho biết gói tin tới địa chỉ này đi qua card và cổng mạng nào.', 'Shows which interface and gateway lead to this address.'), mac: t('Tìm địa chỉ phần cứng của một máy trong mạng nội bộ.', 'Finds the hardware address of a computer on the local network.') };
+  const target = h('input', { inputmode: 'decimal', value: toolTarget, placeholder: '192.168.1.1', list: 'known' }), known = h('datalist', { id: 'known' }, state.devices.map(d => h('option', { value: d.ip }, d.name)));
+  const ports = h('input', { value: commonPorts }), name = h('input', { value: 'example.com' });
+  const targetLabel = h('span'), portField = h('label.field.grow', t('Cổng', 'Ports'), ports), nameField = h('label.field.grow', t('Tên miền', 'Name'), name);
+  const explain = h('p.soft'), results = h('div.stack'), info = h('div.cols'), go = h('button.main');
+  function choose(next) {
+    kind = next;
+    explain.textContent = about[kind];
+    targetLabel.textContent = kind === 'dns' ? t('Máy chủ DNS', 'DNS server') : t('Địa chỉ IPv4', 'IPv4 address');
+    if (kind === 'dns' && (!target.value || target.value === toolTarget)) target.value = network.dns.find(a => !a.includes(':')) || '';
+    portField.hidden = kind !== 'ports';
+    nameField.hidden = kind !== 'dns';
+    go.textContent = { ping: 'Ping', ports: t('Kiểm tra cổng', 'Check ports'), dns: t('Hỏi DNS', 'Ask DNS'), trace: t('Dò đường', 'Trace'), route: t('Tìm tuyến', 'Find route'), mac: t('Tìm MAC', 'Find MAC') }[kind];
+  }
+  function result(r) {
+    if (r.replies) {
+      const good = r.replies.filter(x => x.rtt !== null && x.status === 'RESPONDING').map(x => x.rtt);
+      return [h('p', good.length ? t(`${good.length} trong 4 ping có trả lời, trung bình ${ms(good.reduce((a, b) => a + b, 0) / good.length)}.`, `${good.length} of 4 pings answered, ${ms(good.reduce((a, b) => a + b, 0) / good.length)} on average.`) : t('Không có trả lời. Máy có thể đang tắt hoặc chặn ping.', 'No reply. The computer may be off or block pings.')), h('div.chips', r.replies.map(x => h(`span.chip.${x.status === 'RESPONDING' ? 'good' : 'bad'}`, { title: x.detail }, mark(x.status === 'RESPONDING' ? 'good' : 'bad'), x.status === 'RESPONDING' ? ms(x.rtt) : say(x.status))))];
+    }
+    if (r.ports) {
+      const open = r.ports.filter(p => p.status === 'RESPONDING'), refused = r.ports.filter(p => p.status === 'REFUSED').length;
+      return [h('p', open.length ? t(`${open.length} cổng mở trong ${r.ports.length} cổng đã thử.`, `${open.length} of ${r.ports.length} ports are open.`) : t(`Không có cổng nào mở trong ${r.ports.length} cổng đã thử.`, `None of ${r.ports.length} ports is open.`), ' ', h('span.soft', t(`${refused} cổng đóng, còn lại không trả lời.`, `${refused} closed, the rest did not answer.`))), h('div.chips', open.map(serviceChip))];
+    }
+    return h('pre', r.lines.map(say).join('\n'));
+  }
+  go.addEventListener('click', e => { e.preventDefault(); run(); });
+  const run = () => doing(go, async () => {
+    const asked = { kind, target: target.value.trim(), ports: ports.value, name: name.value.trim() };
+    toolTarget = asked.target;
+    const title = `${kinds[kind]} ${kind === 'dns' ? asked.name + ' @ ' : ''}${asked.target}`;
+    const box = panel(title, h('span.soft.small', Charts.full(Date.now())), h('p.soft', t('Đang chạy…', 'Running…')));
+    results.prepend(box);
+    while (results.children.length > 10) results.lastChild.remove();
+    try { box.lastChild.replaceWith(h('div.stack', result(await act('tool', asked)))); } catch (x) { box.lastChild.replaceWith(h('p.error', x.message)); }
+  });
+  root.append(h('div.head', h('h1', t('Chẩn đoán', 'Diagnose'))), h('section.panel', segments(Object.entries(kinds), kind, choose, t('Công cụ', 'Tool')), explain,
+    h('form.form', { onsubmit: e => { e.preventDefault(); run(); } }, h('label.field.grow', targetLabel, target), known, nameField, portField, go)), results, info);
+  choose(kind);
+  doing(null, async () => {
+    await refreshNetwork();
+    const win = state.platform === 'windows';
+    info.replaceChildren(panel(t('Kết nối của máy này', 'Connections of this computer'), null, h('dl.facts.plain', [[t('Tên máy', 'Computer'), network.host], ...network.interfaces.map(i => [win ? t('Địa chỉ', 'Address') : i.name, i.cidr.split('/').length > 1 ? `${i.ip}/${i.cidr.split('/')[1]}` : i.ip]), [t('Cổng mạng', 'Gateway'), (network.routes.find(r => r.network === '0.0.0.0/0') || {}).gateway || '–'], ['DNS', network.dns.join(', ') || '–']].map(([a, b]) => h('div', h('dt', a), h('dd', b))))),
+      panel(t('Máy gần đây trong mạng nội bộ', 'Computers seen on the local network'), null, network.neighbors.length ? table([t('Địa chỉ', 'Address'), 'MAC', ''], [...network.neighbors].sort((a, b) => byIp(a.ip, b.ip)).slice(0, 100).map(n => [h('span', h('span.name', deviceName(n.ip)), deviceName(n.ip) === n.ip ? null : h('span.soft.small', n.ip)), h('span.soft', n.mac), state.devices.some(d => d.ip === n.ip) ? h('span.soft.small', t('Đã theo dõi', 'Watched')) : h('button', { onclick: () => editDevice({ id: '', name: n.ip, ip: n.ip, ports: [], notes: 'MAC ' + n.mac, enabled: true }) }, t('Theo dõi', 'Watch'))])) : empty(t('Chưa thấy máy nào. Quét mạng ở trang Thiết bị để tìm.', 'None yet. Scan the network on the Devices page.'))));
+  });
+  return {};
+};
+
+// --- Security assistant --------------------------------------------------------------
+
+pages.advisor = root => {
+  const body = h('div.stack');
+  const side = { observe: t('Quan sát', 'Observe'), defend: t('Phòng thủ', 'Defend'), assess: t('Tìm điểm yếu', 'Assess'), exploit: t('Tấn công thử (chỉ trong lab)', 'Exploit (lab only)') };
+  root.append(h('div.head', h('h1', t('Trợ lý bảo mật', 'Security assistant'))), h('p.note', t('Chỉ dùng trên hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử bằng văn bản. Trợ lý chỉ gợi ý, không tự chạy công cụ nào.', 'Use these only on systems you own or may test with written permission. The assistant suggests; it runs no tool by itself.')), body);
+  doing(null, async () => {
+    const data = await read('advisor');
+    const pickText = (o, name) => o[name + (lang === 'vi' ? 'Vi' : 'En')];
+    let only = 'all', search = '';
+    const tools = h('div'), count = h('span.soft.small');
+    const find = h('input', { type: 'search', placeholder: t('Tìm công cụ', 'Find a tool'), 'aria-label': t('Tìm công cụ', 'Find a tool'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
+    function paint() {
+      const shown = data.tools.filter(x => (only === 'all' || (only === 'installed' ? x.installed : x.side === only)) && (x.name + pickText(x, 'purpose')).toLowerCase().includes(search));
+      count.textContent = t(`${data.tools.filter(x => x.installed).length} trong ${data.tools.length} công cụ đã cài`, `${data.tools.filter(x => x.installed).length} of ${data.tools.length} tools installed`);
+      tools.replaceChildren(...shown.map(x => h('details', h('summary', h('b', x.name), ' ', h(`span.chip.${x.installed ? 'good' : 'idle'}`, mark(x.installed ? 'good' : 'idle'), x.installed ? t('Đã cài', 'Installed') : t('Chưa cài', 'Not installed')), ' ', h('span.soft.small', side[x.side])),
+        h('div.inside', h('p', pickText(x, 'purpose')), h('div.soft.small', t('Bắt đầu', 'Start with')), copyLine(x.command), !x.installed && x.install ? [h('div.soft.small', t('Cài đặt', 'Install')), copyLine(x.install)] : null, x.side === 'exploit' ? h('p.note', t('Cách phòng: ', 'Defence: '), pickText(x, 'defence')) : null, h('a', { href: x.link, target: '_blank', rel: 'noreferrer noopener' }, t('Tài liệu chính thức', 'Official manual'))))));
+      if (!shown.length) tools.replaceChildren(empty(t('Không có công cụ nào khớp.', 'No tool matches.')));
+    }
+    const question = h('textarea', { rows: '3', maxlength: '4000', 'aria-label': t('Câu hỏi', 'Question') }), reply = h('div');
+    const ask = h('button.main', { onclick: () => doing(ask, async () => { reply.replaceChildren(h('p.soft', t('Đang hỏi…', 'Asking…'))); try { reply.replaceChildren(h('pre', (await act('advisor/ask', { question: question.value })).answer)); } catch (e) { reply.replaceChildren(h('p.error', e.message)); } }) }, t('Hỏi AI', 'Ask AI'));
+    body.replaceChildren(
+      panel(t('Gợi ý theo mạng của bạn', 'Suggestions for your network'), h('span.soft.small', data.system), data.suggestions.length ? h('div', data.suggestions.map(x => h('div.advice', h('b', pickText(x, 'reason')), h('span', pickText(x, 'action')), x.command ? copyLine(x.command) : null, x.tool && !x.installed && x.install ? [h('span.soft.small', t(`${x.tool} chưa cài:`, `${x.tool} is not installed:`)), copyLine(x.install)] : null))) : empty(t('Chưa có gợi ý. Thêm cổng cần theo dõi cho thiết bị rồi kiểm tra một lượt.', 'No suggestions yet. Add ports to your devices and run a check.'))),
+      panel(t('Công cụ', 'Tools'), count, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['installed', t('Đã cài', 'Installed')], ['observe', side.observe], ['defend', side.defend], ['assess', side.assess], ['exploit', t('Tấn công thử', 'Exploit')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), tools),
+      panel(t('Hỏi AI', 'Ask AI'), null, data.ai ? [h('p.soft', t('Câu hỏi được gửi tới Claude cùng tên công cụ đã cài và số cổng đang mở, không kèm địa chỉ hay tên thiết bị.', 'The question goes to Claude with the names of installed tools and open port numbers, without addresses or device names.')), question, h('div', ask), reply]
+        : h('p.soft', data.aiBuilt ? t('Đang tắt. Để bật, đặt biến môi trường ANTHROPIC_API_KEY và EYE_HORUS_AI_MODEL rồi mở lại Eye Horus. Xem docs/TOOL_ASSISTANT_VI.md.', 'Off. To turn it on, set ANTHROPIC_API_KEY and EYE_HORUS_AI_MODEL and start Eye Horus again. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không có phần hỏi AI. Các gói cài sẵn có phần này.', 'This build has no AI part. The ready-made packages include it.'))));
+    paint();
+  });
+  return {};
+};
+
+// --- Online viewing -----------------------------------------------------------------
+
+const shareStates = {
+  off: ['idle', 'Đang tắt', 'Off'], starting: ['warn', 'Đang nối với Cloudflare…', 'Connecting to Cloudflare…'],
+  online: ['good', 'Đang online', 'Online'], ended: ['bad', 'cloudflared đã dừng', 'cloudflared stopped'],
+  service: ['warn', 'Đang chờ cloudflared trên máy này', 'Waiting for cloudflared on this computer'],
+};
+pages.online = root => {
+  let data = null, mode = null, forget = false;
+  const status = h('div.stack'), setup = h('div.stack'), people = h('div');
+  const hostname = h('input', { placeholder: 'eye.example.com', autocapitalize: 'none', spellcheck: 'false' });
+  const token = h('input', { type: 'password', autocomplete: 'off', placeholder: 'eyJ…' });
+  const person = h('input', { maxlength: 60, placeholder: t('Ví dụ: Minh', 'For example: Minh') });
+  const change = (button, name, values) => doing(button, async () => { await act('share/' + name, values); await load(); });
+  const link = text => h('a', { href: text, target: '_blank', rel: 'noopener noreferrer' }, text);
+  function paintStatus() {
+    const [kind, vi, en] = shareStates[data.state];
+    status.replaceChildren(h('div.head', h(`span.state.${kind}`, mark(kind), h('b', t(vi, en))),
+      data.state === 'off' ? null : h('button.risk', { onclick: e => change(e.target, 'stop') }, t('Tắt xem online', 'Turn off online viewing'))),
+    ...[data.url ? [copyLine(data.url), data.state === 'online' ? h('p.soft', t('Link mới có thể cần một phút mới mở được. Người mở link phải nhập mã mời.', 'A new link may need a minute before it opens. Whoever opens it has to enter an invitation code.')) : null] : null,
+      data.problem ? h('p.error', say(data.problem)) : null,
+      data.state !== 'off' && !data.guests.length ? h('p.note', t('Chưa mời ai nên chưa ai xem được, kể cả bạn. Hãy thêm người ở dưới.', 'Nobody is invited yet, so nobody can watch, not even you. Add people below.')) : null].flat().filter(Boolean));
+  }
+  const installHelp = () => {
+    const [where, command] = state.platform === 'windows' ? ['PowerShell', 'winget install --id Cloudflare.cloudflared'] : state.platform === 'macos' ? ['Terminal', 'brew install cloudflared']
+      : ['Terminal', 'curl -fLo /tmp/cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture).deb && sudo dpkg -i /tmp/cloudflared.deb'];
+    return h('div.note.stack', h('p', t(`Cần cài cloudflared, chương trình miễn phí của Cloudflare. Chạy lệnh này trong ${where}:`, `This needs cloudflared, a free program by Cloudflare. Run this in ${where}:`)), copyLine(command),
+      h('p.soft.small', t('Cài xong thì nút bên dưới dùng được. Hệ điều hành khác: ', 'The button below works once it is installed. Other systems: '), link('https://developers.cloudflare.com/tunnel/downloads/')));
+  };
+  const step = (...text) => h('li', ...text);
+  function paintSetup() {
+    const go = h('button.main', { disabled: !data.installed && !(mode === 'own' && !token.value.trim() && (!data.token || forget)), onclick: () => change(go, 'start', mode === 'own' ? { domain: 1, hostname: hostname.value, token: token.value, keep: forget ? 0 : 1 } : {}) },
+      data.state === 'off' ? t('Bật xem online', 'Turn on online viewing') : t('Tắt và bật lại', 'Turn off and on again'));
+    setup.replaceChildren(segments([['quick', t('Link tạm thời', 'Temporary link')], ['own', t('Tên miền của tôi', 'My own domain')]], mode, v => { mode = v; paintSetup(); }, t('Cách nối', 'Kind of address')),
+      data.installed ? '' : installHelp(),
+      ...(mode === 'quick' ? [h('p.soft', t('Không cần tài khoản hay tên miền. Mỗi lần bật, link đổi sang địa chỉ mới, và Cloudflare không cam kết link luôn chạy. Hợp để dùng thử hoặc xem trong lúc máy này đang mở.', 'Needs no account or domain. The link changes each time you turn it on, and Cloudflare does not promise that it stays up. Good for a try or for watching while this computer is on.'))]
+        : [h('p.soft', t('Địa chỉ cố định. Tên miền phải nằm trong tài khoản Cloudflare của bạn. Eye Horus tự bật lại phần này mỗi lần mở, cho đến khi bạn tắt.', 'An address that stays. The domain has to be in your Cloudflare account. Eye Horus turns this on again at each start until you turn it off.')),
+          h('ol.steps',
+            step(t('Mở ', 'Open '), link('https://dash.cloudflare.com/'), t(', vào Networking > Tunnels, bấm Create Tunnel, đặt tên rồi tạo.', ', go to Networking > Tunnels, choose Create Tunnel, name it and create it.')),
+            step(t('Cloudflare hiện một lệnh cài đặt. Không cần chạy lệnh đó: chép cả lệnh và dán vào ô Token bên dưới.', 'Cloudflare shows an install command. You need not run it: copy the whole command and paste it into Token below.')),
+            step(t('Trong tunnel, bấm Add route, chọn Published application. Hostname là địa chỉ bạn muốn, Service URL là:', 'In the tunnel, choose Add route and Published application. Hostname is the address you want, Service URL is:'), copyLine('http://127.0.0.1:' + data.port)),
+            step(t('Nhập địa chỉ đó vào đây rồi bấm bật.', 'Enter that address here and turn it on.'))),
+          h('div.pair', h('label.field', t('Địa chỉ', 'Address'), hostname), h('label.field', t('Token (trống nếu cloudflared đã chạy như dịch vụ)', 'Token (empty if cloudflared runs as a service)'), token)),
+          data.token && !forget ? h('p.soft.small', t('Máy này đã lưu token, để trống ô Token là dùng lại. ', 'This computer has stored the token; leave Token empty to use it again. '), h('button.link', { onclick: () => { forget = true; paintSetup(); } }, t('Không dùng token đó nữa', 'Stop using that token'))) : null]).filter(Boolean),
+      h('div.actions', go));
+  }
+  function paintPeople() {
+    people.replaceChildren(data.guests.length ? table([t('Người được mời', 'Invited'), t('Mã mời', 'Invitation code'), t('Xem lần cuối', 'Last viewed'), ''], data.guests.map(g => [h('span.name', g.name), h('code', g.code),
+      g.watching ? h('span.state.good', mark('good'), t('đang xem', 'watching')) : g.seen ? Charts.full(g.seen) : t('chưa xem lần nào', 'never'),
+      h('div.actions.end', h('button', { onclick: async e => { const text = (data.url ? data.url + '\n' : '') + t('Mã mời: ', 'Invitation code: ') + g.code; try { await navigator.clipboard.writeText(text); toast(t('Đã chép lời mời.', 'Invitation copied.')); } catch { toast(text); } } }, t('Chép lời mời', 'Copy invitation')),
+        h('button.risk', { onclick: () => confirmThen(t(`Thu hồi mã của ${g.name}? Người này không xem được nữa.`, `Withdraw the code of ${g.name}? They can no longer watch.`), () => change(null, 'remove', { code: g.code }), t('Thu hồi', 'Withdraw')) }, t('Thu hồi', 'Withdraw')))]))
+      : empty(t('Chưa mời ai.', 'Nobody invited yet.')));
+  }
+  const show = next => {
+    const before = data;
+    data = next;
+    if (mode === null) { mode = data.domain ? 'own' : 'quick'; hostname.value = data.hostname; }
+    const differs = pick => !before || JSON.stringify(pick(before)) !== JSON.stringify(pick(data));
+    if (differs(d => [d.state, d.url, d.problem, d.guests.length])) paintStatus();
+    if (differs(d => [d.state, d.installed, d.token])) paintSetup();
+    if (differs(d => [d.guests, d.url])) paintPeople();
+  };
+  const load = async () => { const next = await read('share'); if (root.contains(status)) show(next); };
+  token.addEventListener('input', () => { if (!data.installed) paintSetup(), token.focus(); });
+  root.append(h('div.head', h('h1', t('Xem online', 'Online viewing'))), panel(null, null, status),
+    panel(t('Người được mời', 'Invited people'), null, people, h('form.form', { onsubmit: e => { e.preventDefault(); change(e.submitter, 'invite', { name: person.value }).then(() => { person.value = ''; }); } }, h('label.field', t('Tên', 'Name'), person), h('button', t('Mời', 'Invite'))),
+      h('p.soft.small', t('Người được mời thấy lưu lượng, thiết bị, cảnh báo, sơ đồ mạng và Wi-Fi. Họ không quét, không bắt gói, không sửa được gì và không thấy ghi chú, file PCAP hay địa chỉ MAC của các máy.', 'Invited people see traffic, devices, alerts, the network map and Wi-Fi. They cannot scan, capture or change anything, and do not see notes, PCAP files or the MAC addresses of computers.'))),
+    panel(t('Cách nối với Cloudflare', 'How to connect to Cloudflare'), null, setup));
+  doing(null, load);
+  const timer = setInterval(() => load().catch(() => {}), 2000);
+  return { leave() { clearInterval(timer); } };
+};
+
+// --- Start -------------------------------------------------------------------------
+
+document.documentElement.dataset.theme = store.get('theme', matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+if (location.search) history.replaceState(null, '', '/' + location.hash);
+buildFrame();
+addEventListener('hashchange', () => { if (dialog.open) dialog.close(); openPage(); });
+(async () => {
+  await refreshState(true);
+  openPage();
+  const loop = async () => { if (!stopped || connected) await refreshState(); setTimeout(loop, connected ? beat : 3000); };
+  setTimeout(loop, beat);
+})();

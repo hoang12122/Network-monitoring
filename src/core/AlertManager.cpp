@@ -203,3 +203,11 @@ void AlertManager::clear() {
     records_.clear();
     failureCounts_.clear();
 }
+
+std::size_t AlertManager::removeResolved() {
+    const auto before = records_.size();
+    records_.erase(std::remove_if(records_.begin(), records_.end(),
+                                  [](const AlertRecord& record) { return !record.isActive(); }),
+                   records_.end());
+    return before - records_.size();
+}

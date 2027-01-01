@@ -263,6 +263,35 @@ std::string OperationsJournal::recordCounters(const std::string& dir, const std:
     return "SQLite unavailable";
 #endif
 }
+std::vector<CounterPoint> OperationsJournal::counterHistory(const std::string& dir,
+                                                            const std::string& name,
+                                                            std::uint64_t seconds) {
+    std::vector<CounterPoint> out;
+#if defined(NETMON_HAVE_SQLITE)
+    try {
+        Database db(dir);
+        const auto now = nowSeconds();
+        const auto span = static_cast<std::int64_t>(std::min<std::uint64_t>(seconds, 7776000U));
+        Statement s(db, "SELECT ts,duration_ms,rx,tx FROM interface_window WHERE interface=? AND "
+                        "ts>=? AND ts<=? ORDER BY ts LIMIT 50000");
+        s.text(1, name);
+        s.integer(2, now - span);
+        s.integer(3, now);
+        while (s.row()) {
+            out.push_back({s.value(0), static_cast<std::uint64_t>(s.value(1)),
+                           static_cast<std::uint64_t>(s.value(2)),
+                           static_cast<std::uint64_t>(s.value(3))});
+        }
+    } catch (const std::exception&) {
+        out.clear();
+    }
+#else
+    (void)dir;
+    (void)name;
+    (void)seconds;
+#endif
+    return out;
+}
 std::string OperationsJournal::recordTraffic(const std::string& dir, const std::string& name,
                                              const CaptureReport& report) {
 #if defined(NETMON_HAVE_SQLITE)

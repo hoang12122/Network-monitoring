@@ -1,0 +1,774 @@
+#include "eye_horus/WebConsole.h"
+#include "AiAssistant.h"
+#include "MacResolver.h"
+#include "NetworkDiagnostics.h"
+#include "NetworkOperations.h"
+#include "OperationsRuntime.h"
+#include "PingMonitor.h"
+#include "PortScanner.h"
+#include "TcpPortMonitor.h"
+#include "WifiTelemetry.h"
+#include "eye_horus/AdvisorReport.h"
+#include "eye_horus/Topology.h"
+
+#include <algorithm>
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <utility>
+
+namespace eyehorus {
+namespace {
+constexpr std::size_t kPortLimit = 128;
+
+unsigned number(const HttpRequest& request, const std::string& name, unsigned fallback,
+                unsigned low, unsigned high) {
+    const auto text = request.value(name);
+    if (text.empty())
+        return fallback;
+    unsigned result = 0;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), result);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || result < low ||
+        result > high)
+        throw std::invalid_argument(name + " must be a number from " + std::to_string(low) +
+                                    " to " + std::to_string(high));
+    return result;
+}
+std::vector<std::uint16_t> ports(const std::string& text) {
+    std::set<std::uint16_t> found;
+    for (std::size_t at = 0; at < text.size();) {
+        if (text[at] == ' ' || text[at] == ',' || text[at] == ';') {
+            ++at;
+            continue;
+        }
+        unsigned port = 0;
+        const auto parsed = std::from_chars(text.data() + at, text.data() + text.size(), port);
+        if (parsed.ec != std::errc{} || port == 0 || port > 65535)
+            throw std::invalid_argument("Ports are numbers from 1 to 65535, for example 22, 80");
+        found.insert(static_cast<std::uint16_t>(port));
+        at = static_cast<std::size_t>(parsed.ptr - text.data());
+    }
+    if (found.size() > kPortLimit)
+        throw std::invalid_argument("At most " + std::to_string(kPortLimit) + " ports");
+    return {found.begin(), found.end()};
+}
+std::string address(const HttpRequest& request) {
+    const auto text = request.value("target");
+    if (!NetworkDevice::isValidIPv4(text))
+        throw std::invalid_argument("Enter an IPv4 address, for example 192.168.1.1");
+    return text;
+}
+void writeLines(Json& json, const std::vector<std::string>& lines) {
+    json.key("lines").open('[');
+    for (const auto& line : lines)
+        json.value(line);
+    json.close(']');
+}
+void optionalNumber(Json& json, const std::string& name, double value) {
+    json.key(name);
+    if (value < 0)
+        json.null();
+    else
+        json.value(value);
+}
+// "capture-1767225600.pcap": made by CaptureJob, never a path.
+bool captureName(const std::string& name) {
+    const std::string front = "capture-", back = ".pcap";
+    return name.size() > front.size() + back.size() && name.size() < 64 &&
+           name.compare(0, front.size(), front) == 0 &&
+           name.compare(name.size() - back.size(), back.size(), back) == 0 &&
+           name.substr(front.size(), name.size() - front.size() - back.size())
+                   .find_first_not_of("0123456789") == std::string::npos;
+}
+std::string readFile(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::runtime_error("No such file");
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+void writeEnd(Json& json, const std::string& name, const LinkEnd& end) {
+    json.key(name).open('{').field("id", end.id).field("name", end.name).field("port", end.port);
+    json.field("description", end.description).close('}');
+}
+} // namespace
+
+std::string WebConsole::makeKey() {
+    std::random_device random;
+    const char* digits = "0123456789abcdef";
+    std::string key;
+    while (key.size() < 32)
+        key += digits[random() & 15U];
+    return key;
+}
+WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std::string key)
+    : controller_(controller), traffic_(traffic), capture_(controller.getDataDir()),
+      key_(std::move(key)), share_(controller.getDataDir(), [this](const HttpRequest& request) {
+          return guestView(request);
+      }) {
+    registerReads();
+    registerActions();
+    controller_.setOnStateChanged([this] {
+        ++revision_;
+        changed_ = true;
+    });
+}
+WebConsole::~WebConsole() {
+    scheduler_.stop();
+    controller_.setOnStateChanged(nullptr);
+}
+
+// --- Access ---
+
+bool WebConsole::authorised(const HttpRequest& request) const {
+    const auto given = request.values.count("key")
+                           ? request.value("key")
+                           : request.cookie("eye_horus_" + std::to_string(port_));
+    if (given.size() != key_.size())
+        return false;
+    unsigned difference = 0;
+    for (std::size_t i = 0; i < key_.size(); ++i)
+        difference |= static_cast<unsigned char>(given[i]) ^ static_cast<unsigned char>(key_[i]);
+    return difference == 0;
+}
+std::string WebConsole::makeTicket() {
+    const std::lock_guard<std::mutex> lock(ticketMutex_);
+    const auto now = Clock::now();
+    for (auto it = tickets_.begin(); it != tickets_.end();)
+        it = it->second < now ? tickets_.erase(it) : std::next(it);
+    auto ticket = makeKey();
+    tickets_[ticket] = now + std::chrono::minutes(1);
+    return ticket;
+}
+bool WebConsole::takeTicket(const std::string& ticket) {
+    const std::lock_guard<std::mutex> lock(ticketMutex_);
+    const auto it = tickets_.find(ticket);
+    const bool good = it != tickets_.end() && it->second >= Clock::now();
+    if (it != tickets_.end())
+        tickets_.erase(it);
+    return good;
+}
+bool WebConsole::watched(bool followed) const {
+    const auto last = Clock::time_point(Clock::duration(asked_.load()));
+    return Clock::now() - last < std::chrono::seconds(followed && !second_ ? 10 : 90);
+}
+HttpResponse WebConsole::page(const HttpRequest& request) {
+    HttpResponse response;
+    const auto* asset = findWebAsset(request.path == "/" ? "/index.html" : request.path);
+    if (!asset) {
+        response.status = 404;
+        response.body = "{\"error\":\"Not found\"}";
+        return response;
+    }
+    response.type = asset->type;
+    if (request.path == "/") {
+        if (!authorised(request) && !takeTicket(request.value("open"))) {
+            response.status = 403;
+            response.type = "text/html; charset=utf-8";
+            response.body =
+                "<!doctype html><meta charset=utf-8><title>Eye Horus</title><p>Hãy mở địa chỉ đầy "
+                "đủ mà Eye Horus in ra trong cửa sổ dòng lệnh, hoặc mở lại chương trình."
+                "<p lang=en>Open the full address printed in the Eye Horus terminal window, or "
+                "start the program again.";
+            return response;
+        }
+        response.headers.emplace_back("Set-Cookie", "eye_horus_" + std::to_string(port_) + "=" +
+                                                        key_ +
+                                                        "; Path=/; HttpOnly; SameSite=Strict");
+        response.headers.emplace_back(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src "
+            "'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+            "frame-ancestors 'none'");
+    }
+    response.body.assign(reinterpret_cast<const char*>(asset->bytes), asset->size);
+    return response;
+}
+HttpResponse WebConsole::handle(const HttpRequest& request) {
+    HttpResponse response;
+    const auto refuse = [&](int status, const char* text) {
+        response.status = status;
+        response.body = Json().open('{').field("error", text).close('}').text();
+        return response;
+    };
+    const auto port = std::to_string(port_);
+    const auto host = request.header("host");
+    // Another name here means a foreign site resolved to 127.0.0.1 (DNS rebinding).
+    if (host != "127.0.0.1:" + port && host != "localhost:" + port)
+        return refuse(403, "Wrong host name");
+    const bool get = request.method == "GET";
+    if (!get && request.method != "POST")
+        return refuse(405, "Method not allowed");
+    if (request.path.rfind("/api/", 0) != 0)
+        return get ? page(request) : refuse(405, "Method not allowed");
+    if (!authorised(request))
+        return refuse(403, "This page belongs to an earlier run; open Eye Horus again");
+    asked_ = Clock::now().time_since_epoch().count();
+    const auto name = request.path.substr(5);
+    if (get && (name == "export" || name == "captures/file"))
+        return download(request);
+    if (!get) {
+        // Other sites cannot add this header without permission, which is never given.
+        const auto origin = request.header("origin");
+        if (request.header("x-eye-horus") != "1" || (!origin.empty() && origin != "http://" + host))
+            return refuse(403, "Request did not come from Eye Horus");
+    }
+    const auto& table = get ? reads_ : actions_;
+    const auto action = table.find(name);
+    if (action == table.end())
+        return refuse(404, "Not found");
+    Json json;
+    json.open('{');
+    action->second(request, json);
+    response.body = json.close('}').text();
+    return response;
+}
+HttpResponse WebConsole::download(const HttpRequest& request) {
+    HttpResponse response;
+    const std::filesystem::path data(controller_.getDataDir());
+    std::string name = request.value("name");
+    if (request.path == "/api/export") {
+        if (name != "devices" && name != "probes" && name != "events")
+            throw std::invalid_argument("Unknown table");
+        save();
+        name += ".csv";
+        response.type = "text/csv; charset=utf-8";
+        response.body = readFile(data / name);
+    } else {
+        if (!captureName(name))
+            throw std::invalid_argument("Unknown capture");
+        response.type = "application/vnd.tcpdump.pcap";
+        response.body = readFile(data / "captures" / name);
+    }
+    response.headers.emplace_back("Content-Disposition", "attachment; filename=\"" + name + "\"");
+    return response;
+}
+
+// --- Background work ---
+
+void WebConsole::setMonitoring(bool on, unsigned seconds) {
+    const std::lock_guard<std::mutex> lock(schedulerMutex_);
+    scheduler_.stop();
+    interval_ = seconds;
+    if (on)
+        scheduler_.start(std::chrono::seconds(seconds), [this] {
+            const auto snapshot = controller_.getSnapshot();
+            const auto& devices = snapshot.getDevices();
+            if (!controller_.isOperationRunning() &&
+                std::any_of(devices.begin(), devices.end(),
+                            [](const NetworkDevice& device) { return device.isEnabled(); }))
+                controller_.startProbeCycle();
+        });
+    ++revision_;
+}
+void WebConsole::save() {
+    controller_.saveAllData();
+    changed_ = false;
+    saved_ = std::chrono::steady_clock::now();
+}
+void WebConsole::saveWhenDue() {
+    if (changed_ && !controller_.isOperationRunning() &&
+        std::chrono::steady_clock::now() - saved_ > std::chrono::minutes(1))
+        save();
+}
+
+// --- What the page reads ---
+
+HttpResponse WebConsole::guestView(const HttpRequest& request) const {
+    static const std::set<std::string> shown{"state", "traffic",  "network",
+                                             "wifi",  "topology", "history"};
+    HttpResponse response;
+    const auto name = request.path.substr(5);
+    if (request.method != "GET" || !shown.count(name)) {
+        response.status = 403;
+        response.body = "{\"error\":\"View only\"}";
+        return response;
+    }
+    auto asked = request;
+    asked.values["guest"] = "1";
+    asked.values.erase("scan"); // a new Wi-Fi scan is an action
+    Json json;
+    json.open('{');
+    reads_.at(name)(asked, json);
+    response.body = json.close('}').text();
+    return response;
+}
+
+void WebConsole::registerReads() {
+    reads_["ping"] = [](const HttpRequest&, Json& json) { json.field("app", "eye-horus"); };
+    // For a second start of the program, which opens this interface instead of its own.
+    reads_["ticket"] = [this](const HttpRequest&, Json& json) {
+        second_ = true;
+        json.field("ticket", makeTicket());
+    };
+    reads_["share"] = [this](const HttpRequest&, Json& json) { share_.write(json); };
+    reads_["state"] = [this](const HttpRequest& r, Json& json) { writeState(r, json); };
+    reads_["traffic"] = [this](const HttpRequest& r, Json& json) { writeTraffic(r, json); };
+    reads_["network"] = [this](const HttpRequest& r, Json& json) { writeNetwork(r, json); };
+    reads_["wifi"] = [this](const HttpRequest& r, Json& json) { writeWifi(r, json); };
+    reads_["topology"] = [this](const HttpRequest& r, Json& json) { writeTopology(r, json); };
+    reads_["advisor"] = [this](const HttpRequest& r, Json& json) { writeAdvisor(r, json); };
+    reads_["capture"] = [this](const HttpRequest& r, Json& json) { writeCaptures(r, json); };
+    reads_["history"] = [this](const HttpRequest& r, Json& json) {
+        const auto port = static_cast<std::uint16_t>(number(r, "port", 0, 1, 65535));
+        writeLines(json,
+                   netops::OperationsJournal::report(controller_.getDataDir(), address(r), {port}));
+    };
+}
+void WebConsole::writeState(const HttpRequest& request, Json& json) const {
+    const auto revision = revision_.load();
+    json.field("revision", revision);
+    if (request.value("revision") == std::to_string(revision))
+        return; // nothing new since the page last asked
+    const auto snapshot = controller_.getSnapshot();
+    const auto& stats = snapshot.getStats();
+#if defined(_WIN32)
+    json.field("platform", "windows");
+#elif defined(__APPLE__)
+    json.field("platform", "macos");
+#else
+    json.field("platform", "linux");
+#endif
+    const bool guest = request.value("guest") == "1";
+    json.field("dataDir", guest ? std::string() : controller_.getDataDir());
+    json.field("journal", netops::OperationsJournal::supported());
+    json.field("busy", snapshot.isScanning())
+        .field("message", guest ? std::string() : snapshot.getStatusMessage());
+    json.field("subnet", snapshot.getActiveSubnet());
+    json.field("monitoring", scheduler_.running()).field("interval", interval_.load());
+    json.field("online", stats.getOnlineCount()).field("offline", stats.getOfflineCount());
+    optionalNumber(json, "meanRtt", stats.getMeanRttMs());
+    json.field("responseRate", stats.getResponseRatePercent());
+
+    std::map<std::string, std::vector<ProbeResult>> history;
+    for (const auto& probe : snapshot.getRecentProbes())
+        history[probe.getIpAddress()].push_back(probe);
+    const auto& devices = snapshot.getDevices();
+    const std::size_t points = devices.size() <= 24 ? 120 : 30;
+    json.key("devices").open('[');
+    for (const auto& device : devices) {
+        const auto& own = history[device.getIpv4()];
+        const auto health = nethealth::HealthEvaluator::evaluate(
+            device.getIpv4(), device.isEnabled(), device.getPorts(), own);
+        json.open('{').field("id", device.getId()).field("name", device.getName());
+        json.field("ip", device.getIpv4()).field("enabled", device.isEnabled());
+        json.field("notes", guest ? std::string() : device.getNotes());
+        json.key("ports").open('[');
+        for (const auto port : device.getPorts())
+            json.value(port);
+        json.close(']');
+        static constexpr const char* names[] = {"online", "degraded", "down",
+                                                "error",  "unknown",  "off"};
+        json.field("health", names[static_cast<std::size_t>(health.status())]);
+        optionalNumber(json, "rtt", health.currentRtt());
+        optionalNumber(json, "mean", health.meanRtt());
+        optionalNumber(json, "min", health.minRtt());
+        optionalNumber(json, "max", health.maxRtt());
+        optionalNumber(json, "p95", health.p95Rtt());
+        optionalNumber(json, "jitter", health.jitter());
+        optionalNumber(json, "loss", health.validChecks() ? health.lossPercent() : -1.0);
+        json.field("checks", health.validChecks()).field("seen", health.lastSeen());
+        json.field("checked", health.lastCheck());
+        json.key("services").open('[');
+        for (const auto& service : health.services()) {
+            json.open('{').field("port", service.first);
+            json.field("status", probeStatusToString(service.second.getStatus()));
+            optionalNumber(json, "rtt", service.second.getRttMs());
+            json.close('}');
+        }
+        json.close(']').key("history").open('[');
+        std::vector<const ProbeResult*> pings;
+        for (const auto& probe : own)
+            if (probe.getProtocol() == Protocol::Icmp)
+                pings.push_back(&probe);
+        for (auto i = pings.size() > points ? pings.size() - points : 0; i < pings.size(); ++i) {
+            json.open('[').value(pings[i]->getTimestamp());
+            if (pings[i]->isResponding() && pings[i]->hasValidRtt())
+                json.value(pings[i]->getRttMs());
+            else
+                json.null();
+            json.close(']');
+        }
+        json.close(']').close('}');
+    }
+    json.close(']').key("alerts").open('[');
+    const auto& alerts = snapshot.getAlerts();
+    const std::size_t shown = std::min<std::size_t>(alerts.size(), 500);
+    for (auto it = alerts.rbegin(); it != alerts.rbegin() + static_cast<std::ptrdiff_t>(shown);
+         ++it)
+        json.open('{')
+            .field("ip", it->getIpAddress())
+            .field("message", it->getMessage())
+            .field("time", it->getTimestamp())
+            .field("active", it->isActive())
+            .close('}');
+    json.close(']');
+}
+void WebConsole::writeTraffic(const HttpRequest& request, Json& json) const {
+    const auto all = traffic_.interfaces();
+    json.key("interfaces").open('[');
+    for (const auto& item : all) {
+        json.open('{').field("name", item.total.name).field("label", item.total.label);
+        json.field("rx", item.now.rxBytes).field("tx", item.now.txBytes);
+        json.field("rxPackets", item.now.rxPackets).field("txPackets", item.now.txPackets);
+        json.field("rxTotal", item.sessionRx).field("txTotal", item.sessionTx);
+        json.field("rxSinceBoot", item.total.rx).field("txSinceBoot", item.total.tx);
+        json.field("errors", item.total.rxErrors + item.total.txErrors).close('}');
+    }
+    json.close(']').key("points").open('[');
+    const auto seconds = number(request, "seconds", 300, 60, 2592000);
+    for (const auto& p : traffic_.series(request.value("interface"), seconds))
+        json.open('[')
+            .value(p.unixMs)
+            .value(p.rxBytes)
+            .value(p.txBytes)
+            .value(p.rxPackets)
+            .value(p.txPackets)
+            .close(']');
+    json.close(']');
+}
+void WebConsole::writeNetwork(const HttpRequest& request, Json& json) const {
+    const auto env = netops::NetworkEnvironment::collect();
+    json.key("interfaces").open('[');
+    for (const auto& item : env.interfaces())
+        json.open('{')
+            .field("name", item.name())
+            .field("ip", item.ip())
+            .field("cidr", item.cidr().text())
+            .field("hosts", item.cidr().hostCount())
+            .field("scan", env.allowedDiscovery(item.cidr()))
+            .close('}');
+    json.close(']').key("routes").open('[');
+    for (const auto& route : env.routes())
+        json.open('{')
+            .field("interface", route.interfaceName())
+            .field("gateway", route.gateway())
+            .field("network", route.network().text())
+            .field("metric", route.metric())
+            .close('}');
+    json.close(']').key("dns").open('[');
+    for (const auto& server : env.dns())
+        json.value(server);
+    json.close(']').key("neighbors").open('[');
+    if (request.value("guest") != "1")
+        for (const auto& item : netops::NeighborInventory::collect())
+            json.open('{')
+                .field("ip", item.ip())
+                .field("mac", item.mac())
+                .field("interface", item.interfaceName())
+                .close('}');
+    json.close(']');
+    // The interface of the default route, by the name the traffic counters use.
+    std::string main;
+    unsigned best = ~0U;
+    for (const auto& route : env.routes())
+        if (route.network().prefix() == 0 && route.metric() < best) {
+            best = route.metric();
+            main = route.interfaceName();
+        }
+    if (main.rfind("ifIndex=", 0) == 0)
+        main = "ifindex:" + main.substr(8);
+    json.field("main", main).field("host", localHostEnd("", "").name);
+    const auto scope = env.automaticScope();
+    json.field("scope", scope ? scope->text() : "");
+}
+void WebConsole::writeWifi(const HttpRequest& request, Json& json) const {
+    const auto amount = [&](const char* name, int value) {
+        json.key(name);
+        if (value == -1)
+            json.null();
+        else
+            json.value(value);
+    };
+    const bool guest = request.value("guest") == "1";
+    json.field("backend", WifiTelemetry::backendName()).key("adapters").open('[');
+    for (const auto& s : WifiTelemetry::collect()) {
+        json.open('{').field("name", s.interfaceName()).field("connected", s.connected());
+        json.field("ssid", s.ssid()).field("bssid", guest ? "" : s.bssid()).field("note", s.note());
+        amount("signal", s.signalPercent());
+        amount("rssi", s.rssiDbm());
+        amount("noise", s.noiseDbm());
+        amount("frequency", s.frequencyMhz());
+        optionalNumber(json, "txRate", s.txRateMbps());
+        optionalNumber(json, "rxRate", s.rxRateMbps());
+        json.close('}');
+    }
+    const auto scan = WifiTelemetry::scan(request.value("scan") == "1");
+    json.close(']').field("fresh", scan.fresh).field("note", scan.note);
+    json.key("networks").open('[');
+    for (const auto& n : scan.networks) {
+        json.open('{')
+            .field("ssid", n.ssid)
+            .field("bssid", guest ? "" : n.bssid)
+            .field("band", n.band());
+        json.field("channel", n.channel()).field("connected", n.associated);
+        amount("rssi", n.rssiDbm.value_or(-1));
+        amount("signal", n.signalPercent.value_or(-1));
+        json.close('}');
+    }
+    json.close(']');
+}
+void WebConsole::writeTopology(const HttpRequest&, Json& json) const {
+    const auto now =
+        static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+                                       std::chrono::system_clock::now().time_since_epoch())
+                                       .count());
+    json.field("snmp", netops::nativeSnmpSupported()).key("links").open('[');
+    for (const auto& item : buildTopology(TopologyStore(controller_.getDataDir()).load(), now)) {
+        json.open('{');
+        writeEnd(json, "local", item.link.local);
+        writeEnd(json, "remote", item.link.remote);
+        static constexpr const char* names[] = {"both", "one", "multiple", "stale"};
+        json.field("address", item.link.address).field("source", item.link.source);
+        json.field("seen", item.link.observedAt);
+        json.field("status", names[static_cast<std::size_t>(item.status)]).close('}');
+    }
+    json.close(']');
+}
+AdvisorContext WebConsole::observed() const {
+    const auto snapshot = controller_.getSnapshot();
+    return advisorContext(snapshot.getRecentProbes(), snapshot.getAlerts());
+}
+void WebConsole::writeAdvisor(const HttpRequest&, Json& json) const {
+    const ToolAdvisor advisor;
+    json.field("system", advisor.system()).field("security", advisor.securitySystem());
+    json.field("ai", netops::AiAssistant::supported() && netops::AiAssistant::configured());
+    json.field("aiBuilt", netops::AiAssistant::supported());
+    json.key("suggestions").open('[');
+    for (const auto& item : advisor.suggest(observed())) {
+        const auto* tool = ToolAdvisor::find(item.tool);
+        json.open('{').field("reasonVi", item.reasonVi).field("reasonEn", item.reasonEn);
+        json.field("actionVi", item.actionVi).field("actionEn", item.actionEn);
+        json.field("tool", item.tool).field("command", item.command);
+        json.field("installed", item.installed);
+        json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
+    }
+    json.close(']').key("tools").open('[');
+    const auto& all = ToolAdvisor::catalog();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        static constexpr const char* sides[] = {"observe", "defend", "assess", "exploit"};
+        json.open('{').field("name", all[i].name).field("installed", advisor.installed(i));
+        json.field("side", sides[static_cast<std::size_t>(all[i].side)]);
+        json.field("purposeVi", all[i].purposeVi).field("purposeEn", all[i].purposeEn);
+        json.field("command", all[i].command).field("link", all[i].link);
+        json.field("defenceVi", all[i].defenceVi).field("defenceEn", all[i].defenceEn);
+        json.field("install", advisor.installCommand(all[i])).close('}');
+    }
+    json.close(']');
+}
+void WebConsole::writeCaptures(const HttpRequest& request, Json& json) const {
+    json.key("job");
+    capture_.write(json);
+    if (request.value("list") != "1")
+        return;
+    std::string problem;
+    json.key("interfaces").open('[');
+    for (const auto& item : netops::PacketTelemetry::describedInterfaces(&problem))
+        json.open('{')
+            .field("name", item.name)
+            .field("description", item.description)
+            .field("mac", item.mac)
+            .close('}');
+    json.close(']').field("problem", problem).key("files").open('[');
+    std::vector<std::string> files;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator
+             it(std::filesystem::path(controller_.getDataDir()) / "captures", ec),
+         end;
+         !ec && it != end; it.increment(ec))
+        if (captureName(it->path().filename().string()))
+            files.push_back(it->path().filename().string());
+    std::sort(files.rbegin(), files.rend());
+    for (const auto& file : files)
+        json.value(file);
+    json.close(']');
+}
+
+// --- What the page can do ---
+
+void WebConsole::registerActions() {
+    const auto ok = [](Json& json, bool done) { json.field("ok", done); };
+    actions_["monitor"] = [this, ok](const HttpRequest& r, Json& json) {
+        const auto seconds = number(r, "interval", interval_, 5, 3600);
+        setMonitoring(r.value("on") == "1", seconds);
+        ok(json, true);
+    };
+    actions_["probe"] = [this, ok](const HttpRequest&, Json& json) {
+        ok(json, controller_.startProbeCycle());
+    };
+    actions_["cancel"] = [this, ok](const HttpRequest&, Json& json) {
+        controller_.cancelActiveOperation();
+        ok(json, true);
+    };
+    actions_["discover"] = [this, ok](const HttpRequest& r, Json& json) {
+        const auto cidr = netops::Cidr::parse(r.value("cidr"));
+        if (!cidr || !netops::NetworkEnvironment::collect().allowedDiscovery(*cidr))
+            throw std::invalid_argument(
+                "Choose a network this computer is connected to, of at most 1024 addresses");
+        ok(json, controller_.startLanDiscovery(cidr->text()));
+    };
+    actions_["device"] = [this](const HttpRequest& r, Json& json) { saveDevice(r, json); };
+    actions_["device/delete"] = [this, ok](const HttpRequest& r, Json& json) {
+        bool all = true;
+        std::istringstream ids(r.value("ids"));
+        for (std::string id; std::getline(ids, id, ',');) {
+            HttpRequest one;
+            one.values["id"] = id;
+            all = controller_.removeDevice(static_cast<int>(number(one, "id", 0, 1, 1000000000))) &&
+                  all;
+        }
+        save();
+        ok(json, all);
+    };
+    actions_["alerts/clear"] = [this](const HttpRequest&, Json& json) {
+        json.field("removed", controller_.clearResolvedAlerts());
+        save();
+    };
+    actions_["capture"] = [this](const HttpRequest& r, Json& json) { startCapture(r, json); };
+    actions_["capture/stop"] = [this, ok](const HttpRequest&, Json& json) {
+        capture_.stop();
+        ok(json, true);
+    };
+    actions_["topology/snmp"] = [this](const HttpRequest& r, Json& json) {
+        const netops::SnmpProfile profile(address(r), r.value("version") == "3"
+                                                          ? netops::SnmpVersion::V3
+                                                          : netops::SnmpVersion::V2c);
+        std::string name;
+        const auto now =
+            static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+                                           std::chrono::system_clock::now().time_since_epoch())
+                                           .count());
+        const auto links =
+            linksFromLldpMib(netops::snmpWalk(profile, ".1.0.8802.1.1.2.1"), now, &name);
+        TopologyStore(controller_.getDataDir()).replaceDevice(links.front().local.id, links);
+        json.field("name", name)
+            .field("links", links.front().remote.id.empty() ? 0U : links.size());
+    };
+    actions_["tool"] = [this](const HttpRequest& r, Json& json) { runTool(r, json); };
+    actions_["advisor/ask"] = [this](const HttpRequest& r, Json& json) {
+        const auto question = r.value("question");
+        if (question.empty() || question.size() > 4000)
+            throw std::invalid_argument("Write a question of at most 4000 characters");
+        json.field("answer",
+                   netops::AiAssistant::ask(question, aiContext(ToolAdvisor(), observed())));
+    };
+    actions_["share/start"] = [this, ok](const HttpRequest& r, Json& json) {
+        if (r.value("domain") == "1")
+            share_.startDomain(r.value("hostname"), r.value("token"), r.value("keep") == "1");
+        else
+            share_.startTemporary();
+        ok(json, true);
+    };
+    actions_["share/stop"] = [this, ok](const HttpRequest&, Json& json) {
+        share_.stop();
+        ok(json, true);
+    };
+    actions_["share/invite"] = [this, ok](const HttpRequest& r, Json& json) {
+        share_.invite(r.value("name"));
+        ok(json, true);
+    };
+    actions_["share/remove"] = [this, ok](const HttpRequest& r, Json& json) {
+        share_.remove(r.value("code"));
+        ok(json, true);
+    };
+    actions_["quit"] = [this, ok](const HttpRequest&, Json& json) {
+        quit_ = true;
+        ok(json, true);
+    };
+}
+void WebConsole::saveDevice(const HttpRequest& request, Json& json) {
+    const auto name = request.value("name"), ip = request.value("ip");
+    const auto notes = request.value("notes");
+    const bool enabled = request.value("enabled", "1") == "1";
+    if (name.empty() || name.size() > 100 || notes.size() > 500)
+        throw std::invalid_argument("A device needs a name of at most 100 characters");
+    if (!NetworkDevice::isValidIPv4(ip))
+        throw std::invalid_argument("Enter an IPv4 address, for example 192.168.1.1");
+    const auto list = ports(request.value("ports"));
+    const auto id = static_cast<int>(number(request, "id", 0, 1, 1000000000));
+    if (id == 0)
+        json.field("id", controller_.addDevice(name, ip, list, enabled, notes).getId());
+    else if (controller_.updateDevice(id, name, ip, list, enabled, notes))
+        json.field("id", id);
+    else
+        throw std::runtime_error("The device no longer exists, or another one has this address");
+    save();
+}
+void WebConsole::startCapture(const HttpRequest& request, Json& json) {
+    CaptureJob::Request job;
+    job.interfaceName = request.value("interface");
+    job.seconds = number(request, "seconds", 30, 1, 300);
+    job.promiscuous = request.value("promiscuous") == "1";
+    job.discovery = request.value("discovery") == "1";
+    job.save = request.value("save") == "1";
+    capture_.start(job);
+    json.field("ok", true);
+}
+void WebConsole::runTool(const HttpRequest& request, Json& json) const {
+    const auto kind = request.value("kind");
+    const auto report = [&](const netops::DiagnosticResult& result) {
+        json.field("ok", result.ok());
+        writeLines(json, result.lines());
+    };
+    if (kind == "ping") {
+        const Target target(address(request), 0, Protocol::Icmp, 1000);
+        PingMonitor monitor;
+        json.key("replies").open('[');
+        for (int i = 0; i < 4; ++i) {
+            const auto result = monitor.check(target);
+            json.open('{').field("status", probeStatusToString(result.getStatus()));
+            optionalNumber(json, "rtt", result.getRttMs());
+            json.field("detail", result.getErrorDetail()).close('}');
+        }
+        json.close(']');
+    } else if (kind == "ports") {
+        const auto ip = address(request);
+        const auto devices = controller_.getSnapshot().getDevices();
+        const auto env = netops::NetworkEnvironment::collect();
+        if (!ToolAdvisor::localAddress(ip) &&
+            std::none_of(env.interfaces().begin(), env.interfaces().end(),
+                         [&](const auto& item) { return item.cidr().contains(ip); }) &&
+            std::none_of(devices.begin(), devices.end(),
+                         [&](const NetworkDevice& device) { return device.getIpv4() == ip; }))
+            throw std::invalid_argument(
+                "Ports are checked on local addresses and on devices in your list only");
+        const auto list = ports(request.value("ports"));
+        if (list.empty())
+            throw std::invalid_argument("Ports are numbers from 1 to 65535, for example 22, 80");
+        TcpPortMonitor monitor;
+        PortScanner scanner(monitor);
+        json.key("ports").open('[');
+        for (const auto& result : scanner.scanPorts(ip, list)) {
+            json.open('{').field("port", result.getPort());
+            json.field("status", probeStatusToString(result.getStatus()));
+            optionalNumber(json, "rtt", result.getRttMs());
+            json.close('}');
+        }
+        json.close(']');
+    } else if (kind == "dns") {
+        report(netops::NetworkDiagnostics::dnsCheck(address(request), request.value("name")));
+    } else if (kind == "trace") {
+        report(netops::NetworkDiagnostics::trace(address(request)));
+    } else if (kind == "mac") {
+        const auto result = MacResolver::resolve(address(request));
+        json.field("ok", result.found());
+        writeLines(json, {result.found() ? result.address() + " (" + result.source() + ")"
+                                         : result.message()});
+    } else if (kind == "route") {
+        const auto route = netops::NetworkEnvironment::collect().bestRoute(address(request));
+        json.field("ok", route.has_value());
+        if (route)
+            writeLines(json, {route->network().text() + " via " +
+                              (route->gateway().empty() ? "on-link" : route->gateway()) + " dev " +
+                              route->interfaceName()});
+        else
+            writeLines(json, {"No matching route"});
+    } else {
+        throw std::invalid_argument("Unknown tool");
+    }
+}
+} // namespace eyehorus

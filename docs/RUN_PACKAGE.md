@@ -8,18 +8,18 @@ Chương trình chạy được ngay, không cần cài thêm thư viện. Đây
 - Linux, bản giải nén: `./eye-horus.sh`.
 - Linux, bản `.deb` hoặc `.rpm`: gõ `eye-horus`, hoặc mở từ menu ứng dụng.
 
-Nhấn `S` để kiểm tra các thiết bị mẫu, `L` để đổi sang tiếng Việt, `Q` để thoát.
+Giao diện mở trong cửa sổ riêng nếu máy có Edge, Chrome, Chromium hoặc Brave, nếu không thì trong trình duyệt. Thêm `--browser` để luôn dùng trình duyệt, `--terminal` để dùng giao diện trong terminal. Hướng dẫn, gồm cách cho người khác xem online qua Cloudflare: `GUI_VI.md` trong thư mục tài liệu.
 
 ## Bắt gói và quét Wi-Fi
 
-- Windows: mở `eye-horus-admin.cmd` (Start menu: Eye Horus (Administrator)). Không cần Npcap.
-- Linux: thêm `sudo`, ví dụ `sudo eye_horus --field check`. Bản giải nén: `sudo ./bin/eye_horus --field check`.
+- Windows: mở `eye-horus-admin.cmd` (Start menu: Eye Horus (Administrator)). Không cần Npcap. Cần dòng lệnh có quyền quản trị: `eye-horus-admin.cmd --prompt`.
+- Linux: `sudo eye-horus`. Lệnh kiểm tra: `sudo eye_horus --field check`. Bản giải nén: `sudo ./bin/eye_horus --field check`.
 
 Hướng dẫn đầy đủ: `FIELD_GUIDE_VI.md` trong thư mục tài liệu.
 
 ## Trợ lý công cụ bảo mật
 
-Nhấn `O` trong giao diện, hoặc chạy `eye_horus --advisor tools`. Hướng dẫn: `TOOL_ASSISTANT_VI.md`.
+Mở trang Trợ lý bảo mật, nhấn `O` trong giao diện terminal, hoặc chạy `eye_horus --advisor tools`. Hướng dẫn: `TOOL_ASSISTANT_VI.md`.
 
 ## Dữ liệu
 
@@ -28,4 +28,4 @@ Nhấn `O` trong giao diện, hoặc chạy `eye_horus --advisor tools`. Hướn
 
 ## English
 
-Everything is built in; nothing else has to be installed. Open `eye-horus.cmd` (Windows), `./eye-horus.sh` (extracted Linux archive) or `eye-horus` (`.deb`, `.rpm`). Packet capture needs an administrator window on Windows and `sudo` on Linux. Licences of the built-in libraries are in `licenses`.
+Everything is built in; nothing else has to be installed. Open `eye-horus.cmd` (Windows), `./eye-horus.sh` (extracted Linux archive) or `eye-horus` (`.deb`, `.rpm`). The interface opens in a window of its own, or in the browser with `--browser`; `--terminal` keeps the old one. Packet capture needs an administrator window on Windows and `sudo` on Linux. Licences of the built-in libraries are in `licenses`.

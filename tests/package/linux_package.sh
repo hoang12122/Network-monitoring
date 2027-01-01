@@ -33,6 +33,21 @@ screen() { # command, file: opens the dashboard in a terminal for a few seconds
     echo "dashboard OK: $1"
 }
 
+gui() { # program: the graphical interface answers on this system
+    "$1" --gui --no-open --data-dir /tmp/gui > /tmp/gui.txt &
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        grep -q 'key=' /tmp/gui.txt && break
+        sleep 1
+    done
+    grep -q 'http://127.0.0.1:8765/?key=' /tmp/gui.txt || fail "no address from $1 --gui"
+    # Starting it again finds the running one, which only its own key and ticket allow.
+    "$1" --gui --no-open --data-dir /tmp/gui | grep -q 'open=' || fail "$1 --gui does not answer"
+    kill -TERM $!
+    wait $! || fail "$1 --gui does not stop in order"
+    rm -rf /tmp/gui
+    echo "graphical interface OK: $1"
+}
+
 mkdir /tmp/portable
 tar xzf "$dist"/*.tar.gz -C /tmp/portable --strip-components=1
 ldd /tmp/portable/bin/eye_horus
@@ -40,7 +55,8 @@ ldd /tmp/portable/bin/eye_horus | grep -q 'not found' && fail "missing library"
 ldd /tmp/portable/bin/eye_horus | grep -Eq 'libstdc|ssl|crypto|pcap|snmp|sqlite' && fail "library not built in"
 ls /tmp/portable/licenses
 try /tmp/portable/bin/eye_horus
-screen /tmp/portable/eye-horus.sh /tmp/portable.txt
+gui /tmp/portable/bin/eye_horus
+screen '/tmp/portable/eye-horus.sh --terminal' /tmp/portable.txt
 
 if command -v dpkg > /dev/null; then
     dpkg -i "$dist"/*.deb
@@ -51,6 +67,7 @@ else
 fi
 cd /
 try eye_horus
+gui eye_horus
 export HOME=/tmp/home
 mkdir "$HOME"
 screen eye-horus /tmp/system.txt

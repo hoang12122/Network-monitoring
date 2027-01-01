@@ -19,6 +19,7 @@
 #ifdef EYE_HORUS_EMBEDDED_OPS
 int eyeHorusOperationsMain(int argc, char** argv);
 int eyeHorusAdvisorMain(int argc, char** argv);
+int eyeHorusWebMain(int argc, char** argv);
 #endif
 #ifdef EYE_HORUS_EMBEDDED_DASHBOARD
 int eyeHorusDashboardMain(int argc, char** argv);
@@ -137,6 +138,8 @@ int main(int argc, char** argv) {
 #ifdef EYE_HORUS_EMBEDDED_OPS
         if (argc >= 2 && std::string(argv[1]) == "--advisor")
             return runEmbedded(eyeHorusAdvisorMain);
+        if (argc >= 2 && std::string(argv[1]) == "--gui")
+            return runEmbedded(eyeHorusWebMain);
 #endif
         if (argc >= 2 && std::string(argv[1]) == "--ops") {
 #ifdef EYE_HORUS_EMBEDDED_OPS
@@ -336,6 +339,7 @@ int main(int argc, char** argv) {
                      "--admin --help (synthetic management)\n  --field --help (Wi-Fi survey, lab "
                      "capture, physical link map)\n";
 #ifdef EYE_HORUS_EMBEDDED_OPS
+        std::cout << "  --gui [--help] (graphical interface in the browser)\n";
         std::cout << "  --ops --help (Core operations)\n  --advisor --help (security tool "
                      "assistant)\n";
 #endif

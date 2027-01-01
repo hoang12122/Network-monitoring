@@ -99,6 +99,8 @@ public:
     bool removeDevice(int id);
     std::vector<NetworkDevice> searchDevices(const std::string& query) const;
 
+    // Keeps open alerts; returns how many closed ones were removed.
+    std::size_t clearResolvedAlerts();
     void refreshState();
     void waitForBackgroundTask();
     AppSnapshot getSnapshot() const;

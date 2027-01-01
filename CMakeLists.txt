@@ -225,6 +225,7 @@ add_library(netmonitor_core STATIC
     src/core/AlertRecord.cpp
     src/core/AlertManager.cpp
     src/storage/StorageService.cpp
+    src/storage/DataDirectory.cpp
     src/core/StatisticsManager.cpp
     src/core/AppController.cpp
     src/monitoring/SnmpMonitor.cpp

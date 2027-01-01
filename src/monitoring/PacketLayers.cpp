@@ -246,6 +246,12 @@ std::string LayerAnalysis::neighborMac() const {
     }
     return macText(neighborMac_);
 }
+std::string LayerAnalysis::sourceAddress() const {
+    return ipVersion_ ? ipText(sourceIp_, ipVersion_) : std::string();
+}
+std::string LayerAnalysis::destinationAddress() const {
+    return ipVersion_ ? ipText(destinationIp_, ipVersion_) : std::string();
+}
 std::vector<std::string> LayerAnalysis::describe() const {
     std::vector<std::string> lines;
     std::ostringstream l2;

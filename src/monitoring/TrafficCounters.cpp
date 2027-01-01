@@ -20,8 +20,9 @@
 #endif
 namespace netops {
 namespace {
-using Values = std::array<std::uint64_t, 4>;
-std::map<std::string, Values> readCounters() {
+// RX bytes, TX bytes, RX errors, TX errors, RX packets, TX packets.
+using Values = std::array<std::uint64_t, 6>;
+std::map<std::string, Values> readCounters(std::map<std::string, std::string>* labels = nullptr) {
     std::map<std::string, Values> out;
 #if defined(__linux__)
     std::ifstream in("/proc/net/dev");
@@ -46,7 +47,7 @@ std::map<std::string, Values> readCounters() {
             }
         }
         if (ok) {
-            out.emplace(name, Values{{n[0], n[8], n[2], n[10]}});
+            out.emplace(name, Values{{n[0], n[8], n[2], n[10], n[1], n[9]}});
         }
     }
 #elif defined(_WIN32)
@@ -64,8 +65,19 @@ std::map<std::string, Values> readCounters() {
         } owner(table);
         for (ULONG i = 0; i < table->NumEntries; ++i) {
             const auto& r = table->Table[i];
-            out.emplace("ifindex:" + std::to_string(r.InterfaceIndex),
-                        Values{{r.InOctets, r.OutOctets, r.InErrors, r.OutErrors}});
+            const auto name = "ifindex:" + std::to_string(r.InterfaceIndex);
+            out.emplace(name,
+                        Values{{r.InOctets, r.OutOctets, r.InErrors, r.OutErrors,
+                                r.InUcastPkts + r.InNUcastPkts, r.OutUcastPkts + r.OutNUcastPkts}});
+            // Filter drivers repeat the counters of the adapter below them.
+            if (labels && !r.InterfaceAndOperStatusFlags.FilterInterface) {
+                char text[4 * (IF_MAX_STRING_SIZE + 1)]{};
+                if (WideCharToMultiByte(CP_UTF8, 0, r.Alias, -1, text, sizeof(text), nullptr,
+                                        nullptr) > 0 &&
+                    text[0]) {
+                    labels->emplace(name, text);
+                }
+            }
         }
     }
 #elif defined(__APPLE__)
@@ -86,14 +98,46 @@ std::map<std::string, Values> readCounters() {
                 continue;
             }
             const auto* d = static_cast<const struct if_data*>(a->ifa_data);
-            out.emplace(a->ifa_name,
-                        Values{{d->ifi_ibytes, d->ifi_obytes, d->ifi_ierrors, d->ifi_oerrors}});
+            out.emplace(a->ifa_name, Values{{d->ifi_ibytes, d->ifi_obytes, d->ifi_ierrors,
+                                             d->ifi_oerrors, d->ifi_ipackets, d->ifi_opackets}});
         }
     }
 #endif
+    (void)labels;
     return out;
 }
 } // namespace
+std::vector<InterfaceCounters> TrafficCounters::snapshot() {
+    std::map<std::string, std::string> labels;
+    std::vector<InterfaceCounters> out;
+    for (const auto& r : readCounters(&labels)) {
+        const auto label = labels.find(r.first);
+#if defined(_WIN32)
+        if (label == labels.end()) {
+            continue;
+        }
+#endif
+        const auto& v = r.second;
+        out.push_back({r.first, label == labels.end() ? r.first : label->second, v[0], v[1], v[2],
+                       v[3], v[4], v[5]});
+    }
+    return out;
+}
+CounterWindow TrafficCounters::between(const InterfaceCounters& before,
+                                       const InterfaceCounters& after, std::uint64_t durationMs) {
+    CounterWindow result;
+    if (after.rx < before.rx || after.tx < before.tx || after.rxErrors < before.rxErrors ||
+        after.txErrors < before.txErrors) {
+        result.error_ = "Counter reset or wrap; window rejected";
+        return result;
+    }
+    result.durationMs_ = durationMs;
+    result.rx_ = after.rx - before.rx;
+    result.tx_ = after.tx - before.tx;
+    result.rxErrors_ = after.rxErrors - before.rxErrors;
+    result.txErrors_ = after.txErrors - before.txErrors;
+    return result;
+}
 std::vector<std::string> TrafficCounters::interfaces() {
     std::vector<std::string> out;
     for (const auto& r : readCounters()) {
