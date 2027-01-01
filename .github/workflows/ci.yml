@@ -1,7 +1,7 @@
 name: Eye Horus CI
 on:
   push:
-    branches: [main, develop, 'release/**', 'develop/**', 'claude/project-thread-v64mie']
+    branches: [main, develop, 'release/**', 'develop/**']
   pull_request:
   workflow_dispatch:
 permissions:
