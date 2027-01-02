@@ -17,6 +17,7 @@ void help() {
            "  --hub map [data]       Sơ đồ tự dựng, dạng cây / the map as a tree\n"
            "  --hub csv [data]       Danh mục tài sản dạng CSV / asset inventory as CSV\n"
            "  --hub events [data]    Cuộc tấn công đang mở trong nhật ký bảo mật / open attacks\n"
+           "  --hub baseline [data]  Đã học được gì về mạng của bạn / what was learned\n"
            "  --hub next [data]      Việc cần làm tiếp cho từng máy / what to do next\n"
            "  --hub cases [data]     Vụ việc đang mở, kèm bằng chứng / open cases with evidence\n"
            "  --hub metrics [data]   Số liệu cho Prometheus, một lần / metrics, once\n"
@@ -56,13 +57,46 @@ void events(MonitorHub& hub, bool vi) {
     for (const auto& item : open)
         std::cout << "[" << item.rule << "] " << (item.address.empty() ? item.host : item.address)
                   << "  " << (vi ? item.textVi : item.textEn) << "\n     - "
-                  << (vi ? item.adviceVi : item.adviceEn) << '\n';
+                  << (vi ? "Tin cậy " : "Confidence ") << item.confidence
+                  << (item.whyEn.empty() ? "%" : "%: ") << (vi ? item.whyVi : item.whyEn)
+                  << "\n     - " << (vi ? item.adviceVi : item.adviceEn) << '\n';
     if (open.empty())
         std::cout
             << (vi ? "Không có cuộc tấn công nào đang mở. Nhật ký chỉ được nhận khi giao diện "
                      "đang chạy và phần này đã bật.\n"
                    : "No open attack. Logs are received only while the graphical interface "
                      "runs and this part is on.\n");
+}
+void baseline(MonitorHub& hub, bool vi) {
+    const auto known = hub.siem().baseline();
+    if (known.learning())
+        std::cout << (vi ? "Đang học: " : "Learning: ") << known.seenDays() << "/" << known.days()
+                  << (vi ? " ngày có nhật ký.\n" : " days with logs.\n");
+    else if (!known.ready())
+        std::cout << (vi ? "Chưa học nền. Bật ở trang Nhật ký bảo mật, phần Học nền.\n"
+                         : "No baseline yet. Start it on the Security log page.\n");
+    const auto list = [](const char* title, const Baseline::Habits& habits) {
+        if (!habits.empty())
+            std::cout << title << '\n';
+        for (const auto& item : habits) {
+            const auto parts = Baseline::parts(item.first);
+            if (parts[0] == "feed" || parts[0] == "logins" || item.first.rfind("repeat:", 0) == 0)
+                continue;
+            std::cout << "  [" << parts[0] << "] " << parts[1] << (parts[1].empty() ? "" : " -> ")
+                      << parts[2] << (parts[3].empty() ? "" : "  ") << parts[3] << "  max "
+                      << item.second.peak;
+            if (item.second.days)
+                std::cout << ", " << item.second.days << "d";
+            std::cout << '\n';
+        }
+    };
+    list(vi ? "Đã học:" : "Learned:", known.habits());
+    list(vi ? "Bạn coi là bình thường:" : "Accepted by you:", known.approved());
+    Baseline::Habits repeated;
+    for (const auto& name : known.repeated())
+        repeated[name].peak = known.repeatedPeak(name);
+    list(vi ? "Lặp lại nhiều ngày, cần bạn xem:" : "Came back on several days, please check:",
+         repeated);
 }
 std::string nameOf(const LinkedAsset& asset) {
     return asset.name.empty() || asset.name == asset.address
@@ -126,9 +160,9 @@ int eyeHorusHubMain(int argc, char** argv) {
         help();
         return 0;
     }
-    if (args.size() > 2 ||
-        (mode != "systems" && mode != "assets" && mode != "map" && mode != "csv" &&
-         mode != "metrics" && mode != "events" && mode != "next" && mode != "cases")) {
+    if (args.size() > 2 || (mode != "systems" && mode != "assets" && mode != "map" &&
+                            mode != "csv" && mode != "metrics" && mode != "events" &&
+                            mode != "next" && mode != "cases" && mode != "baseline")) {
         help();
         return 2;
     }
@@ -137,6 +171,10 @@ int eyeHorusHubMain(int argc, char** argv) {
     MonitorHub hub(controller);
     if (mode == "events") {
         events(hub, vi);
+        return 0;
+    }
+    if (mode == "baseline") {
+        baseline(hub, vi);
         return 0;
     }
     if (mode == "cases") {

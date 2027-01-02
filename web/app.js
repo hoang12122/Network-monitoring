@@ -67,6 +67,13 @@ const phrases = [
   [/^Cannot create a folder in (.*)$/, m => `Không tạo được thư mục trong ${m[1]}.`],
   [/^Give an IPv4 address$/, () => 'Hãy nhập một địa chỉ IPv4.'],
   [/^local port (\d+) is not available$/, m => `Cổng ${m[1]} đang được chương trình khác dùng.`],
+  [/^Enter a number from (\d+) to (\d+)/, m => `Nhập một số từ ${m[1]} đến ${m[2]}.`],
+  [/^Enter (\d+) to (\d+)( hours)?/, m => `Nhập từ ${m[1]} đến ${m[2]}${m[3] ? ' giờ' : ''}.`],
+  [/^Enter a whole number.*/, () => 'Nhập một số nguyên.'],
+  [/^Enter a source or a device.*/, () => 'Nhập địa chỉ nguồn hoặc địa chỉ máy. Không thể bỏ qua cho cả mạng.'],
+  [/^A break-in and an attack chain.*/, () => 'Dấu hiệu đã bị đăng nhập trái phép và chuỗi tấn công luôn được báo, không thể bỏ qua.'],
+  [/^Too many entries.*/, () => 'Danh sách đã đầy. Hãy xóa bớt mục cũ.'],
+  [/^Nothing was learned yet.*/, () => 'Chưa học được gì. Cần có nhật ký gửi tới trước.'],
   [/^Enter an IPv4 address.*/, () => 'Nhập một địa chỉ IPv4, ví dụ 192.168.1.1.'],
   [/^Ports are numbers.*/, () => 'Cổng là số từ 1 đến 65535, ví dụ 22, 80.'],
   [/^At most (\d+) ports/, m => `Tối đa ${m[1]} cổng mỗi lần.`],
@@ -910,6 +917,16 @@ pages.siem = root => {
   const at = seconds => Charts.full(seconds * 1000);
   let data = null, only = 'all', search = '', alive = true, timer = null;
   const kinds = { failed: ['warn', t('Sai mật khẩu', 'Failed login')], login: ['good', t('Đăng nhập', 'Login')], blocked: ['idle', t('Bị tường lửa chặn', 'Blocked')], intrusion: ['bad', t('IDS báo', 'IDS alert')], sudo: ['warn', t('Sai quyền quản trị', 'Failed sudo')], account: ['warn', t('Tài khoản mới', 'New account')], web: ['warn', t('Yêu cầu web đáng ngờ', 'Suspicious web request')], ai: ['idle', t('Gọi dịch vụ AI', 'AI service call')], upload: ['idle', t('Gửi ra internet', 'Sent to the internet')] };
+  const ruleNames = { bruteforce: t('Dò mật khẩu (lần sai trong 5 phút)', 'Password guessing (failures in 5 minutes)'), slowguess: t('Dò mật khẩu chậm (lần sai trong 1 giờ)', 'Slow guessing (failures in 1 hour)'), spray: t('Một nguồn thử nhiều máy (số máy)', 'One source, several devices (devices)'), portscan: t('Dò cổng (cổng trong 1 phút)', 'Port scan (ports in 1 minute)'), slowscan: t('Dò cổng chậm (cổng trong 1 giờ)', 'Slow port scan (ports in 1 hour)'), webscan: t('Dò trang web (yêu cầu trong 1 phút)', 'Web scan (requests in 1 minute)'), techniques: t('Nhiều kiểu tấn công (số kiểu)', 'Several attacks (kinds)'), automated: t('Tốc độ máy (thao tác trong 1 phút)', 'Machine speed (actions in 1 minute)'), ai: t('Gọi dịch vụ AI (lần trong 10 phút)', 'AI service calls (in 10 minutes)'), egress: t('Gửi ra internet (MB trong 1 giờ)', 'Sent to the internet (MB in 1 hour)'), intrusion: t('IDS báo', 'IDS alert'), sudo: t('Sai quyền quản trị', 'Failed sudo'), account: t('Tài khoản mới', 'New account'), exposed: t('Có thể lộ tệp', 'Maybe exposed file'), login: t('Đăng nhập từ nơi lạ', 'Login from a new place'), aiservice: t('Dịch vụ AI đã dùng', 'AI service used') };
+  const typing = box => box.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
+  // The page refreshes by itself; what the reader opened stays open.
+  function repaint(box, ...content) {
+    const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id || d.firstChild.textContent.replace(/\d+/g, '')));
+    box.replaceChildren(...content);
+    for (const d of box.querySelectorAll('details')) d.open = open.has(d.dataset.id || d.firstChild.textContent.replace(/\d+/g, ''));
+  }
+  const ruleName = id => (ruleNames[id] || id).replace(/ \(.*/, '');
+  const learnBox = h('div.stack'), tuneBox = h('div.stack'), exceptBox = h('div.stack'), unsure = h('div');
   const status = h('div.stack'), attacks = h('div.stack'), filter = h('div'), list = h('div'), machine = h('div.stack'), feeds = h('ul.feeds'), permits = h('div'), others = h('div.stack');
   const find = h('input', { type: 'search', placeholder: t('Tìm máy, địa chỉ, người dùng', 'Find a device, address, user'), 'aria-label': t('Tìm', 'Find'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
   const forward = h('input', { placeholder: '192.168.1.20:514', autocomplete: 'off', spellcheck: false });
@@ -930,8 +947,17 @@ pages.siem = root => {
     status.replaceChildren(h('label.tick', on, t('Nhận nhật ký bảo mật và tìm dấu hiệu tấn công', 'Receive security logs and look for attacks')),
       data.problem ? h('p.error', say(data.problem)) : '',
       data.on ? h('p.soft', (data.journal ? t('Đang đọc nhật ký của máy này. ', 'Reading the log of this computer. ') : '') + t(`Đã nhận ${data.received} dòng từ máy khác qua cổng UDP ${data.port}.`, `Received ${data.received} lines from other devices on UDP port ${data.port}.`) + (data.dropped ? t(` Đã bỏ ${data.dropped} dòng đến quá nhanh hoặc từ ngoài mạng.`, ` Dropped ${data.dropped} that came too fast or from outside.`) : '')) : h('p.soft', t('Khi bật, Eye Horus đọc nhật ký đăng nhập và tường lửa của máy này, và mở cổng UDP 5514 để nhận từ các máy trong mạng nội bộ.', 'When on, Eye Horus reads the login and firewall log of this computer, and opens UDP port 5514 for devices of the local network.')));
-    attacks.replaceChildren(...(data.incidents.length ? data.incidents.map(x => h('article.incident', h('div.head', levelBadge(x.severity), h('b', lang === 'vi' ? x.vi : x.en), h('span.acts', h('button', { onclick: event => doing(event.target, async () => { await act('siem/close', { id: x.id }); await load(); }) }, t('Đã xử lý', 'Handled')), x.rule === 'ai' || x.rule === 'egress' ? h('button', { onclick: event => doing(event.target, async () => { await act('siem/allow', { rule: x.rule, address: x.address, on: 1 }); await load(); }) }, t('Cho phép', 'Allow')) : '')),
-      h('p.soft', [x.host && x.host !== x.address ? `${x.host} (${x.address})` : x.address, `${at(x.first)}${x.last !== x.first ? ' – ' + at(x.last) : ''}`].filter(Boolean).join(', ')), h('p', lang === 'vi' ? x.adviceVi : x.adviceEn))) : [empty(t('Không có cuộc tấn công nào đang mở.', 'No open attack.'))]));
+    const post = (event, name, values) => doing(event.target, async () => { await act(name, values); await load(); });
+    const incident = x => h('article.incident', h('div.head', levelBadge(x.severity), h('b', lang === 'vi' ? x.vi : x.en), h('span.acts', x.keys ? h('button', { title: t('Việc này là bình thường trong mạng của bạn. Chỉ báo lại khi nhiều hơn hẳn.', 'This is normal in your network. Reported again only when there is much more.'), onclick: event => confirmThen(t('Coi việc này là bình thường? Chỉ bấm khi bạn biết chắc ai làm và vì sao. Có thể xóa lại ở phần Học nền.', 'Treat this as normal? Only if you know who does it and why. You can take it back under Baseline.'), () => post(event, 'siem/normal', { id: x.id }), t('Bình thường', 'Normal')) }, t('Bình thường', 'Normal')) : '', h('button', { onclick: event => doing(event.target, async () => { await act('siem/close', { id: x.id }); await load(); }) }, t('Đã xử lý', 'Handled')), x.rule === 'ai' || x.rule === 'egress' ? h('button', { onclick: event => doing(event.target, async () => { await act('siem/allow', { rule: x.rule, address: x.address, on: 1 }); await load(); }) }, t('Cho phép', 'Allow')) : '')),
+      h('p.soft', [x.host && x.host !== x.address ? `${x.host} (${x.address})` : x.address, `${at(x.first)}${x.last !== x.first ? ' – ' + at(x.last) : ''}`].filter(Boolean).join(', ')),
+      h('p.soft', t(`Tin cậy ${x.confidence}%`, `Confidence ${x.confidence}%`) + (x.whyVi ? ': ' + (lang === 'vi' ? x.whyVi : x.whyEn) : '')), h('p', lang === 'vi' ? x.adviceVi : x.adviceEn),
+      (parts => parts.length ? h('details', { 'data-id': x.id }, h('summary', t(`${parts.length} cảnh báo khác của cùng nguồn này`, `${parts.length} more alerts about this source`)), parts.map(incident)) : '')(data.incidents.filter(o => o.parent === x.id)));
+    // A strong alert is never hidden below a weak one: the weak list has whole groups only.
+    const heads = data.incidents.filter(x => !x.parent), strong = x => x.sure || data.incidents.some(o => o.parent === x.id && o.sure);
+    const clear = heads.filter(strong), weak = heads.filter(x => !strong(x));
+    repaint(attacks, ...(clear.length ? clear.map(incident) : [empty(t('Không có cuộc tấn công nào đang mở.', 'No open attack.'))]));
+    repaint(unsure, weak.length ? h('details', h('summary', t(`${weak.length} cảnh báo ít chắc chắn`, `${weak.length} less certain alerts`)), h('div.stack', h('p.soft', t('Dưới mức tin cậy bạn chọn, nên không tính vào rủi ro, vụ việc và không gửi đi.', 'Below the confidence you chose, so they do not count as risk, make no case and are not sent on.')), weak.map(incident))) : '');
+    paintBaseline(post);
     const feed = (id, name, why) => h('li', h(`span.state.${data.feeds[id] ? 'good' : 'idle'}`, mark(data.feeds[id] ? 'good' : 'idle'), name), ' ', h('span.soft.small', data.feeds[id] ? t(`Dòng gần nhất lúc ${at(data.feeds[id])}`, `Last line at ${at(data.feeds[id])}`) : why));
     feeds.replaceChildren(feed('login', t('Đăng nhập', 'Logins'), t('SSH, sudo của máy này hoặc máy gửi tới.', 'SSH and sudo of this computer or of devices that send.')), feed('firewall', t('Tường lửa', 'Firewall'), t('Cần để thấy dò cổng: sudo ufw logging on.', 'Needed to see port scans: sudo ufw logging on.')),
         feed('web', t('Máy chủ web', 'Web server'), t('Cần để thấy dò trang web và tệp bị lộ.', 'Needed to see web scans and exposed files.')), feed('dns', t('DNS hoặc proxy', 'DNS or proxy'), t('Cần để thấy máy nào gọi dịch vụ AI.', 'Needed to see which device calls AI services.')), feed('ids', 'Suricata', t('Cần để thấy khai thác lỗ hổng và dữ liệu gửi ra ngoài.', 'Needed to see exploits and data sent out.')));
@@ -956,10 +982,53 @@ pages.siem = root => {
       h('p', t('Nếu máy này bật tường lửa, cho phép mạng nội bộ gửi tới:', 'If this computer has a firewall, let the local network in:')), copyLine(`sudo ufw allow from ${own().replace(/\.\d+$/, '.0/24')} to any port ${data.port} proto udp`),
       h('p.soft', t('Syslog không được mã hóa và có thể bị giả mạo, nên chỉ dùng trong mạng bạn tin. Đã có Wazuh hoặc Elastic thì nối ở trang Liên kết.', 'Syslog is not encrypted and can be forged, so use it only in a network you trust. If you have Wazuh or Elastic, connect it on the Linked view page.')));
   }
+  const learnDays = h('input', { type: 'number', min: 1, max: 30, value: '7', 'aria-label': t('Số ngày học', 'Days to learn') });
+  const limitInputs = {}, surest = h('input', { type: 'number', min: 0, max: 90 }), quiet = h('input', { type: 'number', min: 0, max: 168 });
+  const exRule = h('select'), exSource = h('input', { placeholder: '192.168.1.10', autocomplete: 'off', spellcheck: false }), exAddress = h('input', { placeholder: '192.168.1.20', autocomplete: 'off', spellcheck: false }), exNote = h('input', { maxLength: 100 });
+  const exTime = h('select', ...[[1, t('1 giờ', '1 hour')], [24, t('1 ngày', '1 day')], [168, t('7 ngày', '7 days')], [0, t('Luôn luôn', 'Always')]].map(([v, text]) => h('option', { value: String(v) }, text)));
+  exTime.value = '24';
+  function paintBaseline(post) {
+    const b = data.baseline, day = s => Charts.full(s * 1000);
+    const start = h('button', { onclick: event => post(event, 'siem/learn', { do: 'start', days: learnDays.value }) }, b.ready ? t('Học lại', 'Learn again') : t('Bắt đầu học', 'Start learning'));
+    const what = (x, more) => h('span', h('span.name', x.rule === 'login' ? t('Đăng nhập', 'Login') : ruleName(x.rule)), ' ', h('span.soft.small', [x.source, x.address].filter(Boolean).join(' → ') + (x.detail ? `, ${x.detail}` : '') + (more || '')));
+    const habitRows = (list, acts) => list.map(x => h('div.head', what(x, x.peak > 1 ? t(`, nhiều nhất ${x.peak}`, `, at most ${x.peak}`) : ''), h('span.acts', acts(x))));
+    const drop = x => h('button', { onclick: event => post(event, 'siem/habit', { name: x.name }) }, t('Xóa', 'Remove'));
+    if (!typing(learnBox)) repaint(learnBox,
+      h('p', b.learning ? t(`Đang học: đã có nhật ký của ${b.seenDays}/${b.days} ngày, từ ${day(b.started)}. Trong lúc học vẫn báo theo ngưỡng chung.`, `Learning: has logs of ${b.seenDays} of ${b.days} days, since ${day(b.started)}. Alerts go on with the general limits meanwhile.`)
+        : b.ready ? t(`Đã học xong lúc ${day(b.finished)}, từ ${b.days} ngày: ${b.known} thói quen, trong đó ${b.logins} kiểu đăng nhập. Cảnh báo so với nền này.`, `Learned on ${day(b.finished)} from ${b.days} days: ${b.known} habits, ${b.logins} of them logins. Alerts are compared with this baseline.`)
+          : t('Chưa học nền, nên cảnh báo chỉ dựa vào ngưỡng chung. Cho Eye Horus xem mạng chạy bình thường vài ngày để nó biết máy nào hay làm gì.', 'No baseline yet, so alerts use general limits only. Let Eye Horus watch the network on ordinary days to learn what each device usually does.')),
+      b.old ? h('p.soft', t('Nền này đã hơn 90 ngày. Nên học lại nếu mạng đã thay đổi.', 'This baseline is over 90 days old. Learn again if the network has changed.')) : '', b.full ? h('p.soft', t('Nền đã đầy, một số thói quen không được ghi.', 'The baseline is full; some habits were not kept.')) : '',
+      data.on ? '' : h('p.soft', t('Cần bật nhận nhật ký ở trên thì mới học được.', 'Turn on the log above to learn.')),
+      b.learning ? h('div.form', h('button', { onclick: event => confirmThen(t('Kết thúc học ngay? Học càng ít ngày thì càng dễ báo nhầm việc chỉ làm hằng tuần.', 'Stop learning now? With fewer days, weekly work is more likely to raise an alert.'), () => post(event, 'siem/learn', { do: 'finish' }), t('Dùng ngay', 'Use now')) }, t('Dùng ngay phần đã học', 'Use what was learned')), h('button', { onclick: event => post(event, 'siem/learn', { do: 'cancel' }) }, t('Hủy', 'Cancel')))
+        : h('div.form', h('label.field', t('Số ngày học', 'Days to learn'), learnDays), start),
+      b.repeated.length ? h('div.stack', h('b', t('Lặp lại nhiều ngày khi học, cần bạn xem', 'Came back on several days, please check')), h('p.soft', t('Eye Horus không tự coi những việc này là bình thường, vì chúng giống tấn công. Bấm Bình thường nếu bạn biết chắc.', 'Eye Horus does not accept these by itself, since they look like attacks. Press Normal if you are certain.')), ...habitRows(b.repeated, x => [h('button', { onclick: event => post(event, 'siem/habit', { name: x.name, accept: 1 }) }, t('Bình thường', 'Normal'))])) : '',
+      b.accepted.length ? h('details', h('summary', t(`${b.accepted.length} việc bạn đã coi là bình thường`, `${b.accepted.length} things you accepted`)), h('div.stack', ...habitRows(b.accepted, x => [drop(x)]))) : '',
+      b.habits.length ? h('details', h('summary', t('Xem những gì đã học', 'See what was learned')), h('div.stack', h('p.soft', t('Mục lớn nhất ở trên. Nếu thấy điều lạ, xóa nó để Eye Horus báo lại.', 'The largest come first. Remove anything strange, and Eye Horus will report it again.')), ...habitRows(b.habits, x => [drop(x)]))) : '');
+    if (!typing(tuneBox)) {
+      surest.value = String(b.confidence); quiet.value = String(b.quiet);
+      for (const x of b.limits) { const input = limitInputs[x.rule] = limitInputs[x.rule] || h('input', { type: 'number', min: 0, max: x.most }); input.placeholder = t(`tự động (${x.usual})`, `automatic (${x.usual})`); input.value = x.own ? String(x.own) : ''; }
+      if (!tuneBox.firstChild) {
+        const saveTuning = h('button', { onclick: () => doing(saveTuning, async () => { await act('siem/tune', { confidence: surest.value, quiet: quiet.value, ...Object.fromEntries(Object.entries(limitInputs).map(([k, i]) => [k, i.value])) }); toast(t('Đã lưu.', 'Saved.')); saveTuning.blur(); await load(); }) }, t('Lưu', 'Save'));
+        tuneBox.replaceChildren(h('div.form', h('label.field', t('Chỉ báo khi tin cậy từ (%)', 'Report from this confidence (%)'), surest), h('label.field', t('Im lặng sau khi xử lý (giờ)', 'Quiet after Handled (hours)'), quiet)),
+          h('details', h('summary', t('Ngưỡng của từng luật', 'Limit of each rule')), h('div.stack', h('p.soft', t('Để trống thì theo nền đã học. Số bạn nhập áp dụng cho mọi máy, thay cho nền.', 'Empty follows the baseline. A number applies to every device instead of the baseline.')), h('div.form', b.limits.map(x => h('label.field', ruleNames[x.rule], limitInputs[x.rule]))))), h('div', saveTuning));
+      }
+    }
+    if (!typing(exceptBox)) {
+      if (!exRule.firstChild) exRule.append(h('option', { value: '' }, t('Mọi luật', 'Every rule')), ...Object.keys(ruleNames).filter(k => k !== 'aiservice').map(k => h('option', { value: k }, ruleName(k))));
+      const add = h('button', { onclick: () => doing(add, async () => { await act('siem/except', { rule: exRule.value, source: exSource.value.trim(), address: exAddress.value.trim(), note: exNote.value, hours: exTime.value }); exSource.value = exAddress.value = exNote.value = ''; add.blur(); await load(); }) }, t('Thêm', 'Add'));
+      exceptBox.replaceChildren(h('p.soft', t('Ví dụ: máy bạn đang dùng để quét mạng trong 1 ngày. Dấu hiệu đã bị đăng nhập trái phép và chuỗi tấn công vẫn luôn được báo.', 'For example the computer you scan from, for a day. A break-in and an attack chain are always reported.')),
+        h('div.form', h('label.field', t('Luật', 'Rule'), exRule), h('label.field', t('Từ máy', 'From'), exSource), h('label.field', t('Vào máy', 'To device'), exAddress), h('label.field', t('Trong', 'For'), exTime), h('label.field.grow', t('Lý do', 'Reason'), exNote), add),
+        ...b.exceptions.map(x => h('div.head', h('span', h('span.name', x.rule ? ruleName(x.rule) : t('Mọi luật', 'Every rule')), ' ', h('span.soft.small', [`${x.source || t('bất kỳ', 'any')} → ${x.address || t('bất kỳ', 'any')}`, x.until ? (x.until * 1000 < Date.now() ? t('đã hết hạn', 'ended') : t(`đến ${day(x.until)}`, `until ${day(x.until)}`)) : t('luôn luôn', 'always'), t(`đã bỏ qua ${x.hits}`, `${x.hits} ignored`), x.note].filter(Boolean).join(', '))),
+          h('span.acts', h('button', { onclick: event => post(event, 'siem/except', { rule: x.rule, source: x.source, address: x.address, remove: 1 }) }, t('Xóa', 'Remove'))))));
+    }
+  }
   async function load() { const r = await read('siem'); if (!alive) return; data = r; paintState(); paint(); }
   async function follow() { clearTimeout(timer); await load().catch(() => {}); if (alive) timer = setTimeout(follow, 5000); }
   root.append(h('div.head', h('h1', t('Nhật ký bảo mật', 'Security log'))), panel(null, null, status),
-    panel(t('Cuộc tấn công đang mở', 'Open attacks'), null, attacks),
+    panel(t('Cuộc tấn công đang mở', 'Open attacks'), null, attacks, unsure),
+    panel(t('Học nền', 'Baseline'), null, learnBox),
+    panel(t('Mức báo', 'Sensitivity'), null, tuneBox),
+    panel(t('Ngoại lệ', 'Exceptions'), null, exceptBox),
     panel(t('Tấn công tự động', 'Automated attacks'), null, machine),
     panel(t('Sự kiện', 'Events'), null, h('div.form', filter, h('div.grow', find)), list),
     panel(t('Nhận từ máy khác', 'Receive from other devices'), null, others),

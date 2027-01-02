@@ -33,7 +33,7 @@ Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chu
 **Phát hiện**
 
 - **Cảnh báo** của Eye Horus.
-- **Nhật ký bảo mật**: SIEM nhỏ, tìm dấu hiệu dò mật khẩu, dò cổng, đăng nhập lạ. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md#nhật-ký-bảo-mật-siem).
+- **Nhật ký bảo mật**: SIEM nhỏ, tìm dấu hiệu dò mật khẩu, dò cổng, đăng nhập lạ. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md#nhật-ký-bảo-mật-siem). Để bớt báo nhầm, bật học nền: [BASELINE_VI.md](BASELINE_VI.md).
 
 **Đánh giá lỗ hổng**
 
