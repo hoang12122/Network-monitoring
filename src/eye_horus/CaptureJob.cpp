@@ -1,4 +1,5 @@
 #include "eye_horus/CaptureJob.h"
+#include "PcapInspector.h"
 #include "PcapWriter.h"
 #include "eye_horus/Topology.h"
 
@@ -6,6 +7,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <ostream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -13,7 +15,6 @@
 namespace eyehorus {
 namespace {
 constexpr std::size_t kTracked = 4096; // addresses remembered during one capture
-constexpr std::size_t kShown = 12;
 
 std::uint64_t unixMs() {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -172,18 +173,72 @@ void CaptureJob::run(Request request, netops::CaptureInterface chosen) {
     }
     running_ = false;
 }
-void CaptureJob::writeTop(Json& json, const std::string& name, const Volumes& volumes) {
+CaptureJob::Result CaptureJob::result() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return result_;
+}
+CaptureJob::Result CaptureJob::read(const std::string& path) {
+    CaptureJob job{std::string()};
+    std::uint64_t first = 0, last = 0;
+    // The reader describes each frame as well and stops at a stream that fails, so the
+    // stream has to accept everything.
+    class Nothing : public std::streambuf {
+        int overflow(int c) override {
+            return traits_type::not_eof(c);
+        }
+    } nothing;
+    std::ostream ignored(&nothing);
+    const bool whole = netops::PcapInspector::readFrames(
+        path, ignored,
+        [&](const unsigned char* bytes, std::size_t captured, std::size_t wire, int link,
+            const std::string&, std::uint64_t micros) {
+            if (first == 0)
+                first = micros;
+            last = std::max(last, micros);
+            job.count(bytes, captured, wire, link, micros);
+        });
+    auto out = job.result();
+    out.started = true;
+    out.startedMs = first / 1000U;
+    out.request.seconds = static_cast<unsigned>((last - first + 999999U) / 1000000U);
+    out.file = std::filesystem::path(path).filename().string();
+    if (!whole)
+        out.error = "The capture file was read only in part";
+    return out;
+}
+std::vector<std::pair<std::string, CaptureJob::Volume>> CaptureJob::top(const Volumes& volumes) {
     std::vector<std::pair<std::string, Volume>> rows(volumes.begin(), volumes.end());
-    const auto shown = std::min(rows.size(), kShown);
-    std::partial_sort(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(shown), rows.end(),
-                      [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
+    if (rows.size() > kTop)
+        rows.resize(kTop);
+    return rows;
+}
+bool CaptureJob::validName(const std::string& name) {
+    const std::string front = "capture-", back = ".pcap";
+    return name.size() > front.size() + back.size() && name.size() < 64 &&
+           name.compare(0, front.size(), front) == 0 &&
+           name.compare(name.size() - back.size(), back.size(), back) == 0 &&
+           name.substr(front.size(), name.size() - front.size() - back.size())
+                   .find_first_not_of("0123456789") == std::string::npos;
+}
+std::string CaptureJob::newestFile(const std::string& dataDir) {
+    std::string newest;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(std::filesystem::path(dataDir) / "captures", ec),
+         end;
+         !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        if (validName(name) &&
+            std::make_pair(name.size(), name) > std::make_pair(newest.size(), newest))
+            newest = name;
+    }
+    return newest;
+}
+void CaptureJob::writeTop(Json& json, const std::string& name, const Volumes& volumes) {
     json.key(name).open('[');
-    for (std::size_t i = 0; i < shown; ++i)
-        json.open('[')
-            .value(rows[i].first)
-            .value(rows[i].second.frames)
-            .value(rows[i].second.bytes)
-            .close(']');
+    for (const auto& row : top(volumes))
+        json.open('[').value(row.first).value(row.second.frames).value(row.second.bytes).close(']');
     json.close(']');
 }
 void CaptureJob::write(Json& json) const {

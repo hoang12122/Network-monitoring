@@ -39,6 +39,9 @@ if(TARGET netmonitor_core)
     add_library(eye_horus_web STATIC
         src/eye_horus/HttpServer.cpp src/eye_horus/TrafficRecorder.cpp
         src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp src/eye_horus/WebEvidence.cpp src/eye_horus/WebRansom.cpp
+        src/eye_horus/Report.cpp src/eye_horus/ReportPage.cpp src/eye_horus/ReportBuilder.cpp
+        src/eye_horus/ReportRecords.cpp
+        src/eye_horus/WebReport.cpp
         src/eye_horus/LocalPrograms.cpp src/eye_horus/OnlineShare.cpp
         src/eye_horus/HubClients.cpp src/eye_horus/AssetGraph.cpp src/eye_horus/MonitorHub.cpp
         src/eye_horus/SecurityEvents.cpp src/eye_horus/OutboundLog.cpp src/eye_horus/SiemCenter.cpp
@@ -53,7 +56,7 @@ if(TARGET netmonitor_core)
     endif()
     netmon_apply_warnings(eye_horus_web)
     target_sources(eye_horus PRIVATE src/eye_horus/WebMain.cpp src/eye_horus/HubMain.cpp
-                                      src/eye_horus/RansomMain.cpp)
+                                      src/eye_horus/RansomMain.cpp src/eye_horus/ReportMain.cpp)
     target_link_libraries(eye_horus PRIVATE eye_horus_web)
 endif()
 if(TARGET netmonitor)
@@ -266,6 +269,18 @@ if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
         add_test(NAME ransom_${case} COMMAND eye_horus_ransom_checks ${case})
         set_tests_properties(ransom_${case} PROPERTIES TIMEOUT 30)
     endforeach()
+    add_executable(eye_horus_report_checks tests/eye_horus/ReportCases.cpp)
+    target_link_libraries(eye_horus_report_checks PRIVATE eye_horus_web)
+    netmon_apply_warnings(eye_horus_report_checks)
+    foreach(case page formats nothing ransom records web)
+        add_test(NAME report_${case} COMMAND eye_horus_report_checks ${case})
+        set_tests_properties(report_${case} PROPERTIES TIMEOUT 60)
+    endforeach()
+    add_test(NAME report_command COMMAND eye_horus --report siem
+             "${CMAKE_CURRENT_BINARY_DIR}/siem-report.html" --en
+             --data-dir "${CMAKE_CURRENT_BINARY_DIR}/no-report-data")
+    set_tests_properties(report_command PROPERTIES
+        PASS_REGULAR_EXPRESSION "nothing can be concluded.*Saved: " TIMEOUT 60)
     add_test(NAME ransom_guide COMMAND eye_horus --ransom guide --en)
     set_tests_properties(ransom_guide PROPERTIES PASS_REGULAR_EXPRESSION "Do not pay" TIMEOUT 15)
     add_executable(eye_horus_hub_checks tests/eye_horus/HubCases.cpp)

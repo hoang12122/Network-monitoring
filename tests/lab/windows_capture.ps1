@@ -9,12 +9,15 @@ $adapters = @(& $App --field interfaces)
 $adapters
 Check ($LASTEXITCODE -eq 0 -and $adapters.Count -ge 1) 'adapters listed'
 
+# By name: an adapter that Windows adds during the test moves the numbers of the others.
+$names = @($adapters | ForEach-Object { ($_ -replace '^\d+\. ', '') -split '  ' | Select-Object -First 1 })
 $seen = $false
-foreach ($number in 1..$adapters.Count) {
+foreach ($number in 1..$names.Count) {
+    $name = $names[$number - 1]
     foreach ($mode in @(), @('promisc')) {
         $file = Join-Path $env:RUNNER_TEMP "lab-$number-$($mode.Count).pcap"
         $traffic = Start-Job { 1..8 | ForEach-Object { curl.exe -s -m 3 http://example.com -o NUL; Start-Sleep 1 } }
-        & $App --field capture $number 8 $file @mode
+        & $App --field capture $name 8 $file @mode
         $code = $LASTEXITCODE
         Wait-Job $traffic | Out-Null
         if ($code -ne 0) { continue }

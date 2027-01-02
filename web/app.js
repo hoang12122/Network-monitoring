@@ -342,6 +342,60 @@ const names = () => ({
   overview: t('Tổng quan', 'Overview'), flow: t('Quy trình', 'Workflow'), soc: t('Vụ việc', 'Cases'), assess: t('Quét lỗ hổng', 'Weakness scan'), scope: t('Phạm vi, nhật ký', 'Scope and log'), investigate: t('Điều tra từng bước', 'Investigation steps'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
   hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), ransom: 'Ransomware', map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
 });
+// --- Reports ----------------------------------------------------------------------
+
+// The report each page offers first; any other can be chosen in the dialog.
+const reportOf = { overview: 'all', flow: 'all', devices: 'devices', traffic: 'traffic', capture: 'capture', scope: 'audit', map: 'map', wifi: 'wifi', hub: 'hub', alerts: 'alerts', siem: 'siem', ransom: 'ransom', assess: 'assess', soc: 'soc', investigate: 'all' };
+const saveBlob = (name, blob) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+// target: an address for "incident", a case number for "case". notes: gives the dossier in Markdown.
+async function reportDialog(module, target, notes) {
+  let info;
+  try { info = await read('report/modules'); } catch (error) { toast(error.message, true); return; }
+  let format = store.get('report-format', 'pdf');
+  if (format === 'md' && !notes) format = 'pdf';
+  const what = h('select', h('option', { value: 'all' }, t('Tổng hợp mọi phần', 'All parts in one')), info.modules.map(m => h('option', { value: m.id }, words(m))));
+  const organisation = h('input', { maxlength: '120', value: store.get('report-organisation', ''), placeholder: t('Tên công ty, phòng ban', 'Company or department') });
+  const person = h('input', { maxlength: '120', value: store.get('report-person', '') || info.person });
+  const days = h('select', [1, 7, 30].map(n => h('option', { value: String(n) }, n === 1 ? t('24 giờ', '24 hours') : t(`${n} ngày`, `${n} days`))));
+  const period = h('label.field', t('Cảnh báo, lưu lượng, nhật ký trong', 'Alerts, traffic and log of the last'), days), explain = h('p.soft.small'), error = h('p.error', { role: 'alert' });
+  const view = h('button', { type: 'button' }, t('Mở để xem', 'Open to read')), save = h('button.main', t('Lưu báo cáo', 'Save report'));
+  const describe = () => {
+    explain.textContent = { pdf: t('Để gửi và in.', 'To send and to print.'), html: t('Một file mở được bằng mọi trình duyệt.', 'One file that every browser opens.'), json: t('Đủ mọi dữ liệu, cho phần mềm khác đọc.', 'All the data, for other programs.'), csv: t('Mở bằng Excel: bảng dữ liệu của tính năng này, hoặc danh sách phát hiện.', 'For Excel: the data table of this feature, or the list of findings.'), md: t('Hồ sơ dạng văn bản và JSON, như các bản trước.', 'The dossier as text and JSON, as in earlier versions.') }[format];
+    period.hidden = Boolean(target) || !['all', 'alerts', 'traffic', 'audit'].includes(what.value);
+  };
+  const values = kind => ({ module: target ? module : what.value, target: target || '', format: kind, lang, organisation: organisation.value.trim(), person: person.value.trim(), days: days.value });
+  const keep = () => { store.set('report-format', format); store.set('report-organisation', organisation.value.trim()); if (person.value.trim() !== info.person) store.set('report-person', person.value.trim()); };
+  const fetchReport = async kind => {
+    const response = await fetch('/api/report?' + query(values(kind)));
+    if (!response.ok) { const data = await response.json(); const refused = new Refused(say(data.error) || 'HTTP ' + response.status, data.error); refused.pdf = data.pdf; throw refused; }
+    saveBlob((/filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '') || [, 'report.' + kind])[1], await response.blob());
+  };
+  what.value = target ? 'all' : module;
+  days.value = '7';
+  what.onchange = describe;
+  // A new tab, so that its own print dialog can be used.
+  view.onclick = () => { keep(); window.open('/api/report?' + query({ ...values('html'), show: 1 }), '_blank', 'noopener'); };
+  openDialog(h('form', { onsubmit: async event => {
+    event.preventDefault();
+    error.textContent = '';
+    save.disabled = true;
+    save.textContent = t('Đang lập…', 'Preparing…');
+    keep();
+    try {
+      if (format === 'md') await notes(); else await fetchReport(format);
+      dialog.close();
+      toast(t('Đã lưu báo cáo vào thư mục tải về.', 'The report is in your downloads folder.'));
+    } catch (x) {
+      error.textContent = x.pdf === false ? t('Máy này không tạo được PDF: cần Chrome, Edge, Chromium hoặc Brave, và Eye Horus không chạy bằng root. Hãy bấm "Mở để xem", rồi chọn In, Lưu thành PDF.', 'This computer cannot make a PDF: it needs Chrome, Edge, Chromium or Brave, and Eye Horus must not run as root. Press "Open to read", then choose Print, Save as PDF.') : x instanceof Refused ? x.message : t('Không kết nối được với Eye Horus.', 'Cannot reach Eye Horus.');
+    } finally { save.disabled = false; save.textContent = t('Lưu báo cáo', 'Save report'); }
+  } }, h('h2', target ? t(`Xuất báo cáo: ${target}`, `Export report: ${target}`) : t('Xuất báo cáo', 'Export report')),
+  target ? null : h('label.field', t('Nội dung', 'Contents'), what),
+  h('div', segments([['pdf', 'PDF'], ['html', 'HTML'], ['json', 'JSON'], ['csv', 'CSV'], ...(notes ? [['md', 'Markdown']] : [])], format, v => { format = v; describe(); }, t('Định dạng', 'Format')), explain),
+  h('div.pair', h('label.field', t('Đơn vị (in trên bìa)', 'Organisation (on the cover)'), organisation), h('label.field', t('Người lập', 'Prepared by'), person)), period, error,
+  h('div.actions.end', h('button', { type: 'button', onclick: () => dialog.close() }, t('Bỏ qua', 'Cancel')), view, save)));
+  describe();
+}
+
 // Pages by function, in the order of the work.
 const groups = () => [['', ['overview', 'flow']], [t('Thu thập', 'Collect'), ['devices', 'traffic', 'map', 'wifi', 'capture', 'tools', 'hub']], [t('Phát hiện', 'Detect'), ['alerts', 'siem', 'ransom']],
   [t('Đánh giá lỗ hổng', 'Assess'), ['scope', 'assess']], [t('Điều tra, phản ứng', 'Respond'), ['soc', 'investigate']], [t('Trợ lý, tư vấn', 'Advise'), ['advisor']], [t('Chia sẻ', 'Share'), ['online']]];
@@ -394,6 +448,11 @@ function openPage() {
   const root = document.getElementById('page');
   root.replaceChildren();
   page = pages[current()](root) || {};
+  if (!guest && reportOf[current()]) {
+    let head = root.querySelector('.head h1');
+    if (!head) { head = h('h1', names()[current()]); root.prepend(h('div.head', head)); }
+    head.after(h('button.own', { onclick: () => reportDialog(reportOf[current()]) }, t('Xuất báo cáo', 'Export report')));
+  }
   markPage();
   paintFrame();
   if (page.state) page.state();
@@ -692,7 +751,7 @@ pages.devices = root => {
         h('div.chips', d.services.length ? d.services.map(serviceChip) : d.ports.map(p => h('span.chip.idle', mark('idle'), String(p)))), h('td.num', h('button', { onclick: e => { e.stopPropagation(); openDevice(d.id); } }, t('Chi tiết', 'Details')))]), i => ({ class: 'open', onclick: () => openDevice(shown[i].id) }))
       : empty(state.devices.length ? t('Không có thiết bị nào khớp bộ lọc.', 'No device matches the filter.') : t('Danh sách trống. Bấm Quét mạng để tìm máy trong mạng, hoặc Thêm thiết bị để nhập tay.', 'The list is empty. Scan the network to find computers, or add a device by hand.')));
   }
-  root.append(h('div.head', h('h1', t('Thiết bị', 'Devices')), removal, h('a.button.own', { href: '/api/export?name=devices' }, t('Tải CSV', 'Download CSV')), h('button.own', { onclick: scanDialog }, t('Quét mạng', 'Scan network')), h('button.main.own', { onclick: () => editDevice() }, t('Thêm thiết bị', 'Add device'))),
+  root.append(h('div.head', h('h1', t('Thiết bị', 'Devices')), removal, h('button.own', { onclick: scanDialog }, t('Quét mạng', 'Scan network')), h('button.main.own', { onclick: () => editDevice() }, t('Thêm thiết bị', 'Add device'))),
     panel(null, null, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['online', healthText('online')], ['trouble', t('Có vấn đề', 'Trouble')], ['off', healthText('off')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), list));
   return { state: paint };
 };
@@ -713,7 +772,7 @@ pages.alerts = root => {
     list.replaceChildren(shown.length ? table([t('Trạng thái', 'State'), t('Thiết bị', 'Device'), t('Nội dung', 'What happened'), t('Thời điểm', 'Time')], shown.map(a => [h(`span.state.${a.active ? 'bad' : 'good'}`, mark(a.active ? 'bad' : 'good'), a.active ? t('Đang xảy ra', 'Open') : t('Đã hồi phục', 'Resolved')), h('span', h('span.name', deviceName(a.ip)), h('span.soft.small', a.ip)), say(a.message), when(a.time)]))
       : empty(t('Không có cảnh báo. Eye Horus báo khi một thiết bị mất phản hồi, hoặc trễ trên 200 ms, ba lần liên tiếp.', 'No alerts. Eye Horus warns when a device misses three checks in a row, or stays above 200 ms.')));
   };
-  root.append(h('div.head', h('h1', t('Cảnh báo', 'Alerts')), h('a.button.own', { href: '/api/export?name=events' }, t('Tải CSV', 'Download CSV')), clear),
+  root.append(h('div.head', h('h1', t('Cảnh báo', 'Alerts')), clear),
     panel(null, null, h('div.form', segments([['all', t('Tất cả', 'All')], ['active', t('Đang xảy ra', 'Open')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter')), h('label.tick', notify, t('Hiện thông báo trên màn hình', 'Show desktop notifications'))), list));
   return { state: paint };
 };
@@ -873,7 +932,7 @@ pages.soc = root => {
       return button;
     };
     const steps = h('div'), note = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': t('Ghi chú', 'Note'), oninput: () => { writing = !!note.value; } });
-    const report = h('button', { onclick: () => doing(report, async () => { const r = await read('soc/report', { id: x.id }); saveText(`${x.id}.md`, words(r), 'text/markdown'); }) }, t('Tải hồ sơ vụ', 'Download case file'));
+    const report = h('button', { onclick: () => reportDialog('case', x.id, async () => saveText(`${x.id}.md`, words(await read('soc/report', { id: x.id })), 'text/markdown')) }, t('Xuất hồ sơ vụ', 'Export case report'));
     const ai = h('button', { onclick: () => change(ai, 'ai', { id: x.id, lang }) }, x.opinion ? t('Hỏi lại AI', 'Ask the AI again') : t('Hỏi AI về vụ này', 'Ask the AI about this case'));
     const keep = h('button', { onclick: () => change(keep, 'note', { id: x.id, text: note.value.trim() }).then(() => { writing = false; }) }, t('Lưu ghi chú', 'Save note'));
     body.replaceChildren(h('div', h('button.link', { onclick: () => { chosenCase = ''; paint(); } }, t('← Mọi vụ việc', '← All cases'))),
@@ -953,7 +1012,7 @@ pages.hub = root => {
   }
   async function load() { const r = await read('hub'); if (!alive) return; data = r; paintSystems(); paint(); }
   async function follow() { clearTimeout(timer); if (!dialog.open) await load().catch(() => {}); if (alive) timer = setTimeout(follow, 20000); }
-  root.append(h('div.head', h('h1', t('Liên kết', 'Linked view')), again, h('a.button', { href: '/api/export?name=assets', download: '' }, t('Tải danh mục CSV', 'Download inventory CSV'))), extra,
+  root.append(h('div.head', h('h1', t('Liên kết', 'Linked view')), again), extra,
     panel(t('Mọi máy, rủi ro cao trước', 'Every device, highest risk first'), null, h('div.form', filter, h('div.grow', find)), list),
     panel(null, null, h('details.fold', h('summary', linked), systems), fold(t('Chia sẻ số liệu', 'Share metrics'), total)));
   doing(null, load).then(() => { timer = setTimeout(follow, 5000); });
@@ -1543,7 +1602,7 @@ pages.advisor = (root, shown = 'advisor') => {
     }
     const levels = { critical: ['bad', t('Nghiêm trọng', 'Critical')], high: ['bad', t('Cao', 'High')], medium: ['warn', t('Trung bình', 'Medium')], low: ['idle', t('Thấp', 'Low')], info: ['idle', t('Thấp', 'Low')] };
     const downloadText = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
-    const dossierButton = (subject) => { const b = h('button', {}, t('Tải hồ sơ sự cố (.md + .json)', 'Download incident dossier (.md + .json)')); b.onclick = () => doing(b, async () => { const r = await read('advisor/incident', { address: subject }); downloadText(`incident-${subject}.md`, lang === 'vi' ? r.markdownVi : r.markdownEn, 'text/markdown'); downloadText(`incident-${subject}.json`, r.dossierJson, 'application/json'); }); return b; };
+    const dossierButton = subject => h('button', { onclick: () => reportDialog('incident', subject, async () => { const r = await read('advisor/incident', { address: subject }); downloadText(`incident-${subject}.md`, lang === 'vi' ? r.markdownVi : r.markdownEn, 'text/markdown'); downloadText(`incident-${subject}.json`, r.dossierJson, 'application/json'); }) }, t('Xuất hồ sơ sự cố', 'Export incident report'));
     const hiddenNote = () => h('p.note', t('Máy này ngoài phạm vi được phép, nên lệnh quét và cách tấn công thử bị ẩn. ', 'This is outside the authorised scope, so scan commands and test attacks are hidden. '), h('a', { href: '#scope' }, t('Khai báo phạm vi', 'Declare the scope')));
     // Evidence packages: hashed files and a custody log that anybody can check later.
     const evidenceList = h('div.stack'), evidenceWho = h('input', { maxlength: 120, 'aria-label': t('Người thực hiện', 'Person') });
@@ -1686,7 +1745,7 @@ pages.advisor = (root, shown = 'advisor') => {
         asmStatus,
         h('div.form', h('div.grow', h('label', t('Máy hoặc dải cần quét', 'Target host or range'), asmTarget)), asmButton),
         asmResult)),
-      part('assess', panel(t('Đánh giá Zero Trust', 'Zero Trust review'), null,
+      part('assess', panel(t('Đánh giá Zero Trust', 'Zero Trust review'), h('button', { onclick: () => reportDialog('zerotrust') }, t('Xuất báo cáo', 'Export report')),
         h('p.soft', t('Tìm chỗ mạng đang tin ngầm: dịch vụ ai cũng tới được, mật khẩu đi dạng đọc được, quyền quá rộng. Dựa trên kết quả quét đã có.', 'Finds where the network trusts without checking: services anybody can reach, passwords in clear text, rights that are too wide. Based on the scans so far.')),
         h('div.row', ztButton), ztResult)),
       part('investigate', panel(t('Máy cần điều tra, gấp nhất trước', 'Devices to investigate, most urgent first'), data.oasm ? h('div.row', oasmButton, data.oasmReports ? sendButton : null) : null, oasmNote, sendNote, cases,

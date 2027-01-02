@@ -83,15 +83,6 @@ void optionalNumber(Json& json, const std::string& name, double value) {
     else
         json.value(value);
 }
-// "capture-1767225600.pcap": made by CaptureJob, never a path.
-bool captureName(const std::string& name) {
-    const std::string front = "capture-", back = ".pcap";
-    return name.size() > front.size() + back.size() && name.size() < 64 &&
-           name.compare(0, front.size(), front) == 0 &&
-           name.compare(name.size() - back.size(), back.size(), back) == 0 &&
-           name.substr(front.size(), name.size() - front.size() - back.size())
-                   .find_first_not_of("0123456789") == std::string::npos;
-}
 std::string readFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in)
@@ -122,6 +113,7 @@ WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std:
     registerActions();
     registerEvidence();
     registerRansom();
+    registerReport();
     controller_.setOnStateChanged([this] {
         ++revision_;
         changed_ = true;
@@ -221,6 +213,8 @@ HttpResponse WebConsole::handle(const HttpRequest& request) {
     const auto name = request.path.substr(5);
     if (get && (name == "export" || name == "captures/file" || name == "evidence/file"))
         return download(request);
+    if (get && name == "report")
+        return report(request);
     if (!get) {
         // Other sites cannot add this header without permission, which is never given.
         const auto origin = request.header("origin");
@@ -266,7 +260,7 @@ HttpResponse WebConsole::download(const HttpRequest& request) {
         response.type = "application/x-tar";
         response.body = readFile(EvidencePackage::root(data) / "exports" / name);
     } else {
-        if (!captureName(name))
+        if (!CaptureJob::validName(name))
             throw std::invalid_argument("Unknown capture");
         response.type = "application/vnd.tcpdump.pcap";
         response.body = readFile(data / "captures" / name);
@@ -915,7 +909,7 @@ void WebConsole::writeCaptures(const HttpRequest& request, Json& json) const {
              it(std::filesystem::path(controller_.getDataDir()) / "captures", ec),
          end;
          !ec && it != end; it.increment(ec))
-        if (captureName(it->path().filename().string()))
+        if (CaptureJob::validName(it->path().filename().string()))
             files.push_back(it->path().filename().string());
     std::sort(files.rbegin(), files.rend());
     for (const auto& file : files)

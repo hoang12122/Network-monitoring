@@ -64,7 +64,7 @@ Khi một thiết bị đáng ngờ, bạn có thể xuất cả chuỗi phản 
 eye_horus --advisor incident 192.168.1.66      # in ra hồ sơ dạng Markdown
 ```
 
-Trong giao diện đồ họa, mỗi hồ sơ điều tra có nút **Tải hồ sơ sự cố (.md + .json)** — tải cùng lúc bản Markdown (để đọc) và bản JSON (cho công cụ khác).
+Trong giao diện đồ họa, mỗi hồ sơ điều tra có nút **Xuất hồ sơ sự cố**: PDF, HTML, JSON, CSV, hoặc bản Markdown kèm JSON như trước (xem [REPORTS_VI.md](REPORTS_VI.md)).
 
 Hồ sơ gom sẵn, theo đúng thứ tự chuỗi: **phát hiện → thu thập bằng chứng → phân tích → cô lập/chặn nguồn (mỗi lệnh chặn đều kèm lệnh hoàn tác) → vá điểm yếu → giám sát egress** (lệnh chỉ đọc để phát hiện kết nối ra ngoài bất thường, dấu hiệu C2 hoặc rò rỉ dữ liệu), kèm mốc thời gian. Eye Horus không tự chạy lệnh nào và không tấn công ngược; bạn bấm chạy từng lệnh và tự quyết định.
 

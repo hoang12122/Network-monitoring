@@ -32,7 +32,7 @@ Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chu
 
 **Thu thập**
 
-- **Thiết bị**: thêm, sửa, xóa, tìm, quét mạng, biểu đồ và lịch sử từng máy, tải CSV.
+- **Thiết bị**: thêm, sửa, xóa, tìm, quét mạng, biểu đồ và lịch sử từng máy.
 - **Lưu lượng**: tải xuống và tải lên từ 1 phút đến 7 ngày. Số liệu là của máy chạy Eye Horus, không phải của cả mạng. Muốn xem từng cổng của switch hoặc router, thêm nó ở phần **Thiết bị mạng (SNMP)** cuối trang, xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
 - **Sơ đồ mạng** (tự vẽ bằng SNMP, tô màu theo rủi ro), **Wi-Fi**, **Bắt gói** (biểu đồ trực tiếp, máy dùng nhiều nhất, tải PCAP), **Chẩn đoán** (ping, cổng, DNS, dò đường, tuyến đi, MAC).
 - **Liên kết**: nối Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic, AiSOC; gộp thiết bị, lỗ hổng và cảnh báo thành một danh mục, rủi ro cao trước. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
@@ -59,6 +59,10 @@ Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chu
 Người xem online không thấy Quy trình, Vụ việc và các trang bảo mật.
 
 Tự giám sát bật sẵn, mỗi 15 giây. Với danh sách mẫu, máy sẽ ping `1.1.1.1` và `8.8.8.8`; tắt ở góc trên bên phải.
+
+## Xuất báo cáo
+
+Nút **Xuất báo cáo** ở đầu trang lập báo cáo của riêng tính năng đó, hoặc báo cáo tổng hợp, dạng PDF, HTML, JSON hay CSV. Xem [REPORTS_VI.md](REPORTS_VI.md).
 
 ## Xem online qua Cloudflare
 

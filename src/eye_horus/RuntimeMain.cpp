@@ -28,6 +28,7 @@ int eyeHorusEvidenceMain(int argc, char** argv);
 int eyeHorusWebMain(int argc, char** argv);
 int eyeHorusHubMain(int argc, char** argv);
 int eyeHorusRansomMain(int argc, char** argv);
+int eyeHorusReportMain(int argc, char** argv);
 int eyeHorusScopeMain(int argc, char** argv);
 int eyeHorusAuditMain(int argc, char** argv);
 #endif
@@ -221,6 +222,8 @@ int main(int argc, char** argv) {
             return runEmbedded(eyeHorusHubMain);
         if (argc >= 2 && std::string(argv[1]) == "--ransom")
             return runEmbedded(eyeHorusRansomMain);
+        if (argc >= 2 && std::string(argv[1]) == "--report")
+            return runEmbedded(eyeHorusReportMain);
         if (argc >= 2 && std::string(argv[1]) == "--scope")
             return runEmbedded(eyeHorusScopeMain);
         if (argc >= 2 && std::string(argv[1]) == "--audit")
@@ -429,6 +432,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef EYE_HORUS_EMBEDDED_OPS
         std::cout << "  --gui [--help] (graphical interface in the browser)\n";
+        std::cout << "  --report [--help] (reports as PDF, HTML, JSON or CSV)\n";
         std::cout << "  --hub --help (Zabbix, Prometheus, Checkmk, OpManager and assets joined)\n";
         std::cout << "  --asm --help (native attack-surface scanning with real scanners)\n";
         std::cout << "  --scope --help (what may be scanned)\n  --audit --help (who scanned "

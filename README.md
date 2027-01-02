@@ -46,6 +46,8 @@ Vào [trang phát hành](https://github.com/hoang12122/Network-monitoring/releas
 
 Eye Horus mở giao diện đồ họa trong cửa sổ riêng (hoặc trình duyệt với `--browser`), và có thể chia sẻ cho người được mời xem qua Cloudflare. Hướng dẫn: [docs/GUI_VI.md](docs/GUI_VI.md).
 
+Mỗi tính năng giám sát xuất được báo cáo riêng, hoặc gộp thành một báo cáo, dạng PDF, HTML, JSON, CSV: nút **Xuất báo cáo** trên từng trang hoặc lệnh `eye_horus --report`. Hướng dẫn: [docs/REPORTS_VI.md](docs/REPORTS_VI.md).
+
 <img alt="Giao diện đồ họa: lưu lượng trực tiếp, độ trễ và tình trạng thiết bị" src="./assets/gui-overview.png" width="100%">
 
 ## Cài đặt và chạy thử
@@ -313,6 +315,8 @@ It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), nat
 Pick a file from the [releases page](https://github.com/hoang12122/Network-monitoring/releases); nothing else has to be installed. Windows: the `-setup.exe` installer, or the `.zip` and its `eye-horus.cmd`. Linux: `.deb` or `.rpm`, then `eye-horus`; or the `.tar.gz`, then `./eye-horus.sh`.
 
 A graphical interface opens in a window of its own (or in the browser with `--browser`). It can be shown to invited people online through a Cloudflare Tunnel, view only. Details: [docs/GUI_VI.md](docs/GUI_VI.md) (Vietnamese).
+
+Every monitoring feature has a report of its own, and one report joins them all, as PDF, HTML, JSON or CSV: **Export report** on each page, or `eye_horus --report`. Details: [docs/REPORTS_VI.md](docs/REPORTS_VI.md) (Vietnamese).
 
 Everything goes through one workflow: collect, detect, assess, respond, advise. Alerts of all sources about one device become one case, judged by fixed evidence rules. Design: [docs/SYSTEM_DESIGN_VI.md](docs/SYSTEM_DESIGN_VI.md) (Vietnamese).
 

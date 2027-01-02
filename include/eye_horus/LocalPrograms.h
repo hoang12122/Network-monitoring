@@ -48,6 +48,9 @@ public:
     // Command that shows the address in a window of its own, without tabs or address bar.
     // Edge, Chrome, Chromium and Brave can do that; empty when none is installed.
     static std::vector<std::string> windowCommand(const std::string& url);
+    // The PDF of a page without scripts, made by one of these browsers without showing it.
+    // Empty when none is installed or it did not finish within a minute.
+    static std::string printPdf(const std::string& html);
     // Starts a program that outlives Eye Horus.
     static bool launch(const std::vector<std::string>& command);
 };

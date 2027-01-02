@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
@@ -386,58 +387,197 @@ bool LocalPrograms::launch(const std::vector<std::string>& command) {
     return true;
 }
 #endif
-std::vector<std::string> LocalPrograms::windowCommand(const std::string& url) {
-    std::vector<fs::path> places;
-    fs::path profile;
+namespace {
+// The browsers of this computer that can show a plain window and print, and a folder that they
+// may write to. Empty when there is none, or when it would run as root.
+class Browsers {
+public:
+    Browsers() {
+        std::vector<fs::path> all;
 #if defined(_WIN32)
-    const auto local = variable("LOCALAPPDATA");
-    for (const char* file :
-         {"Microsoft\\Edge\\Application\\msedge.exe", "Google\\Chrome\\Application\\chrome.exe",
-          "BraveSoftware\\Brave-Browser\\Application\\brave.exe"})
-        for (const auto& folder : {variable("ProgramFiles"), variable("ProgramFiles(x86)"), local})
-            if (!folder.empty())
-                places.push_back(fs::path(folder) / file);
-    profile = fs::path(local) / "Eye Horus" / "window";
-    if (local.empty())
-        return {};
+        const auto local = variable("LOCALAPPDATA");
+        for (const char* file :
+             {"Microsoft\\Edge\\Application\\msedge.exe", "Google\\Chrome\\Application\\chrome.exe",
+              "BraveSoftware\\Brave-Browser\\Application\\brave.exe"})
+            for (const auto& parent :
+                 {variable("ProgramFiles"), variable("ProgramFiles(x86)"), local})
+                if (!parent.empty())
+                    all.push_back(fs::path(parent) / file);
+        if (local.empty())
+            return;
+        folder = fs::path(local) / "Eye Horus";
 #else
-    const Person person;
-    if (person.home.empty() || (geteuid() == 0 && !person.other))
-        return {}; // these browsers do not run as root
+        const Person person;
+        if (person.home.empty() || (geteuid() == 0 && !person.other))
+            return; // these browsers do not run as root
 #if defined(__APPLE__)
-    for (const char* name : {"Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"})
-        places.push_back(fs::path("/Applications") / (std::string(name) + ".app") /
-                         "Contents/MacOS" / name);
-    profile = fs::path(person.home) / "Library/Caches/Eye Horus/window";
+        for (const char* name : {"Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"})
+            all.push_back(fs::path("/Applications") / (std::string(name) + ".app") /
+                          "Contents/MacOS" / name);
+        folder = fs::path(person.home) / "Library/Caches/Eye Horus";
 #else
+        for (const char* name :
+             {"chromium", "google-chrome-stable", "google-chrome", "brave-browser",
+              "microsoft-edge-stable", "microsoft-edge", "chromium-browser"})
+            if (const auto path = LocalPrograms::find(name); !path.empty())
+                all.emplace_back(path);
+        folder = fs::path(person.home) / ".cache/eye-horus";
+#endif
+#endif
+        for (const auto& path : all) {
+            if (!usable(path))
+                continue;
+#if defined(__linux__)
+            // A snap may only write to its own folder in the home directory.
+            if (path.string().rfind("/snap/", 0) == 0 || usable("/snap/bin/chromium"))
+                folder = fs::path(person.home) / "snap/chromium/common/eye-horus";
+#endif
+            program = path;
+            return;
+        }
+    }
+    fs::path program, folder;
+};
+// A folder of its own for one print, for the person who runs the browser only.
+class PrintFolder {
+public:
+    explicit PrintFolder(const fs::path& parent) {
+        const auto made = [](const fs::path& folder) {
+            std::error_code ec;
+            if (fs::create_directory(folder, ec))
+                own(folder);
+        };
+        std::vector<fs::path> missing;
+        for (auto at = parent; !at.empty() && !fs::exists(at); at = at.parent_path())
+            missing.push_back(at);
+        for (auto it = missing.rbegin(); it != missing.rend(); ++it)
+            made(*it);
+        const auto time = std::chrono::steady_clock::now().time_since_epoch().count();
+        path_ = parent / ("print-" + std::to_string(time));
+        std::error_code ec;
+        ready_ = fs::create_directory(path_, ec);
+        if (ready_) {
+            fs::permissions(path_, fs::perms::owner_all, ec);
+            own(path_);
+        }
+    }
+    ~PrintFolder() {
+        std::error_code ec;
+        for (int i = 0; ready_ && i < 10 && fs::exists(path_, ec); ++i) {
+            fs::remove_all(path_, ec); // Windows keeps a file while the browser is ending
+            if (fs::exists(path_, ec))
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+    }
+    PrintFolder(const PrintFolder&) = delete;
+    PrintFolder& operator=(const PrintFolder&) = delete;
+
+    bool write(const std::string& name, const std::string& text) const {
+        {
+            std::ofstream out(path_ / name, std::ios::binary);
+            out << text;
+            out.flush();
+            if (!ready_ || !out)
+                return false;
+        }
+        own(path_ / name);
+        return true;
+    }
+    const fs::path& path() const {
+        return path_;
+    }
+
+private:
+    static void own(const fs::path& item) {
+#if defined(_WIN32)
+        (void)item;
+#else
+        const Person person;
+        if (person.other && lchown(item.c_str(), person.uid, person.gid) != 0)
+            return; // the browser then cannot read it, and there is no PDF
+#endif
+    }
+    fs::path path_;
+    bool ready_ = false;
+};
+std::string fileUrl(const fs::path& path) {
+    std::string out = "file://";
+    const auto text = path.generic_u8string();
+    if (text.rfind('/', 0) != 0)
+        out += '/'; // "C:/..."
+    static constexpr char digits[] = "0123456789ABCDEF";
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '/' || c == ':' || c == '-' || c == '_' || c == '.') {
+            out += c;
+        } else {
+            out += '%';
+            out += digits[byte >> 4U];
+            out += digits[byte & 15U];
+        }
+    }
+    return out;
+}
+std::string finished(const fs::path& pdf) {
+    std::ifstream in(pdf, std::ios::binary);
+    std::string bytes{std::istreambuf_iterator<char>(in), {}};
+    const auto end = bytes.size() > 64 ? bytes.size() - 64 : 0;
+    return bytes.rfind("%PDF-", 0) == 0 && bytes.find("%%EOF", end) != std::string::npos
+               ? bytes
+               : std::string();
+}
+} // namespace
+
+std::vector<std::string> LocalPrograms::windowCommand(const std::string& url) {
+#if defined(__linux__)
     if (variable("DISPLAY").empty() && variable("WAYLAND_DISPLAY").empty())
         return {};
-    for (const char* name : {"chromium", "google-chrome-stable", "google-chrome", "brave-browser",
-                             "microsoft-edge-stable", "microsoft-edge", "chromium-browser"})
-        if (const auto path = find(name); !path.empty())
-            places.emplace_back(path);
-    profile = fs::path(person.home) / ".cache/eye-horus/window";
 #endif
-#endif
-    for (const auto& place : places) {
-        if (!usable(place))
-            continue;
+    const Browsers browsers;
+    if (browsers.program.empty())
+        return {};
+    return {browsers.program.string(),
+            "--app=" + url,
+            "--user-data-dir=" + (browsers.folder / "window").string(),
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--window-size=1320,880",
+            "--disable-features=Translate",
 #if defined(__linux__)
-        // A snap may only write to its own folder in the home directory.
-        if (place.string().rfind("/snap/", 0) == 0 || usable("/snap/bin/chromium"))
-            profile = fs::path(person.home) / "snap/chromium/common/eye-horus";
+            "--class=eye-horus"
 #endif
-        return {place.string(),
-                "--app=" + url,
-                "--user-data-dir=" + profile.string(),
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--window-size=1320,880",
-                "--disable-features=Translate",
-#if defined(__linux__)
-                "--class=eye-horus"
-#endif
-        };
+    };
+}
+std::string LocalPrograms::printPdf(const std::string& html) {
+    try {
+        const Browsers browsers;
+        if (browsers.program.empty())
+            return {};
+        const PrintFolder folder(browsers.folder);
+        if (!folder.write("report.html", html))
+            return {};
+        const auto pdf = folder.path() / "report.pdf";
+        ChildProcess browser;
+        if (!browser.start({browsers.program.string(), "--headless", "--disable-gpu",
+                            "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                            "--disable-background-networking", "--disable-component-update",
+                            "--host-resolver-rules=MAP * ~NOTFOUND", // it reads one local file
+                            "--user-data-dir=" + (folder.path() / "profile").string(),
+                            "--no-pdf-header-footer", "--print-to-pdf-no-header",
+                            "--print-to-pdf=" + pdf.string(),
+                            fileUrl(folder.path() / "report.html")}))
+            return {};
+        // Some browsers hand over to another process, so what counts is the file.
+        int after = 0;
+        for (int i = 0; i < 300 && after < 25; ++i) {
+            if (auto bytes = finished(pdf); !bytes.empty())
+                return bytes;
+            after += browser.running() ? 0 : 1;
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+    } catch (const fs::filesystem_error&) {
+        return {};
     }
     return {};
 }
