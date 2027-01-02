@@ -1,0 +1,84 @@
+#pragma once
+#include "eye_horus/OasmClient.h" // Severity
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace eyehorus {
+enum class HostState { Unknown, Up, Down };
+// What another monitoring system knows about one device.
+class HubHost {
+public:
+    std::string name, address; // address: a valid IPv4, or empty
+    std::string group, vendor, location;
+    HostState state = HostState::Unknown;
+    std::vector<std::string> parents;                    // names, towards the monitoring server
+    std::vector<std::pair<std::string, double>> metrics; // "cpu", "memory", "disk" in percent
+};
+class HubProblem {
+public:
+    std::string source; // "zabbix", ...; "eye-horus" for its own alerts
+    std::string host, address, text;
+    Severity severity = Severity::Medium;
+    std::uint64_t since = 0; // UTC seconds, 0: not known
+};
+class HubReading {
+public:
+    std::string system;
+    std::vector<HubHost> hosts;
+    std::vector<HubProblem> problems;
+    bool complete = true; // false: the server holds more than was read
+    std::string error;    // not empty: the last attempt failed
+    std::uint64_t readAt = 0;
+};
+// One value the user gives to connect a system. The name is also an environment variable.
+class HubField {
+public:
+    std::string name, labelVi, labelEn, example;
+    bool secret = false, optional = false;
+};
+class HubSystem {
+public:
+    std::string id, title, roleVi, roleEn;
+    std::vector<HubField> fields; // the first one is the address of the server
+};
+using HubValues = std::map<std::string, std::string>;
+
+// Reads other monitoring systems of the user through their official APIs. It only reads:
+// nothing is created, acknowledged or changed there.
+class HubClients {
+public:
+    static const std::vector<HubSystem>& systems();
+    static const HubSystem* find(const std::string& id);
+    static bool configured(const HubSystem& system, const HubValues& values);
+    // Checks what the user typed. Throws std::invalid_argument with a readable reason.
+    static void validate(const HubSystem& system, const HubValues& values);
+    // Throws std::runtime_error or std::invalid_argument.
+    static HubReading read(const HubSystem& system, const HubValues& values);
+
+    // "http://192.168.1.5/zabbix" without the last slash. Plain HTTP only inside the local
+    // network, because the key travels with each request. Throws std::invalid_argument.
+    static std::string serverUrl(const std::string& text);
+    static std::string
+    hostOf(const std::string& urlOrInstance);           // "a.b:9100", "http://a/x" -> "a.b"
+    static std::string escape(const std::string& text); // for a query string
+
+    // Readers of the answers; they send nothing, so they can be tested.
+    static std::vector<HubHost> zabbixHosts(const std::string& hosts, const std::string& items);
+    static std::vector<HubProblem> zabbixProblems(const std::string& triggers,
+                                                  const std::string& hosts);
+    static HubReading prometheusTargets(const std::string& targets);
+    static void prometheusProbes(HubReading& reading, const std::string& vector);
+    static void prometheusMetric(HubReading& reading, const std::string& name,
+                                 const std::string& vector);
+    static std::vector<HubProblem> prometheusAlerts(const std::string& alerts);
+    static std::vector<HubHost> checkmkHosts(const std::string& json);
+    static std::vector<HubProblem> checkmkProblems(const std::string& json);
+    static HubReading opManagerDevices(const std::string& json);
+    static void opManagerAlarms(HubReading& reading, const std::string& json);
+    // 127.0.0.1 in the answer of another computer is that computer, not this one.
+    static void relocate(HubReading& reading, const std::string& serverHost);
+};
+} // namespace eyehorus

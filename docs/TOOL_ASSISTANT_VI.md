@@ -88,7 +88,7 @@ Lệnh `investigate` và `trace` tự đọc OASM. Trong giao diện đồ họa
 - OASM dùng giấy phép AGPL-3.0 và là chương trình riêng. Eye Horus nói chuyện với nó qua API, không chứa mã của OASM và không cài OASM giúp bạn.
 - Đã thử với OASM bản `oasm/oasm-api:latest` ngày 01/01/2027. API của họ có thể đổi ở bản sau.
 
-Bản tự build cần thêm `-DNETMON_ENABLE_WEBHOOKS=ON` và libcurl. Các gói tải về đã có sẵn.
+Bản tự build trên Linux tự dùng libcurl nếu máy có (`sudo apt install libcurl4-openssl-dev`); hệ khác thêm `-DNETMON_ENABLE_WEBHOOKS=ON`. Các gói tải về đã có sẵn.
 
 ### Gửi cảnh báo của Eye Horus sang OASM
 
@@ -201,4 +201,4 @@ Mở trang "Trợ lý bảo mật", kéo xuống khung **Hỏi AI (trợ lý b�
 
 Mỗi lần hỏi, chương trình gửi câu hỏi của bạn, các lượt chat gần đây, tên hệ điều hành, tên các công cụ đã cài, số cổng đang mở, danh sách lỗ hổng/CVE (theo tên, không kèm địa chỉ) và số cảnh báo. Địa chỉ IP, tên thiết bị và gói tin không được gửi, trừ khi bạn tự viết chúng vào câu hỏi. Dữ liệu chỉ đi tới đúng nhà cung cấp bạn chọn, không đi đâu khác; khóa chỉ nằm ở máy bạn (biến môi trường). Trợ lý không tự chạy công cụ và không tự khai thác. Câu trả lời của AI có thể sai: hãy đọc kỹ trước khi chạy lệnh.
 
-Bản tự build cần thêm `-DNETMON_ENABLE_WEBHOOKS=ON` và libcurl để hỏi AI. Các gói tải về đã có sẵn.
+Bản tự build trên Linux cần `libcurl4-openssl-dev` để hỏi AI; hệ khác thêm `-DNETMON_ENABLE_WEBHOOKS=ON`. Các gói tải về đã có sẵn.

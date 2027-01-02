@@ -146,6 +146,7 @@ int eyeHorusWebMain(int argc, char** argv) {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     traffic.start();
+    console.hub().start();
     console.setMonitoring(true, 15);
 
     std::cout << "Eye Horus 2.0.0 RC15\n\n  " << SessionFile::url(server.port(), "key", key)
@@ -181,6 +182,7 @@ int eyeHorusWebMain(int argc, char** argv) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200)); // lets "quit" be answered
     window.stop();
     server.stop();
+    console.hub().stop();
     traffic.stop();
     controller.cancelActiveOperation();
     controller.waitForBackgroundTask();
