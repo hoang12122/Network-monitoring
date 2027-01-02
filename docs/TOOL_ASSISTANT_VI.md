@@ -111,6 +111,25 @@ Trong giao diện đồ họa, bấm **Gửi cảnh báo sang OASM** để xem �
 
 Danh mục của trợ lý cũng có nuclei, httpx, naabu, rustscan, gitleaks và trivy để bạn tự chạy trên hệ thống của mình. Kali có sẵn gói cho năm công cụ đầu. Với trivy, và với bốn công cụ đầu trên bản Linux khác, trợ lý dẫn tới trang chính thức. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm tra.
 
+## Tự cài và chạy OASM thật (Docker, trên Kali/Linux)
+
+Nếu bạn muốn có một OASM thật để quét thật, Eye Horus tự lo phần hạ tầng cho bạn. Trên máy Kali/Linux có Docker và Git:
+
+```bash
+eye_horus --oasm up        # clone open-asm, tạo .env với khóa ngẫu nhiên, docker compose up,
+                           # tạo admin + workspace + API key, ghi file env cho Eye Horus
+source ~/.local/share/eye-horus/oasm/eye-horus-oasm.env
+eye_horus --advisor suggest   # giờ trợ lý đọc được lỗ hổng và cổng từ OASM
+
+eye_horus --oasm status    # xem container, tình trạng và đường dẫn file env
+eye_horus --oasm key       # tạo API key mới và ghi lại file env
+eye_horus --oasm down      # dừng OASM (giữ dữ liệu); thêm --purge để xóa luôn dữ liệu
+```
+
+Console OASM mở ở `http://localhost:3000`. `--oasm up` mặc định clone một commit cố định của open-asm; đặt `OASM_REF=main` nếu muốn bản mới nhất.
+
+Điều quan trọng: chính các bộ quét của OASM (nmap, nuclei, naabu...) chạy trong container của OASM worker và thực hiện quét thật. Eye Horus không tự chạy bộ quét nào; nó chỉ thao tác hạ tầng Docker/Git trên máy của bạn rồi đọc kết quả qua REST API của OASM. API key được tạo có quyền đọc lỗ hổng/tài sản và ghi lỗ hổng (để dùng `--advisor oasm-send`); file env chứa khóa nên được giữ kín (quyền 600).
+
 ## Giới hạn có chủ ý
 
 - Trợ lý không tự chạy công cụ nào.

@@ -66,12 +66,16 @@ if(NETMON_SYSTEM_PACKAGE)
     install(FILES packaging/linux/eye-horus.desktop DESTINATION share/applications)
     install(FILES web/logo.svg DESTINATION share/icons/hicolor/scalable/apps RENAME eye-horus.svg)
     install(FILES data/devices.csv DESTINATION share/eye-horus)
+    install(PROGRAMS scripts/oasm/oasm.sh DESTINATION share/eye-horus)
     install(FILES docs/RUN_PACKAGE.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
     set(_eye_horus_licenses ${CMAKE_INSTALL_DOCDIR}/licenses)
 else()
     install(FILES docs/RUN_PACKAGE.md DESTINATION .)
     install(FILES LICENSE DESTINATION . RENAME LICENSE.txt)
     install(FILES data/devices.csv DESTINATION data)
+    if(NOT WIN32)
+        install(PROGRAMS scripts/oasm/oasm.sh DESTINATION scripts/oasm)
+    endif()
     if(WIN32)
         install(FILES packaging/windows/eye-horus.cmd packaging/windows/eye-horus-admin.cmd
                       packaging/windows/eye-horus.ico
@@ -91,6 +95,16 @@ if(NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY OR NETMON_NATIVE_CHECKS_ONLY)
     add_test(NAME unified_check_help COMMAND eye_horus --check --help)
     add_test(NAME unified_admin_demo COMMAND eye_horus --admin --demo)
     set_tests_properties(unified_check_help unified_admin_demo PROPERTIES TIMEOUT 15)
+    if(NOT WIN32)
+        add_test(NAME unified_oasm_help COMMAND eye_horus --oasm --help)
+        set_tests_properties(unified_oasm_help PROPERTIES
+            ENVIRONMENT "EYE_HORUS_OASM_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/scripts/oasm/oasm.sh"
+            PASS_REGULAR_EXPRESSION "oasm.sh" TIMEOUT 15)
+        add_test(NAME unified_oasm_missing COMMAND eye_horus --oasm status)
+        set_tests_properties(unified_oasm_missing PROPERTIES
+            ENVIRONMENT "EYE_HORUS_OASM_SCRIPT=/nonexistent/oasm.sh"
+            PASS_REGULAR_EXPRESSION "not found" TIMEOUT 15)
+    endif()
 endif()
 if(TARGET netmonitor_core AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_test(NAME unified_operations_help COMMAND eye_horus --ops --help)

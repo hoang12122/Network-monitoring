@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `eye_horus --oasm up|status|key|down`: clone, configure and run a real local OASM (open-asm) with one command, on a Kali/Linux machine with Docker. It generates OASM's env files with fresh random secrets, starts the stack with Docker Compose, creates the first admin, a workspace and a scoped API key, and writes an env file Eye Horus reads. OASM's own worker runs the scanners; Eye Horus runs no scan itself and only operates the Docker/Git infrastructure. See `docs/TOOL_ASSISTANT_VI.md`.
 - For each found weakness, the security assistant now suggests an offensive tool and a test method (hydra, Metasploit, sqlmap and others), for authorized testing only. Eye Horus runs nothing and never auto-exploits a CVE: the example commands keep their `<host>`/`<user>` placeholders, and the block is shown only for local, own or traced addresses.
 - Graphical interface (`eye_horus --gui`): live traffic charts, devices, alerts, network map, packet capture with PCAP download, Wi-Fi, diagnostics and the security assistant, in Vietnamese and English. It opens in a window of its own or in the browser and answers this computer only. See `docs/GUI_VI.md`.
 - View-only access from the internet through a Cloudflare Tunnel, on a temporary address or an own domain. Each invited person has a code that can be withdrawn.
