@@ -37,6 +37,8 @@ const phrases = [
   [/^(.+) redirects elsewhere.*/, m => `${m[1]} chuyển sang địa chỉ khác; hãy nhập địa chỉ cuối cùng.`],
   [/^(.+) needs: .*/, m => `Hãy điền đủ thông tin để nối ${m[1]}.`],
   [/^The address must start with.*/, () => 'Địa chỉ phải bắt đầu bằng http:// hoặc https://.'],
+  [/^UDP port (\d+) is in use.*/, m => `Cổng UDP ${m[1]} đang bị chương trình khác dùng.`],
+  [/^Enter an address of the local network.*/, () => 'Nhập địa chỉ trong mạng nội bộ, ví dụ 192.168.1.20:514.'],
   [/^Enter the address of the server only.*/, () => 'Chỉ nhập địa chỉ máy chủ, ví dụ http://192.168.1.10:9090.'],
   [/^Use https:\/\/ for a server outside.*/, () => 'Máy chủ ngoài mạng nội bộ phải dùng https://, nếu không khóa sẽ bị đọc trên đường đi.'],
   [/^local port (\d+) is not available$/, m => `Cổng ${m[1]} đang được chương trình khác dùng.`],
@@ -257,15 +259,16 @@ const icons = {
   devices: 'M3 4h14v9H3zM7 17h6M10 13v4', capture: 'M3 4h14L12 10v6l-4-2v-4z', wifi: 'M2 8a12 12 0 0 1 16 0M5 11.5a7.5 7.5 0 0 1 10 0M10 15.5h.01',
   map: 'M10 3v4M4 13v-3h12v3M8 3h4v4H8zM2 13h4v4H2zM14 13h4v4h-4z', tools: 'M4 4l12 12M12 4l4 4-3 1-2-2zM4 16l5-5',
   hub: 'M5 5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8 15m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M7.5 5.5l5 1M5.7 7.4l1.5 5.2M13.3 8.8l-3.6 4.4',
+  siem: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h3',
   advisor: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM7 10l2 2 4-4',
   online: 'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M3 10h14M10 3c-5 5-5 9 0 14c5-5 5-9 0-14', alerts: 'M10 3a5 5 0 0 1 5 5v4l2 2H3l2-2V8a5 5 0 0 1 5-5zM8 17h4',
 };
 const pages = {};
 const names = () => ({
   overview: t('Tổng quan', 'Overview'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
-  hub: t('Liên kết', 'Linked view'), map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
+  hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
 });
-const ownPages = ['hub', 'capture', 'tools', 'advisor', 'online'];
+const ownPages = ['hub', 'siem', 'capture', 'tools', 'advisor', 'online'];
 const frame = {};
 function buildFrame() {
   document.documentElement.lang = lang;
@@ -566,7 +569,7 @@ const levels = { info: ['good', 'Bình thường', 'Normal'], low: ['idle', 'Th�
 const levelBadge = id => h(`span.state.${levels[id][0]}`, mark(levels[id][0]), t(levels[id][1], levels[id][2]));
 const assetStates = { up: ['good', 'Đang chạy', 'Up'], down: ['bad', 'Không trả lời', 'Down'], unknown: ['idle', 'Chưa rõ', 'Unknown'] };
 const assetState = id => h(`span.state.${assetStates[id][0]}`, mark(assetStates[id][0]), t(assetStates[id][1], assetStates[id][2]));
-const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', arp: 'ARP', lldp: 'LLDP' };
+const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', siem: 'SIEM', arp: 'ARP', lldp: 'LLDP' };
 const sourceName = id => sourceNames[id] || (id === 'scan' ? t('Quét lỗ hổng', 'Weakness scan') : id === 'alert' ? t('Cảnh báo', 'Alert') : id);
 const assetName = a => a.name && a.name !== a.address ? a.name : a.address || a.id;
 
@@ -618,7 +621,7 @@ function openAsset(asset, assets, done) {
       Object.entries(asset.metrics).map(([name, v]) => fact({ cpu: 'CPU', memory: 'RAM', disk: t('Ổ đĩa', 'Disk') }[name] || name, digits(v, 0) + '%'))),
     h('div.chips', Object.entries(asset.views).map(([id, v]) => h(`span.chip.${assetStates[v][0]}`, mark(assetStates[v][0]), sourceName(id))), asset.missing.map(id => h('span.chip', t('Chưa có trong ', 'Not in ') + sourceName(id)))),
     asset.affected.length ? h('p', t('Kéo theo: ', 'Cut off behind it: '), asset.affected.map((id, i) => [i ? ', ' : '', go(id)])) : null,
-    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), say(p.text), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
+    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), lang === 'vi' && p.textVi ? p.textVi : say(p.text), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
     asset.findings.length ? [h('h3', t('Lỗ hổng', 'Weaknesses')), table([t('Mức', 'Level'), t('Tên', 'Name'), 'CVE', t('Cách sửa', 'Fix')], asset.findings.slice(0, 50).map(f => [levelBadge(f.severity), f.name, f.cves.join(', ') || '–', f.solution || '–']))] : null,
     asset.ports.length ? h('div.chips', h('span.soft', t('Cổng mở:', 'Open ports:')), asset.ports.map(p => h(`span.chip.${p.risky ? 'warn' : 'idle'}`, mark(p.risky ? 'warn' : 'idle'), String(p.port)))) : null,
     h('details', h('summary', t('Thông tin tài sản', 'Asset details')), h('div.inside', h('div.pair', h('label.field', t('Người phụ trách', 'Owner'), owner), h('label.field', t('Vị trí', 'Location'), place), h('label.field', t('Vai trò', 'Role'), role), h('label.field', t('Mức quan trọng', 'Importance'), importance)), h('div.actions', keepNote))),
@@ -648,7 +651,7 @@ pages.hub = root => {
   }
   function paintSystems() {
     systems.replaceChildren(...data.systems.map(x => {
-      const r = x.reading, state = !x.connected ? ['idle', t('Chưa nối', 'Not connected')] : !r ? ['idle', t('Đang đọc…', 'Reading…')] : r.error ? ['bad', say(r.error)] : ['good', t(`${r.hosts} thiết bị, ${r.problems} cảnh báo`, `${r.hosts} devices, ${r.problems} alerts`)];
+      const r = x.reading, state = !x.connected ? ['idle', t('Chưa nối', 'Not connected')] : !r ? ['idle', t('Đang đọc…', 'Reading…')] : r.error ? ['bad', say(r.error)] : ['good', x.id === 'elastic' ? t(`${r.problems} cảnh báo trong 24 giờ`, `${r.problems} alerts in 24 hours`) : t(`${r.hosts} thiết bị, ${r.problems} cảnh báo`, `${r.hosts} devices, ${r.problems} alerts`)];
       return panel(x.title, h('div.actions', h('button', { onclick: () => connectSystem(x, load), disabled: !data.built }, x.connected ? t('Sửa', 'Edit') : t('Nối', 'Connect')), x.connected ? h('button.risk', { onclick: () => confirmThen(t(`Ngắt ${x.title} và xóa khóa đã lưu?`, `Disconnect ${x.title} and delete its stored key?`), () => doing(null, async () => { await act('hub/disconnect', { system: x.id }); await load(); }), t('Ngắt', 'Disconnect')) }, t('Ngắt', 'Disconnect')) : null),
         h('p.soft', lang === 'vi' ? x.roleVi : x.roleEn), h(`span.state.${state[0]}`, mark(state[0]), h('span.wrap', state[1])));
     }));
@@ -662,6 +665,52 @@ pages.hub = root => {
     panel(t('Mọi thiết bị, nguy cơ cao trước', 'Every device, highest risk first'), h('a.button', { href: '/api/export?name=assets', download: '' }, t('Tải danh mục CSV', 'Download inventory CSV')), h('div.form', filter, h('div.grow', find)), list),
     panel(t('Chia sẻ số liệu', 'Share metrics'), null, total));
   doing(null, load).then(() => { timer = setTimeout(follow, 5000); });
+  return { leave() { alive = false; clearTimeout(timer); } };
+};
+
+// --- Security log ------------------------------------------------------------------
+
+pages.siem = root => {
+  const at = seconds => Charts.full(seconds * 1000);
+  let data = null, only = 'all', search = '', alive = true, timer = null;
+  const kinds = { failed: ['warn', t('Sai mật khẩu', 'Failed login')], login: ['good', t('Đăng nhập', 'Login')], blocked: ['idle', t('Bị tường lửa chặn', 'Blocked')], intrusion: ['bad', t('IDS báo', 'IDS alert')], sudo: ['warn', t('Sai quyền quản trị', 'Failed sudo')], account: ['warn', t('Tài khoản mới', 'New account')] };
+  const status = h('div.stack'), attacks = h('div.stack'), filter = h('div'), list = h('div'), others = h('div.stack');
+  const find = h('input', { type: 'search', placeholder: t('Tìm máy, địa chỉ, người dùng', 'Find a device, address, user'), 'aria-label': t('Tìm', 'Find'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
+  const forward = h('input', { placeholder: '192.168.1.20:514', autocomplete: 'off', spellcheck: false });
+  const set = (button, on, to) => doing(button, async () => { await act('siem/set', { on: on ? 1 : 0, forward: to }); await load(); });
+  const own = () => (network.interfaces.find(i => !i.ip.startsWith('127.')) || {}).ip || t('<IP máy này>', '<IP of this computer>');
+  const keep = h('button', { onclick: () => set(keep, data.on, forward.value.trim()).then(() => toast(t('Đã lưu.', 'Saved.'))) }, t('Lưu', 'Save'));
+  function paint() {
+    if (!data) return;
+    const counts = {};
+    for (const e of data.events) counts[e.kind] = (counts[e.kind] || 0) + 1;
+    filter.replaceChildren(segments([['all', `${t('Tất cả', 'All')} ${data.events.length}`], ...Object.keys(kinds).filter(k => counts[k]).map(k => [k, `${kinds[k][1]} ${counts[k]}`])], only, v => { only = v; paint(); }, t('Lọc', 'Filter')));
+    const rows = data.events.filter(e => (only === 'all' || e.kind === only) && (!search || [e.host, e.address, e.source, e.user, e.text].join(' ').toLowerCase().includes(search)));
+    list.replaceChildren(rows.length ? table([t('Lúc', 'Time'), t('Loại', 'Kind'), t('Trên máy', 'Device'), t('Từ', 'From'), t('Người dùng', 'User'), { num: t('Số lần', 'Times') }, t('Nội dung', 'Text')],
+      rows.slice(0, 200).map(e => [at(e.time), h(`span.state.${kinds[e.kind][0]}`, mark(kinds[e.kind][0]), kinds[e.kind][1]), h('span', h('span.name', e.host || e.address), e.host ? h('span.soft.small', e.address) : null), e.source || '–', e.user || '–', String(e.count), h('span.small.wrap', e.text)])) : empty(data.on ? t('Chưa có sự kiện nào.', 'No event yet.') : t('Bật nhận nhật ký để bắt đầu.', 'Turn on the log to begin.')));
+  }
+  function paintState() {
+    const on = h('input', { type: 'checkbox', checked: data.on, onchange: () => set(on, on.checked, data.forward).then(load) });
+    status.replaceChildren(h('label.tick', on, t('Nhận nhật ký bảo mật và tìm dấu hiệu tấn công', 'Receive security logs and look for attacks')),
+      data.problem ? h('p.error', say(data.problem)) : '',
+      data.on ? h('p.soft', (data.journal ? t('Đang đọc nhật ký của máy này. ', 'Reading the log of this computer. ') : '') + t(`Đã nhận ${data.received} dòng từ máy khác qua cổng UDP ${data.port}.`, `Received ${data.received} lines from other devices on UDP port ${data.port}.`) + (data.dropped ? t(` Đã bỏ ${data.dropped} dòng đến quá nhanh hoặc từ ngoài mạng.`, ` Dropped ${data.dropped} that came too fast or from outside.`) : '')) : h('p.soft', t('Khi bật, Eye Horus đọc nhật ký đăng nhập và tường lửa của máy này, và mở cổng UDP 5514 để nhận từ các máy trong mạng nội bộ.', 'When on, Eye Horus reads the login and firewall log of this computer, and opens UDP port 5514 for devices of the local network.')));
+    attacks.replaceChildren(...(data.incidents.length ? data.incidents.map(x => h('article.incident', h('div.head', levelBadge(x.severity), h('b', lang === 'vi' ? x.vi : x.en), h('button', { onclick: event => doing(event.target, async () => { await act('siem/close', { id: x.id }); await load(); }) }, t('Đã xử lý', 'Handled'))),
+      h('p.soft', [x.host && x.host !== x.address ? `${x.host} (${x.address})` : x.address, `${at(x.first)}${x.last !== x.first ? ' – ' + at(x.last) : ''}`].filter(Boolean).join(', ')), h('p', lang === 'vi' ? x.adviceVi : x.adviceEn))) : [empty(t('Không có cuộc tấn công nào đang mở.', 'No open attack.'))]));
+    if (document.activeElement !== forward) forward.value = data.forward;
+    others.replaceChildren(h('p', t('Linux có rsyslog: chạy trên máy muốn gửi, rồi khởi động lại rsyslog.', 'Linux with rsyslog: run on the device that sends, then restart rsyslog.')),
+      copyLine(`echo 'auth,authpriv,kern.* @${own()}:${data.port}' | sudo tee /etc/rsyslog.d/90-eye-horus.conf && sudo systemctl restart rsyslog`),
+      h('p', t('MikroTik:', 'MikroTik:')), copyLine(`/system logging action add name=eyehorus target=remote remote=${own()} remote-port=${data.port}; /system logging add topics=system,error action=eyehorus`),
+      h('p', t('Nếu máy này bật tường lửa, cho phép mạng nội bộ gửi tới:', 'If this computer has a firewall, let the local network in:')), copyLine(`sudo ufw allow from ${own().replace(/\.\d+$/, '.0/24')} to any port ${data.port} proto udp`),
+      h('p.soft', t('Syslog không được mã hóa và có thể bị giả mạo, nên chỉ dùng trong mạng bạn tin. Đã có Wazuh hoặc Elastic thì nối ở trang Liên kết.', 'Syslog is not encrypted and can be forged, so use it only in a network you trust. If you have Wazuh or Elastic, connect it on the Linked view page.')));
+  }
+  async function load() { const r = await read('siem'); if (!alive) return; data = r; paintState(); paint(); }
+  async function follow() { clearTimeout(timer); await load().catch(() => {}); if (alive) timer = setTimeout(follow, 5000); }
+  root.append(h('div.head', h('h1', t('Nhật ký bảo mật', 'Security log'))), panel(null, null, status),
+    panel(t('Cuộc tấn công đang mở', 'Open attacks'), null, attacks),
+    panel(t('Sự kiện', 'Events'), null, h('div.form', filter, h('div.grow', find)), list),
+    panel(t('Nhận từ máy khác', 'Receive from other devices'), null, others),
+    panel(t('Gửi cảnh báo sang SIEM khác', 'Send alerts to another SIEM'), null, h('p.soft', t('Gửi cảnh báo của Eye Horus dạng syslog tới một máy trong mạng nội bộ. Để trống là tắt.', 'Sends the alerts of Eye Horus as syslog to a device of the local network. Empty turns it off.')), h('div.form', h('label.field.grow', t('Máy chủ syslog', 'Syslog server'), forward), keep)));
+  doing(null, async () => { await refreshNetwork().catch(() => {}); await load(); }).then(() => { timer = setTimeout(follow, 5000); });
   return { leave() { alive = false; clearTimeout(timer); } };
 };
 

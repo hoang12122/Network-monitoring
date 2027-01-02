@@ -39,7 +39,8 @@ if(TARGET netmonitor_core)
         src/eye_horus/HttpServer.cpp src/eye_horus/TrafficRecorder.cpp
         src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp
         src/eye_horus/LocalPrograms.cpp src/eye_horus/OnlineShare.cpp
-        src/eye_horus/HubClients.cpp src/eye_horus/AssetGraph.cpp src/eye_horus/MonitorHub.cpp ${_eye_horus_web})
+        src/eye_horus/HubClients.cpp src/eye_horus/AssetGraph.cpp src/eye_horus/MonitorHub.cpp
+        src/eye_horus/SecurityEvents.cpp src/eye_horus/SiemCenter.cpp ${_eye_horus_web})
     target_link_libraries(eye_horus_web PUBLIC netmonitor_core eye_horus_layer2)
     if(WIN32)
         target_compile_definitions(eye_horus_web PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
@@ -203,7 +204,7 @@ if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_executable(eye_horus_hub_checks tests/eye_horus/HubCases.cpp)
     target_link_libraries(eye_horus_hub_checks PRIVATE eye_horus_web)
     netmon_apply_warnings(eye_horus_hub_checks)
-    foreach(case addresses zabbix prometheus checkmk opmanager graph outage notes settings)
+    foreach(case addresses zabbix prometheus checkmk opmanager graph outage notes settings elastic logs attacks receiver)
         add_test(NAME hub_${case} COMMAND eye_horus_hub_checks ${case})
         set_tests_properties(hub_${case} PROPERTIES TIMEOUT 30)
     endforeach()

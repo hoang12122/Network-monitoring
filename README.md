@@ -166,7 +166,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 
 - `Enter` rồi `M`: tra cứu MAC thiết bị cùng Layer 2 qua ARP/Neighbor.
 - **Trợ lý công cụ bảo mật** cho Kali và các bản Linux khác: xem [docs/TOOL_ASSISTANT_VI.md](docs/TOOL_ASSISTANT_VI.md).
-- **Liên kết với Zabbix, Prometheus, Checkmk, OpManager và OASM**: xem [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md).
+- **Liên kết với Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic và OASM, kèm SIEM nhỏ**: xem [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md).
 - **Dùng với thiết bị thật** (quét Wi-Fi, bắt gói trong lab, sơ đồ dây vật lý): xem [docs/FIELD_GUIDE_VI.md](docs/FIELD_GUIDE_VI.md), bắt đầu bằng `eye_horus --field check`.
 - `W`: thông số Wi-Fi của máy local. `F`: mở màn hình RF Diagnostics (Hardware / Wi-Fi).
 - Trong màn hình RF: `1/2` đổi tab, `j/k` chọn card, `←/→` đổi trang register,
@@ -308,7 +308,7 @@ Pick a file from the [releases page](https://github.com/hoang12122/Network-monit
 
 A graphical interface opens in a window of its own (or in the browser with `--browser`). It can be shown to invited people online through a Cloudflare Tunnel, view only. Details: [docs/GUI_VI.md](docs/GUI_VI.md) (Vietnamese).
 
-It reads Zabbix, Prometheus, Checkmk and OpManager and joins them with its own data and OASM into one asset inventory ranked by risk, and it can export its own metrics to Prometheus. Details: [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md) (Vietnamese).
+It reads Zabbix, Prometheus, Checkmk, OpManager, Wazuh and Elastic Security and joins them with its own data and OASM into one asset inventory ranked by risk. It also has a small SIEM for syslog, and can export its own metrics to Prometheus. Details: [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md) (Vietnamese).
 
 ## Build and run
 

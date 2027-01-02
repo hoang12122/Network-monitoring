@@ -12,6 +12,7 @@ Eye Horus **chỉ đọc**. Nó không sửa, không thêm và không xóa gì t
 | Sức khỏe | Prometheus | target, `probe_success`, số liệu node_exporter và windows_exporter, cảnh báo |
 | Sơ đồ | Checkmk | thiết bị, quan hệ cha con, dịch vụ đang lỗi |
 | Tài sản | ManageEngine OpManager | thiết bị, loại, trạng thái, cảnh báo |
+| SIEM | Wazuh, Elastic Security, nhật ký bảo mật của Eye Horus | cảnh báo an ninh, cuộc tấn công đang diễn ra |
 | Lỗ hổng | `eye_horus --asm`, OASM | cổng mở, lỗ hổng, CVE |
 | Mạng nội bộ | Eye Horus | ping, cổng, bảng ARP, LLDP/CDP, cảnh báo |
 
@@ -21,6 +22,7 @@ Eye Horus **chỉ đọc**. Nó không sửa, không thêm và không xóa gì t
 - **Nhiều hệ cùng báo hỏng** thì đáng tin hơn một hệ. Nếu một hệ thấy máy chạy còn hệ kia không tới được, Eye Horus nói lỗi có thể ở đường mạng hoặc tường lửa.
 - **Nguyên nhân gốc**: sơ đồ cho biết máy nào nằm sau máy nào. Switch hỏng làm mười máy mất kết nối thì switch lên đầu, mười máy kia chỉ ghi "không tới được vì switch".
 - **Lỗ hổng và cảnh báo trên cùng một máy** được đẩy lên trước.
+- **Máy tấn công nằm trong mạng** cũng được đánh dấu, vì có thể chính nó đã bị nhiễm.
 - **Máy lạ**: có trong mạng nhưng không hệ nào biết.
 - **Thiếu giám sát**: có trong hệ này mà chưa có trong hệ kia.
 - Từ một máy bấm thẳng sang **Hướng dẫn xử lý**, quét lỗ hổng hoặc thêm vào danh sách của Eye Horus.
@@ -48,9 +50,39 @@ Vào **Liên kết**, bấm **Nối** ở hệ cần dùng, nhập địa chỉ 
 
 Chép API key trong phần **Settings** của OpManager (tìm "API Key"). Địa chỉ ví dụ `http://192.168.1.13:8060`. Phần này viết theo tài liệu của ManageEngine và **chưa thử trên OpManager thật**.
 
+### Wazuh hoặc Elastic Security
+
+- Địa chỉ là Elasticsearch hoặc **Wazuh indexer**, thường là cổng 9200, ví dụ `https://192.168.1.14:9200`. Không phải trang web của Wazuh.
+- Tạo người dùng chỉ có quyền đọc các index cảnh báo. Với Elastic có thể dùng API key thay cho mật khẩu.
+- Eye Horus đọc cảnh báo 24 giờ qua: Wazuh 4 từ mức 7, Wazuh 5 trừ mức `informational`, Elastic trừ cảnh báo đã đóng. Cảnh báo giống nhau trên một máy được gộp lại.
+- Wazuh indexer thường dùng chứng chỉ tự ký: xem phần An toàn bên dưới.
+
 ### OASM
 
 Xem [TOOL_ASSISTANT_VI.md](TOOL_ASSISTANT_VI.md). Lỗ hổng từ `eye_horus --asm scan` hiện ngay trên trang Liên kết. Với OASM, bấm **Đọc phát hiện từ OASM** ở trang Trợ lý bảo mật trước.
+
+## Nhật ký bảo mật (SIEM)
+
+Chưa có SIEM thì dùng trang **Nhật ký bảo mật**. Trang này mặc định tắt. Khi bật, Eye Horus:
+
+- đọc nhật ký đăng nhập, `sudo` và tường lửa của máy này qua `journalctl` (Linux). Nếu không thấy gì, thêm bạn vào nhóm đọc nhật ký: `sudo usermod -aG adm $USER` rồi đăng nhập lại.
+- mở cổng UDP 5514 để nhận syslog từ máy khác, router và IDS. Chỉ nhận từ địa chỉ nội bộ. Trang này có sẵn lệnh cho rsyslog và MikroTik.
+
+| Dấu hiệu | Khi nào báo |
+|---|---|
+| Dò mật khẩu | 5 lần sai trong 5 phút từ một nguồn vào một máy |
+| Một nguồn thử nhiều máy | sai trên 3 máy trong 10 phút |
+| Có thể đã bị vào | đăng nhập được ngay sau 5 lần sai. Mức nghiêm trọng, giữ tới khi bạn bấm **Đã xử lý** |
+| Dò cổng | 10 cổng khác nhau bị tường lửa chặn trong 1 phút |
+| IDS | cảnh báo của Suricata hoặc Snort |
+| Quyền quản trị | 3 lần sai `sudo`, hoặc người không có quyền dùng `sudo` |
+| Tài khoản mới | `useradd` tạo người dùng |
+
+Eye Horus chỉ báo và đề nghị cách xử lý, không tự chặn. Nhật ký chỉ được nhận khi giao diện đang chạy. 3000 sự kiện gần nhất nằm trong `events.jsonl` ở thư mục dữ liệu.
+
+Nên để từng máy gửi thẳng tới Eye Horus. Nếu gửi qua một máy trung gian, sự kiện sẽ được tính cho máy trung gian đó.
+
+Muốn đưa cảnh báo của Eye Horus sang SIEM khác, điền máy chủ syslog ở cuối trang. Tin được gửi dạng RFC 5424 qua UDP, chỉ tới địa chỉ nội bộ.
 
 ## Dùng dòng lệnh
 
@@ -58,6 +90,7 @@ Xem [TOOL_ASSISTANT_VI.md](TOOL_ASSISTANT_VI.md). Lỗ hổng từ `eye_horus --
 eye_horus --hub systems   # hệ nào đã nối, cần đặt gì
 eye_horus --hub assets    # mọi thiết bị, rủi ro cao trước, kèm lý do
 eye_horus --hub map       # sơ đồ dạng cây
+eye_horus --hub events    # cuộc tấn công đang mở
 eye_horus --hub csv > tai-san.csv
 eye_horus --hub metrics   # số liệu dạng Prometheus
 ```
@@ -70,6 +103,7 @@ Có thể đặt bằng biến môi trường thay cho giao diện; biến môi 
 | Prometheus | `EYE_HORUS_PROMETHEUS_URL`, `EYE_HORUS_PROMETHEUS_TOKEN` (tùy chọn) |
 | Checkmk | `EYE_HORUS_CHECKMK_URL`, `EYE_HORUS_CHECKMK_USER`, `EYE_HORUS_CHECKMK_SECRET` |
 | OpManager | `EYE_HORUS_OPMANAGER_URL`, `EYE_HORUS_OPMANAGER_KEY` |
+| Wazuh, Elastic | `EYE_HORUS_ELASTIC_URL`, `EYE_HORUS_ELASTIC_USER`, `EYE_HORUS_ELASTIC_PASSWORD`, `EYE_HORUS_ELASTIC_KEY`, `EYE_HORUS_ELASTIC_INDEX` (chỉ bắt buộc địa chỉ) |
 
 ## Điểm rủi ro
 
@@ -87,6 +121,7 @@ Từ 0 đến 100, là tổng các lý do hiện trên trang. Đây là thứ t�
 | Cảnh báo nặng nhất: thấp, trung bình, cao, nghiêm trọng | 3, 8, 14, 20 |
 | Vừa có lỗ hổng nặng vừa có cảnh báo | 10 |
 | CPU, RAM hoặc ổ đĩa từ 90% | 8 mỗi loại |
+| Có dấu hiệu đã bị đăng nhập trái phép | 40 |
 | Máy lạ | 5 |
 
 Máy bạn đánh dấu quan trọng được nhân 1,25, rất quan trọng nhân 1,5.
@@ -121,6 +156,7 @@ Số liệu gồm: `eye_horus_device_up`, `eye_horus_device_rtt_seconds`, `eye_h
 
 ## An toàn
 
+- Syslog không được mã hóa và có thể bị giả mạo. Chỉ bật trong mạng bạn tin.
 - Khóa nằm trong `integrations.conf` ở thư mục dữ liệu, chỉ chủ máy đọc được trên Linux và macOS. Giao diện không hiện lại khóa. Ghi chú tài sản nằm trong `assets.json`.
 - Máy chủ ngoài mạng nội bộ phải dùng `https://`. Trong mạng nội bộ `http://` được chấp nhận, nhưng khóa đi qua mạng ở dạng đọc được.
 - Đổi sang địa chỉ máy chủ khác thì phải nhập lại khóa, để khóa cũ không bị gửi sang máy lạ.
@@ -133,4 +169,4 @@ Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev`
 
 ## Đã thử gì
 
-Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
+Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.

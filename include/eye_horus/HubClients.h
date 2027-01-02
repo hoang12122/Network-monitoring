@@ -21,8 +21,10 @@ class HubProblem {
 public:
     std::string source; // "zabbix", ...; "eye-horus" for its own alerts
     std::string host, address, text;
+    std::string textVi; // empty: the same in Vietnamese
     Severity severity = Severity::Medium;
     std::uint64_t since = 0; // UTC seconds, 0: not known
+    bool breach = false;     // somebody may already be inside
 };
 class HubReading {
 public:
@@ -78,6 +80,8 @@ public:
     static std::vector<HubProblem> checkmkProblems(const std::string& json);
     static HubReading opManagerDevices(const std::string& json);
     static void opManagerAlarms(HubReading& reading, const std::string& json);
+    // Alerts of Wazuh and Elastic Security; the same rule on one device becomes one problem.
+    static std::vector<HubProblem> elasticAlerts(const std::string& json);
     // 127.0.0.1 in the answer of another computer is that computer, not this one.
     static void relocate(HubReading& reading, const std::string& serverHost);
 };

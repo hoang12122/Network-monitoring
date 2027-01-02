@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <initializer_list>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
@@ -95,6 +96,68 @@ void eachSample(const std::string& json,
 std::string get(const HubValues& values, const std::string& name) {
     const auto found = values.find(name);
     return found == values.end() ? std::string() : found->second;
+}
+// A field by its dotted path; Elastic stores "a.b.c" both as objects and as one name.
+const JsonValue* deep(const JsonValue& item, const std::string& path) {
+    if (const auto* whole = item.field(path))
+        return whole;
+    for (auto dot = path.find('.'); dot != std::string::npos; dot = path.find('.', dot + 1))
+        if (const auto* part = item.field(path.substr(0, dot)))
+            if (const auto* found = deep(*part, path.substr(dot + 1)))
+                return found;
+    return nullptr;
+}
+std::string firstText(const JsonValue& item, std::initializer_list<const char*> paths) {
+    for (const char* path : paths)
+        if (const auto* value = deep(item, path)) {
+            const auto& one = value->kind == JsonValue::Kind::Array && !value->items.empty()
+                                  ? value->items.front()
+                                  : *value;
+            if (!one.text.empty() && one.text != "null")
+                return one.text;
+        }
+    return {};
+}
+// Any IPv4 of a field that may hold several addresses.
+std::string firstAddress(const JsonValue& item, std::initializer_list<const char*> paths) {
+    for (const char* path : paths)
+        if (const auto* value = deep(item, path)) {
+            for (const auto& one : value->items)
+                if (!ipv4(one.text).empty() && one.text.rfind("127.", 0) != 0)
+                    return one.text;
+            if (!ipv4(value->text).empty())
+                return value->text;
+        }
+    return {};
+}
+// "2027-01-02T03:04:05..." in UTC; 0 when it is something else.
+std::uint64_t utcTime(const std::string& text) {
+    if (text.size() < 19 || text[4] != '-' || text[7] != '-' || text[10] != 'T')
+        return 0;
+    const auto part = [&](std::size_t at, std::size_t size) {
+        return static_cast<std::int64_t>(whole(text.substr(at, size)));
+    };
+    const auto month = part(5, 2);
+    const auto year = part(0, 4) - (month <= 2 ? 1 : 0);
+    // Days since 1970 in the Gregorian calendar, with the year starting in March.
+    const auto days = year * 365 + year / 4 - year / 100 + year / 400 +
+                      (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + part(8, 2) - 1 - 719468;
+    const auto seconds = days * 86400 + part(11, 2) * 3600 + part(14, 2) * 60 + part(17, 2);
+    return seconds > 0 ? static_cast<std::uint64_t>(seconds) : 0;
+}
+std::string base64(const std::string& text) {
+    static constexpr char letters[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); i += 3) {
+        unsigned bits = 0;
+        for (std::size_t k = 0; k < 3; ++k)
+            bits =
+                bits << 8U | (i + k < text.size() ? static_cast<unsigned char>(text[i + k]) : 0U);
+        for (std::size_t k = 0; k < 4; ++k)
+            out += i + k > text.size() ? '=' : letters[bits >> (18U - 6U * k) & 63U];
+    }
+    return out;
 }
 std::string request(const std::string& title, const std::string& url,
                     const std::vector<std::string>& headers, const std::string& body = "") {
@@ -209,6 +272,36 @@ HubReading readOpManager(const std::string& base, const HubValues& values) {
         reading, request("OpManager", base + "/api/json/alarm/listAlarms?" + key, {}));
     return reading;
 }
+HubReading readElastic(const std::string& base, const HubValues& values) {
+    std::vector<std::string> headers{"Content-Type: application/json"};
+    const auto key = get(values, "EYE_HORUS_ELASTIC_KEY");
+    const auto user = get(values, "EYE_HORUS_ELASTIC_USER");
+    if (!key.empty())
+        headers.push_back("Authorization: ApiKey " + key);
+    else if (!user.empty())
+        headers.push_back("Authorization: Basic " +
+                          base64(user + ":" + get(values, "EYE_HORUS_ELASTIC_PASSWORD")));
+    auto index = get(values, "EYE_HORUS_ELASTIC_INDEX");
+    if (index.empty())
+        index = "wazuh-alerts-*,wazuh-findings-v5*,.alerts-security.alerts-*";
+    // Level 7 of Wazuh 4 is where its own guide starts to call an event "bad".
+    const auto answer = request(
+        "Elastic",
+        base + "/" + HubClients::escape(index) +
+            "/_search?ignore_unavailable=true&allow_no_indices=true",
+        headers,
+        "{\"size\":1000,\"track_total_hits\":false,"
+        "\"sort\":[{\"@timestamp\":{\"order\":\"desc\",\"unmapped_type\":\"date\"}}],"
+        "\"query\":{\"bool\":{\"filter\":[{\"range\":{\"@timestamp\":{\"gte\":\"now-24h\"}}}],"
+        "\"must_not\":[{\"term\":{\"kibana.alert.workflow_status\":\"closed\"}},"
+        "{\"term\":{\"wazuh.rule.level\":\"informational\"}}],"
+        "\"minimum_should_match\":1,\"should\":[{\"range\":{\"rule.level\":{\"gte\":7}}},"
+        "{\"exists\":{\"field\":\"wazuh.rule.level\"}},"
+        "{\"exists\":{\"field\":\"kibana.alert.severity\"}}]}}}");
+    HubReading reading;
+    reading.problems = HubClients::elasticAlerts(answer);
+    return reading;
+}
 } // namespace
 
 const std::vector<HubSystem>& HubClients::systems() {
@@ -243,7 +336,20 @@ const std::vector<HubSystem>& HubClients::systems() {
          "Asset inventory: vendor, type, category",
          {{"EYE_HORUS_OPMANAGER_URL", "Địa chỉ", "Address", "http://192.168.1.10:8060", false,
            false},
-          {"EYE_HORUS_OPMANAGER_KEY", "API key", "API key", "", true, false}}}};
+          {"EYE_HORUS_OPMANAGER_KEY", "API key", "API key", "", true, false}}},
+        {"elastic",
+         "Wazuh / Elastic",
+         "SIEM: cảnh báo an ninh 24 giờ qua",
+         "SIEM: security alerts of the last 24 hours",
+         {{"EYE_HORUS_ELASTIC_URL", "Địa chỉ Elasticsearch hoặc Wazuh indexer",
+           "Address of Elasticsearch or the Wazuh indexer", "https://192.168.1.10:9200", false,
+           false},
+          {"EYE_HORUS_ELASTIC_USER", "Người dùng", "User", "eyehorus", false, true},
+          {"EYE_HORUS_ELASTIC_PASSWORD", "Mật khẩu", "Password", "", true, true},
+          {"EYE_HORUS_ELASTIC_KEY", "API key (Elastic, thay cho mật khẩu)",
+           "API key (Elastic, instead of a password)", "", true, true},
+          {"EYE_HORUS_ELASTIC_INDEX", "Index (để trống nếu không đổi tên)",
+           "Index (empty unless renamed)", "wazuh-alerts-*", false, true}}}};
     return all;
 }
 const HubSystem* HubClients::find(const std::string& id) {
@@ -283,6 +389,7 @@ HubReading HubClients::read(const HubSystem& system, const HubValues& values) {
     HubReading reading = system.id == "zabbix"       ? readZabbix(base, values)
                          : system.id == "prometheus" ? readPrometheus(base, values)
                          : system.id == "checkmk"    ? readCheckmk(base, values)
+                         : system.id == "elastic"    ? readElastic(base, values)
                                                      : readOpManager(base, values);
     relocate(reading, hostOf(base));
     reading.system = system.id;
@@ -595,6 +702,60 @@ void HubClients::opManagerAlarms(HubReading& reading, const std::string& json) {
                     host.state = HostState::Down;
         reading.problems.push_back(problem);
     }
+}
+
+// --- Wazuh and Elastic ---
+
+std::vector<HubProblem> HubClients::elasticAlerts(const std::string& json) {
+    const auto root = JsonValue::parse(json, "Elastic");
+    const auto* hits = root.field("hits");
+    std::vector<HubProblem> out;
+    std::vector<unsigned> times;
+    std::map<std::string, std::size_t> seen;
+    for (const auto& hit : list(hits ? hits->field("hits") : nullptr, "Elastic")) {
+        const auto* item = hit.field("_source");
+        if (!item)
+            continue;
+        HubProblem problem;
+        problem.host = shortText(
+            firstText(*item, {"host.name", "host.hostname", "agent.name", "wazuh.agent.name"}));
+        problem.address = firstAddress(*item, {"host.ip", "agent.ip"});
+        problem.text =
+            firstText(*item, {"kibana.alert.rule.name", "wazuh.rule.title", "rule.description"});
+        if (problem.text.empty())
+            continue;
+        if (const auto level = firstText(*item, {"kibana.alert.severity", "wazuh.rule.level"});
+            !level.empty()) {
+            problem.severity = namedSeverity(level);
+        } else { // Wazuh 4: 0 to 16
+            const auto number = whole(firstText(*item, {"rule.level"}));
+            problem.severity = number >= 15   ? Severity::Critical
+                               : number >= 12 ? Severity::High
+                               : number >= 7  ? Severity::Medium
+                                              : Severity::Low;
+        }
+        const auto source = firstAddress(*item, {"source.ip", "data.srcip", "data.src_ip"});
+        if (!source.empty())
+            problem.text += " (" + source + ")";
+        problem.text = shortText(problem.text);
+        problem.since = utcTime(firstText(*item, {"@timestamp", "timestamp"}));
+        const auto key = problem.address + "|" + problem.host + "|" + problem.text;
+        const auto found = seen.find(key);
+        if (found == seen.end()) {
+            seen[key] = out.size();
+            out.push_back(problem);
+            times.push_back(1);
+            continue;
+        }
+        auto& known = out[found->second];
+        known.severity = std::max(known.severity, problem.severity);
+        known.since = std::min(known.since, problem.since);
+        ++times[found->second];
+    }
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (times[i] > 1)
+            out[i].text += " x" + std::to_string(times[i]);
+    return out;
 }
 void HubClients::relocate(HubReading& reading, const std::string& serverHost) {
     if (!NetworkDevice::isValidIPv4(serverHost) || serverHost.rfind("127.", 0) == 0)

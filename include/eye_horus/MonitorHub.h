@@ -3,8 +3,10 @@
 #include "eye_horus/AssetGraph.h"
 #include "eye_horus/HttpServer.h"
 #include "eye_horus/Json.h"
+#include "eye_horus/SiemCenter.h"
 #include <condition_variable>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,6 +32,12 @@ public:
     void connect(const std::string& system, const HubValues& values);
     void disconnect(const std::string& system);
     void setMetrics(bool on);
+    // Receives logs and finds attacks; forward: a syslog server for the alerts, or empty.
+    void setSiem(bool on, const std::string& forward);
+    SiemCenter& siem() {
+        return siem_;
+    }
+    void writeSiem(Json& json) const;
     void setNote(const std::string& asset, const AssetNote& note);
 
     AssetGraph graph(const OasmResult& more = {}) const;
@@ -44,6 +52,7 @@ private:
     HubValues values() const; // environment first, then integrations.conf
     void store() const;
     void work();
+    void forwardAlerts();
 
     AppController& controller_;
     mutable std::mutex mutex_;
@@ -54,6 +63,8 @@ private:
     std::thread thread_;
     bool stopping_ = false;
     HttpServer metricsServer_;
-    std::string metricsProblem_;
+    std::string metricsProblem_, siemProblem_;
+    SiemCenter siem_;
+    std::set<std::string> forwarded_;
 };
 } // namespace eyehorus
