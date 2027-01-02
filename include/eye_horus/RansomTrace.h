@@ -39,6 +39,7 @@ public:
     bool complete = true;              // false: time was up before everything was listed
     std::uint64_t checked = 0;
 
+    bool byUser() const; // marked by the user
     bool marked() const {
         return verdict == RansomVerdict::Hit || verdict == RansomVerdict::Suspect;
     }
@@ -86,6 +87,7 @@ public:
     // A computer that was found infected and cannot be read now stays marked.
     void keep(const RansomHost& host) const;
     // The user knows it is infected, or cleaned it up.
+    // Such a computer is evidence: a trace leaves it alone until the mark is removed.
     void mark(const std::string& address, const std::string& note, std::uint64_t now) const;
     bool clear(const std::string& address) const;
     std::vector<HubProblem> problems() const;
@@ -134,6 +136,7 @@ public:
         bool running = false, stopped = false;
         std::size_t total = 0, done = 0, hit = 0, suspect = 0, unchecked = 0;
         std::string targets, error;
+        std::vector<std::string> spared; // marked by the user, so not contacted
     };
     explicit RansomHunt(std::string dataDir) : dataDir_(std::move(dataDir)) {}
     ~RansomHunt();
@@ -154,11 +157,5 @@ private:
     Progress progress_;
     std::atomic<bool> stop_{false};
     std::thread thread_;
-};
-// What to do now, in order.
-class RansomAdvice {
-public:
-    std::string vi, en;
-    static const std::vector<RansomAdvice>& steps();
 };
 } // namespace eyehorus

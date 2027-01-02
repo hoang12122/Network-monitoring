@@ -456,6 +456,23 @@ void ransomCase() {
     require(refused && has(read(), "\"total\":0"), "private addresses only");
     require(f.console.guestView(Fixture::request("GET", "/api/ransom")).status == 403,
             "not for online viewers");
+    f.post("/api/ransom/step", "address=192.168.1.66&step=offline&done=1");
+    const auto plan = f.console.handle(Fixture::request("GET", "/api/ransom/plan")).body;
+    require(has(plan, "\"phase\":\"isolate\"") && has(plan, "\"done\":false"), "the response");
+    require(has(read(), "\"plans\":[\"192.168.1.66\"]"), "kept for the computer");
+    require(f.console.guestView(Fixture::request("GET", "/api/ransom/plan")).status == 403,
+            "not for online viewers either");
+    auto name = Fixture::request("GET", "/api/ransom/identify");
+    name.values["name"] = ".lockbit";
+    require(has(f.console.handle(name).body, "LockBit"), "recognised by extension");
+    name.values["name"] = "/etc/passwd";
+    bool opened = true;
+    try {
+        opened = f.console.handle(name).status == 200;
+    } catch (const std::invalid_argument&) {
+        opened = false;
+    }
+    require(!opened, "a name, never a path");
     f.post("/api/ransom/clear", "address=192.168.1.66");
     require(has(read(), "\"hosts\":[]"), "cleared");
 }

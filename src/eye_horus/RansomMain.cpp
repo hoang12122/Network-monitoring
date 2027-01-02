@@ -2,6 +2,8 @@
 #include "JsonReader.h"
 #include "NetworkOperations.h"
 #include "eye_horus/AuditLog.h"
+#include "eye_horus/EvidencePackage.h"
+#include "eye_horus/RansomPlan.h"
 #include "eye_horus/RansomTrace.h"
 #include "eye_horus/ToolAdvisor.h"
 
@@ -26,7 +28,7 @@ void onInterrupt(int) {
 class Options {
 public:
     std::vector<std::string> words;
-    std::string dataDir = "data", user;
+    std::string dataDir = "data", user, by;
     unsigned seconds = 60;
     bool vi = true, good = true;
 
@@ -39,6 +41,8 @@ public:
                 dataDir = argv[++i];
             } else if (arg == "--user" && i + 1 < argc) {
                 user = argv[++i];
+            } else if (arg == "--by" && i + 1 < argc) {
+                by = argv[++i];
             } else if (arg == "--seconds" && i + 1 < argc) {
                 const std::string text = argv[++i];
                 good = good && !text.empty() && text.size() < 5 &&
@@ -61,37 +65,55 @@ int help(const Options& o, int code) {
     (code == 0 ? std::cout : std::cerr) << o.say(
         "Truy vết ransomware (LockBit và loại khác) trong mạng nội bộ. Chỉ đọc tên file, "
         "không sửa, không chặn, không giải mã.\n"
+        "Chạy từ MỘT MÁY SẠCH, sau khi đã cô lập máy bị nhiễm. Không chạy trên máy bị nhiễm: "
+        "sẽ mất dấu vết.\n"
         "  --ransom scan [mạng | IP]          Tìm trên các máy, ví dụ 192.168.12.0/24. Bỏ "
         "trống: mạng đang nối\n"
         "       --user MIEN\\ten               Tài khoản đọc được thư mục chia sẻ; mật khẩu "
         "được hỏi riêng\n"
         "       --seconds <giây>              Thời gian tối đa cho mỗi máy (mặc định 60)\n"
-        "  --ransom folder <thư mục | ổ đĩa>  Tìm trên chính máy này, ví dụ C:\\ hoặc ổ đã gắn\n"
+        "  --ransom folder <thư mục | ổ đĩa>  Tìm trong bản sao ổ đĩa đã gắn chỉ đọc vào máy này\n"
         "  --ransom list                      Kết quả đã lưu\n"
         "  --ransom export <file.csv>         Xuất kết quả\n"
-        "  --ransom mark <IP> [ghi chú]       Tự đánh dấu một máy đã biết bị nhiễm\n"
+        "  --ransom mark <IP> [ghi chú]       Đánh dấu máy đã cô lập; truy vết sẽ không chạm vào "
+        "nó\n"
         "  --ransom clear <IP>                Bỏ đánh dấu sau khi đã cài lại máy\n"
         "  --ransom signs                     Các dấu hiệu đang dùng\n"
         "  --ransom add <note|ext|file|hash|ip> <giá trị> [họ mã độc]   Thêm dấu hiệu\n"
-        "  --ransom guide                     Việc cần làm khi bị nhiễm\n"
+        "  --ransom guide                     Quy trình ứng cứu: cô lập, thu chứng cứ, xác định, "
+        "xử "
+        "lý\n"
+        "  --ransom plan <IP>                 Quy trình cho một máy, việc nào đã xong\n"
+        "  --ransom done|undo <IP> <bước> [ghi chú]   Đánh dấu một bước đã làm, hoặc chưa\n"
+        "  --ransom seal <IP> <bước> <file>   Niêm phong file thu được vào gói bằng chứng\n"
+        "       --by <tên>                    Người làm (mặc định: tài khoản máy tính)\n"
+        "  --ransom identify <file | tên>     Nhận ra dòng mã độc từ ghi chú, file hay đuôi file\n"
         "  Thêm --data-dir <thư mục> nếu dữ liệu không nằm ở data/; --en: tiếng Anh\n"
         "  Mã thoát: 0 không thấy dấu hiệu, 1 có máy bị đánh dấu, 2 sai cú pháp, 3 lỗi\n",
         "Traces ransomware (LockBit and others) in the local network. It only reads file "
         "names; it changes, blocks and decrypts nothing.\n"
+        "Run it on a CLEAN computer after the infected ones are isolated, never on an infected "
+        "one: that destroys traces.\n"
         "  --ransom scan [network | address]  For example 192.168.12.0/24. Without: the "
         "connected networks\n"
         "       --user DOMAIN\\name            An account that may read the shares; the "
         "password is asked for\n"
         "       --seconds <seconds>           At most for each computer (60)\n"
-        "  --ransom folder <folder | drive>   Search this computer, such as C:\\ or a "
-        "mounted disk\n"
+        "  --ransom folder <folder | drive>   Search a copy of a disk, mounted read-only "
+        "here\n"
         "  --ransom list                      The stored result\n"
         "  --ransom export <file.csv>         Write the result to a file\n"
-        "  --ransom mark <address> [note]     Mark a computer you know is infected\n"
+        "  --ransom mark <address> [note]     Mark an isolated computer; a trace leaves it alone\n"
         "  --ransom clear <address>           Remove the mark after it was reinstalled\n"
         "  --ransom signs                     The signs in use\n"
         "  --ransom add <note|ext|file|hash|ip> <value> [family]   Add a sign\n"
-        "  --ransom guide                     What to do after an infection\n"
+        "  --ransom guide                     The response: isolate, collect, identify, respond\n"
+        "  --ransom plan <address>            The response for one computer, and what is done\n"
+        "  --ransom done|undo <address> <step> [note]   Mark a step as done, or not\n"
+        "  --ransom seal <address> <step> <file>   Seal a collected file as evidence\n"
+        "       --by <name>                   Who did it (default: this account)\n"
+        "  --ransom identify <file | name>    Recognise the family from a note, file or "
+        "extension\n"
         "  Add --data-dir <folder> when the data is not in data/\n"
         "  Exit code: 0 no sign, 1 a computer is marked, 2 usage, 3 failed\n");
     return code;
@@ -129,11 +151,44 @@ void print(const RansomHost& host, bool vi, bool details) {
             << (vi ? "      Chưa đọc hết trong thời gian cho phép; số liệu là tối thiểu.\n"
                    : "      Time was up before everything was read; the numbers are minimums.\n");
 }
-void guide(bool vi) {
-    std::cout << (vi ? "\nVIỆC CẦN LÀM NGAY\n" : "\nWHAT TO DO NOW\n");
-    int number = 0;
-    for (const auto& step : RansomAdvice::steps())
-        std::cout << "  " << ++number << ". " << (vi ? step.vi : step.en) << ".\n";
+// The whole response, or the state of it for one computer.
+void plan(const Options& o, const std::string& address) {
+    const auto state = address.empty() ? RansomPlan::Case() : RansomPlan(o.dataDir).of(address);
+    std::string phase;
+    for (const auto& step : RansomPlan::steps()) {
+        if (step.phase != phase) {
+            phase = step.phase;
+            std::cout << "\n== " << RansomPlan::phaseName(phase, o.vi) << " ==\n";
+            if (phase == "respond" && !address.empty() && !RansomPlan::collected(state))
+                std::cout << o.say("   Chưa thu đủ chứng cứ: chưa dọn, chưa cài lại máy này.\n",
+                                   "   The evidence is not complete: do not clean or reinstall "
+                                   "this computer yet.\n");
+        }
+        const auto done = state.done.find(step.id);
+        std::cout << (address.empty()            ? " - "
+                      : done == state.done.end() ? "[ ] "
+                                                 : "[x] ")
+                  << step.id << ": " << (o.vi ? step.vi : step.en) << ".\n";
+        if (done != state.done.end()) {
+            std::cout << "      " << clock(done->second.time) << "  " << safe(done->second.person)
+                      << (done->second.note.empty() ? "" : ": " + safe(done->second.note)) << '\n';
+            continue;
+        }
+        for (const auto& command : step.commands) {
+            std::cout << "      " << (o.vi ? command.vi : command.en)
+                      << (command.text.empty() ? "\n" : ":\n");
+            if (!command.text.empty())
+                std::cout << "        " << RansomPlan::fill(command.text, address) << '\n';
+        }
+        if (step.evidence)
+            std::cout << o.say("      Niêm phong, trên máy sạch:\n", "      Seal it, on a clean "
+                                                                     "computer:\n")
+                      << "        eye_horus --ransom seal " << (address.empty() ? "<IP>" : address)
+                      << ' ' << step.id << " <file>\n";
+    }
+    if (!state.package.empty())
+        std::cout << o.say("\nGói bằng chứng: ", "\nEvidence package: ") << safe(state.package)
+                  << '\n';
 }
 std::string password(const Options& o) {
     if (const char* given = std::getenv("EYE_HORUS_SMB_PASSWORD"))
@@ -205,6 +260,10 @@ int scan(const Options& o) {
         print(host, o.vi, true);
         std::cout << std::flush;
     });
+    for (const auto& address : hunt.progress().spared)
+        std::cout << o.say("[BỎ QUA]    ", "[SKIPPED] ") << ' ' << address
+                  << o.say("  bạn đã đánh dấu bị nhiễm, không chạm vào để giữ chứng cứ\n",
+                           "  you marked it as infected; left alone to keep the evidence\n");
     while (hunt.progress().running) {
         if (interrupted)
             hunt.stop();
@@ -232,10 +291,8 @@ int scan(const Options& o) {
         "computer with encrypted files on a share may only be a victim: the malware "
         "may run elsewhere.\n");
     if (end.hit || end.suspect) {
-        std::cout << o.say("Giữ bằng chứng: eye_horus --evidence new <IP> ",
-                           "Keep the evidence: eye_horus --evidence new <address> ")
-                  << o.dataDir << '\n';
-        guide(o.vi);
+        std::cout << o.say("Việc cần làm theo thứ tự: eye_horus --ransom plan <IP>\n",
+                           "What to do, in order: eye_horus --ransom plan <address>\n");
     }
     return end.hit || end.suspect ? 1 : 0;
 }
@@ -264,8 +321,6 @@ int eyeHorusRansomMain(int argc, char** argv) {
             AuditLog(o.dataDir).write("ransom", words[1], "done",
                                       RansomStore::verdictName(host.verdict));
             print(host, o.vi, true);
-            if (host.marked())
-                guide(o.vi);
             return host.marked() ? 1 : 0;
         }
         if (mode == "list" && count == 1) {
@@ -325,8 +380,51 @@ int eyeHorusRansomMain(int argc, char** argv) {
             return 0;
         }
         if (mode == "guide" && count == 1) {
-            guide(o.vi);
+            plan(o, {});
             return 0;
+        }
+        if (mode == "plan" && count == 2) {
+            if (!ToolAdvisor::localAddress(words[1]))
+                throw std::invalid_argument("Use a private IPv4 address");
+            plan(o, words[1]);
+            return 0;
+        }
+        const auto person = o.by.empty() ? EvidencePackage::defaultPerson() : o.by;
+        if (mode == "done" && (count == 3 || count == 4)) {
+            RansomPlan(o.dataDir).done(words[1], words[2], person, count == 4 ? words[3] : "");
+            plan(o, words[1]);
+            return 0;
+        }
+        if (mode == "undo" && count == 3) {
+            RansomPlan(o.dataDir).undo(words[1], words[2]);
+            plan(o, words[1]);
+            return 0;
+        }
+        if (mode == "seal" && count == 4) {
+            const auto sealed = RansomPlan(o.dataDir).seal(words[1], words[2], words[3], person);
+            std::cout << (sealed.copied ? o.say("Đã chép vào gói: ", "Copied into the package: ")
+                                        : o.say("File quá lớn nên không chép; mã băm đã ghi vào "
+                                                "gói, hãy tự giữ file gốc: ",
+                                                "Too large to copy; its hash is on record, keep "
+                                                "the file yourself: "))
+                      << safe(sealed.folder) << "\nSHA-256: " << sealed.sha256 << '\n'
+                      << o.say("Dấu vân tay, hãy ghi ra nơi khác: ",
+                               "Fingerprint, write it down elsewhere: ")
+                      << sealed.fingerprint << '\n';
+            return 0;
+        }
+        if (mode == "identify" && count == 2) {
+            const auto found = RansomPlan::identify(RansomSigns(o.dataDir), words[1]);
+            std::cout << o.say("Dòng mã độc: ", "Family: ")
+                      << (found.family.empty() ? o.say("chưa rõ", "unknown") : safe(found.family))
+                      << (found.family.empty() || found.sure
+                              ? ""
+                              : o.say(" (chưa chắc chắn)", " (not certain)"))
+                      << '\n'
+                      << safe(o.vi ? found.vi : found.en) << ".\n";
+            for (const auto& item : found.advice)
+                std::cout << " - " << (o.vi ? item.vi : item.en) << ".\n";
+            return found.family.empty() ? 0 : 1;
         }
         return help(o, 2);
     } catch (const std::exception& e) {

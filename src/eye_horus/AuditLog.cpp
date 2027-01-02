@@ -297,6 +297,7 @@ std::string AuditLog::actionName(const std::string& action, bool vi) {
         {"case-file", "Tải hồ sơ vụ", "Case file"},
         {"ransom", "Truy vết ransomware", "Ransomware trace"},
         {"ransom-mark", "Đánh dấu máy nhiễm", "Marked as infected"},
+        {"ransom-step", "Bước ứng cứu ransomware", "Ransomware response step"},
         {"ransom-clear", "Bỏ đánh dấu nhiễm", "Infection mark removed"},
         {"evidence", "Gói bằng chứng", "Evidence package"},
         {"scope-add", "Thêm phạm vi", "Scope added"},

@@ -1,8 +1,12 @@
 #include "eye_horus/EvidencePackage.h"
+#include "eye_horus/RansomPlan.h"
 #include "eye_horus/RansomTrace.h"
 #include "eye_horus/SecurityEvents.h"
+#include "eye_horus/Sha256.h"
+
 #include "eye_horus/SocDesk.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -256,6 +260,85 @@ void store() {
             "a case");
     require(graph.assets().front().risk >= 60, "high risk");
 }
+// A computer set apart as evidence is not contacted.
+void spare() {
+    const Folder place;
+    RansomStore(place.path.u8string()).mark("192.168.1.9", "", 5);
+    RansomHunt hunt(place.path.u8string());
+    RansomHunt::Order order;
+    order.targets = "192.168.1.9";
+    bool asked = false;
+    hunt.start(order, [&](const RansomHost&) { asked = true; });
+    hunt.wait();
+    const auto end = hunt.progress();
+    require(!asked && end.total == 0 && end.spared == std::vector<std::string>{"192.168.1.9"},
+            "left alone");
+    require(RansomStore(place.path.u8string()).hosts().size() == 1, "still marked");
+}
+void plan() {
+    const Folder place;
+    const auto data = (place.path / "data").u8string();
+    const RansomPlan plan(data);
+    std::string order;
+    for (const auto& step : RansomPlan::steps())
+        if (order.find(step.phase) == std::string::npos)
+            order += step.phase + " ";
+    require(order == "isolate collect identify respond ", "evidence before repair");
+    const auto& all = RansomPlan::steps();
+    require(std::find_if(all.begin(), all.end(), [](const auto& s) { return s.evidence; })->id ==
+                "memory",
+            "the most volatile first");
+    require(refused([&] { plan.done("8.8.8.8", "offline", "Lan", ""); }) &&
+                refused([&] { plan.done("192.168.1.5", "format", "Lan", ""); }) &&
+                refused([&] { plan.done("192.168.1.5", "offline", "Lan", "a\x1b[2J"); }),
+            "wrong input");
+    plan.done("192.168.1.5", "offline", "Lan", "cổng 7");
+    require(plan.of("192.168.1.5").done.at("offline").note == "cổng 7", "kept");
+    require(RansomStore(data).hosts().at(0).byUser(), "isolated means set apart");
+
+    place.write("ram.raw", "memory");
+    place.write("disk.raw", "a large disk");
+    const auto ram = (place.path / "ram.raw").u8string(),
+               disk = (place.path / "disk.raw").u8string();
+    require(refused([&] { plan.seal("192.168.1.5", "offline", ram, "Lan"); }) &&
+                refused([&] { plan.seal("192.168.1.5", "logs", place.path.u8string(), "Lan"); }) &&
+                refused([&] { plan.seal("192.168.1.5", "logs", ram + "x", "Lan"); }),
+            "only files, only for evidence");
+    require(plan.of("192.168.1.5").package.empty(), "no empty package");
+    const auto one = plan.seal("192.168.1.5", "memory", ram, "Lan");
+    const auto two = plan.seal("192.168.1.5", "disk", disk, "Lan", 10);
+    require(one.copied && !two.copied && one.folder == two.folder, "one package");
+    Sha256 sum;
+    sum.update("a large disk", 12);
+    require(two.sha256 == sum.finish(), "hash of what stays outside");
+    const auto check = EvidencePackage(std::filesystem::u8path(one.folder)).verify(one.fingerprint);
+    require(check.intact() && check.matchedStep > 0 && check.holder == "Lan" &&
+                check.steps.back().note.find(two.sha256) != std::string::npos,
+            "sealed");
+    auto state = plan.of("192.168.1.5");
+    require(state.done.count("memory") && state.done.count("disk") && !RansomPlan::collected(state),
+            "steps done");
+    for (const char* step : {"state", "registry", "logs"})
+        plan.done("192.168.1.5", step, "Lan", "");
+    require(RansomPlan::collected(plan.of("192.168.1.5")), "complete");
+    plan.undo("192.168.1.5", "disk");
+    require(!RansomPlan::collected(plan.of("192.168.1.5")), "taken back");
+    require(RansomPlan::fill("a <IP> <IP>", "1.2.3.4") == "a 1.2.3.4 1.2.3.4", "filled in");
+
+    const RansomSigns signs;
+    const auto byName = RansomPlan::identify(signs, "LOCKBIT-README.md");
+    require(byName.family.find("InternalTool2M") == 0 && !byName.sure, "a name is no proof");
+    require(!RansomPlan::identify(signs, ".lockbit").family.empty(), "an extension");
+    place.write("a.pdf.lockbit", "LBG1xxxx");
+    const auto file = (place.path / "a.pdf.lockbit").u8string();
+    require(RansomPlan::identify(signs, file).sure &&
+                !RansomPlan::identify(signs, file, false).sure,
+            "by content, only when allowed to open it");
+    const auto none = RansomPlan::identify(signs, "a.docx.qwxzy");
+    require(none.family.empty() && !none.advice.empty() &&
+                none.en.find("qwxzy") != std::string::npos,
+            "unknown stays unknown");
+}
 void logs() {
     const auto read = [](const std::string& line, SecurityEvent& event) {
         return LogParser::parse(line, "192.168.1.8", 1000, event);
@@ -283,8 +366,9 @@ void logs() {
 int main(int argc, char** argv) {
     const std::string name = argc == 2 ? argv[1] : "";
     const std::map<std::string, void (*)()> cases{
-        {"signs", signs},   {"listing", listing}, {"targets", targets}, {"hosts", hosts},
-        {"folder", folder}, {"store", store},     {"logs", logs}};
+        {"signs", signs}, {"listing", listing}, {"targets", targets},
+        {"hosts", hosts}, {"folder", folder},   {"store", store},
+        {"logs", logs},   {"spare", spare},     {"plan", plan}};
     try {
         cases.at(name)();
         std::cout << name << " OK\n";

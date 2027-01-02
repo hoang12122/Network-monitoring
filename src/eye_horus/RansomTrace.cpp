@@ -550,6 +550,10 @@ void RansomStore::keep(const RansomHost& host) const {
     }
     save(all);
 }
+bool RansomHost::byUser() const {
+    return std::any_of(finds.begin(), finds.end(),
+                       [](const auto& item) { return item.kind == "user"; });
+}
 void RansomStore::mark(const std::string& address, const std::string& note,
                        std::uint64_t now) const {
     if (!ToolAdvisor::localAddress(address))
@@ -649,7 +653,7 @@ RansomHunt::Progress RansomHunt::progress() const {
     return progress_;
 }
 void RansomHunt::start(Order order, Seen seen) {
-    const auto addresses = RansomTrace::targets(order.targets);
+    auto addresses = RansomTrace::targets(order.targets);
     for (const auto* text : {&order.login.user, &order.login.password})
         if (text->size() > 200 ||
             std::any_of(text->begin(), text->end(), [](unsigned char c) { return c < 32; }))
@@ -661,9 +665,22 @@ void RansomHunt::start(Order order, Seen seen) {
         throw std::runtime_error("A ransomware trace is already running");
     if (thread_.joinable())
         thread_.join();
+    // Reading a share leaves a sign-in in the logs of that computer. What the user set apart as
+    // evidence is not touched.
+    std::vector<std::string> spared;
+    for (const auto& host : RansomStore(dataDir_).hosts()) {
+        const auto found = std::find(addresses.begin(), addresses.end(), host.address);
+        if (host.byUser() && found != addresses.end()) {
+            spared.push_back(host.address);
+            addresses.erase(found);
+        }
+    }
+    std::string detail = order.login.user.empty() ? "" : "account " + order.login.user;
+    if (!spared.empty())
+        detail += (detail.empty() ? "" : ", ") + std::to_string(spared.size()) +
+                  " marked computers not contacted";
     // Defence of the own network: on record, but not held up by the scan scope.
-    AuditLog(dataDir_).write("ransom", order.targets, "started",
-                             order.login.user.empty() ? "" : "account " + order.login.user);
+    AuditLog(dataDir_).write("ransom", order.targets, "started", detail);
     stop_ = false;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -671,6 +688,7 @@ void RansomHunt::start(Order order, Seen seen) {
         progress_.running = true;
         progress_.total = addresses.size();
         progress_.targets = order.targets;
+        progress_.spared = spared;
     }
     thread_ = std::thread([this, order = std::move(order), addresses, seen = std::move(seen)] {
         work(order, addresses, seen);
@@ -779,42 +797,5 @@ void RansomHunt::work(const Order& order, const std::vector<std::string>& addres
     }
     const std::lock_guard<std::mutex> lock(mutex_);
     progress_.running = false;
-}
-
-const std::vector<RansomAdvice>& RansomAdvice::steps() {
-    static const std::vector<RansomAdvice> all{
-        {"Rút dây mạng hoặc tắt cổng switch của từng máy bị đánh dấu. Đừng tắt nguồn hay khởi "
-         "động lại: khóa giải mã có thể còn trong RAM",
-         "Unplug the network of every marked computer, or shut its switch port. Do not power off "
-         "or restart: the key may still be in memory"},
-        {"Ngắt các bản sao lưu khỏi mạng ngay, và chưa phục hồi gì vào mạng đang nhiễm",
-         "Take the backups off the network now, and restore nothing into an infected network"},
-        {"Giữ nguyên ghi chú tống tiền, file .txt trong C:\\Users\\Public, nhật ký Windows và nhật "
-         "ký của phần mềm diệt virus. Chụp RAM và ổ đĩa trước khi dọn",
-         "Keep the ransom notes, the .txt files in C:\\Users\\Public, the Windows logs and the "
-         "antivirus logs. Take images of memory and disk before any cleaning"},
-        {"Xem máy có ghi chú sớm nhất và tài khoản đã tạo ghi chú: đó là nơi nên tìm đường vào "
-         "trước. Giờ trên các máy có thể lệch nhau",
-         "Look at the computer with the earliest note and the account that wrote it: start the "
-         "search for the way in there. The clocks of the computers may differ"},
-        {"Từ một máy sạch, khóa tài khoản đó, đổi mật khẩu quản trị và tài khoản dịch vụ (SQL, "
-         "IIS, sao lưu). Nếu có Active Directory, đổi cả mật khẩu krbtgt hai lần",
-         "From a clean computer, disable that account and change the passwords of administrators "
-         "and services (SQL, IIS, backup). With Active Directory, change krbtgt twice as well"},
-        {"Chặn cổng 445, 3389 và 1433 từ Internet, và giữa các máy trạm với nhau",
-         "Block ports 445, 3389 and 1433 from the internet, and between workstations"},
-        {"Không trả tiền chuộc: không có gì bảo đảm lấy lại được dữ liệu. Giữ file đã mã hóa, vì "
-         "có "
-         "thể sau này có công cụ giải mã; xem nomoreransom.org",
-         "Do not pay: nothing guarantees the data comes back. Keep the encrypted files, since a "
-         "decryptor may appear later; see nomoreransom.org"},
-        {"Cài lại máy bị nhiễm từ bộ cài sạch, phục hồi từ bản sao lưu có trước lúc bị nhiễm, rồi "
-         "truy vết lại trước khi nối mạng",
-         "Reinstall infected computers from clean media, restore a backup from before the "
-         "infection, and trace again before they go back on the network"},
-        {"Báo cho lãnh đạo và công an (địa phương, hoặc Cục An ninh mạng A05 của Bộ Công an)",
-         "Tell the management and the authorities, such as the national CERT or the police"},
-    };
-    return all;
 }
 } // namespace eyehorus

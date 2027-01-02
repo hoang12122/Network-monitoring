@@ -240,3 +240,5 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 @media (max-width: 720px) { .history li { grid-template-columns: 1fr; gap: 0; } }
 
 .hash { overflow-wrap: anywhere; }
+.response .tick { align-items: flex-start; }
+.response .tick input { margin-top: 4px; flex: none; }

@@ -1067,13 +1067,49 @@ pages.ransom = root => {
     notes.replaceChildren(...[data.tool ? null : h('p.note', t('Máy này chưa cài smbclient nên không đọc được thư mục chia sẻ. Trên Kali: ', 'smbclient is not installed, so no share can be read. On Kali: '), copyLine('sudo apt install smbclient')),
       data.login ? null : h('p.note', t('Trên Windows, Eye Horus dùng tài khoản đang đăng nhập. Muốn dùng tài khoản khác, chạy trước: ', 'On Windows, Eye Horus uses the account that is signed in. For another one, first run: '), copyLine('net use \\\\<IP>\\IPC$ /user:DOMAIN\\name *'))].filter(Boolean));
     status.textContent = data.running ? t(`Đang truy vết ${data.targets}: ${data.done}/${data.total} địa chỉ…`, `Tracing ${data.targets}: ${data.done} of ${data.total} addresses…`) : data.error ? t('Lỗi: ', 'Failed: ') + data.error : data.stopped ? t('Đã dừng giữa chừng.', 'Stopped before the end.') : data.total ? t(`Xong ${data.targets}.`, `Finished ${data.targets}.`) : '';
+    if (data.spared.length) status.textContent += ' ' + t(`Không chạm vào máy bạn đã đánh dấu: ${data.spared.join(', ')}.`, `Left alone because you marked them: ${data.spared.join(', ')}.`);
     const marked = data.hosts.filter(x => x.verdict === 'hit' || x.verdict === 'suspect'), others = data.hosts.filter(x => !marked.includes(x));
     result.replaceChildren(marked.length ? table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Sớm nhất', 'Earliest'), t('Tài khoản tạo ghi chú', 'Note written by'), t('Chi tiết', 'Details'), ''],
       marked.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), at(x.first), x.owner || '–', details(x), clear(x)])) : empty(data.hosts.length ? t('Chưa thấy máy nào có dấu vết trong những gì đọc được.', 'No computer shows traces in what could be read.') : t('Chưa truy vết lần nào.', 'Nothing was traced yet.')),
       ...(others.length ? [h('details', { 'data-id': 'others' }, h('summary', t(`${others.filter(x => x.verdict === 'unchecked').length} máy chưa kiểm tra được, ${others.filter(x => x.verdict === 'notseen').length} máy không thấy dấu hiệu`, `${others.filter(x => x.verdict === 'unchecked').length} not checked, ${others.filter(x => x.verdict === 'notseen').length} without a sign`)), h('div.inside', table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Chi tiết', 'Details'), t('Kiểm tra lúc', 'Checked')], others.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), h('span.small.wrap', words(x)), at(x.checked)]))))] : []));
     for (const d of result.querySelectorAll('details')) d.open = open.has(d.dataset.id);
-    guide.replaceChildren(h('ol.steps', data.steps.map(x => h('li', words(x)))));
+    const choices = [...new Set([...marked.map(x => x.address), ...data.plans])], wanted = chosen || (choices.length ? choices[0] : '');
+    if (wanted && !choices.includes(wanted)) choices.push(wanted);
+    pick.replaceChildren(h('option', { value: '' }, t('Xem chung', 'In general')), ...choices.map(x => h('option', { value: x }, deviceName(x) === x ? x : `${deviceName(x)} (${x})`)));
+    pick.value = wanted;
+    if (shown !== wanted) showPlan(wanted).catch(e => toast(say(e.message), true));
   }
+  // The response: isolate, collect, identify, respond. People run the commands, never this page.
+  let chosen = '', shown = null;
+  const pick = h('select', { onchange: () => { chosen = pick.value; showPlan(chosen).catch(e => toast(say(e.message), true)); } });
+  async function showPlan(address) {
+    shown = address;
+    const plan = await read('ransom/plan', { address });
+    if (!alive || shown !== address) return;
+    const other = plan.dataDir === 'data' ? '' : ` --data-dir "${plan.dataDir}"`;
+    const phases = [];
+    for (const x of plan.steps) { if (!phases.length || phases[phases.length - 1].id !== x.phase) phases.push({ id: x.phase, name: lang === 'vi' ? x.phaseVi : x.phaseEn, steps: [] }); phases[phases.length - 1].steps.push(x); }
+    const now = phases.find(p => p.steps.some(x => !x.done));
+    const step = x => {
+      const tick = h('input', { type: 'checkbox', checked: x.done, disabled: !address, onchange: () => doing(tick, async () => { await act('ransom/step', { address, step: x.id, done: tick.checked ? 1 : 0 }); await showPlan(address); if (x.id === 'offline') await load(); }).then(() => { tick.disabled = !address; }) });
+      return h('div.stack.response', h('label.tick', tick, h('span', words(x))),
+        x.done ? h('p.soft.small', `${at(x.time)} · ${x.person}${x.note ? ': ' + x.note : ''}`) : null,
+        x.done || !(x.commands.length || x.evidence) ? null : h('details', { 'data-step': x.id }, h('summary', t('Cách làm', 'How')), h('div.inside', x.commands.map(c => h('div', h('div.small', words(c)), c.text ? copyLine(c.text) : null)),
+          x.evidence ? h('div', h('div.small', t('Niêm phong file thu được, trên máy sạch', 'Seal the collected file, on a clean computer')), copyLine(`eye_horus --ransom seal ${address || '<IP>'} ${x.id} <file>${other}`)) : null)));
+    };
+    const open = new Set([...guide.querySelectorAll('details[open]')].map(d => d.dataset.step)), fresh = !guide.childElementCount || guide.dataset.for !== address;
+    guide.dataset.for = address;
+    guide.replaceChildren(...phases.map((p, i) => h('details', { 'data-step': p.id }, h('summary', `${i + 1}. ${p.name}`, address ? ` (${p.steps.filter(x => x.done).length}/${p.steps.length})` : ''), h('div.inside',
+      p.id === 'respond' && address && !plan.collected ? h('p.note', t('Chưa thu đủ chứng cứ: chưa dọn, chưa cài lại máy này.', 'The evidence is not complete: do not clean or reinstall this computer yet.')) : null,
+      p.steps.map(step), p.id === 'identify' ? h('div.stack', h('div.form', h('div.grow', clue), recognise), family) : null))),
+      plan.package ? h('p.soft.small', t('Gói bằng chứng: ', 'Evidence package: '), plan.package) : '');
+    for (const d of guide.querySelectorAll('details')) d.open = fresh ? !!now && d.dataset.step === now.id : open.has(d.dataset.step);
+  }
+  const clue = h('input', { maxlength: 260, 'aria-label': t('Tên ghi chú hoặc đuôi file', 'Name of the note, or extension'), placeholder: t('Tên ghi chú hoặc đuôi file, ví dụ .lockbit', 'Name of the note or extension, such as .lockbit'), autocomplete: 'off', spellcheck: false }), family = h('div', { role: 'status' });
+  const recognise = h('button', { onclick: () => doing(recognise, async () => {
+    const r = await read('ransom/identify', { name: clue.value.trim() });
+    family.replaceChildren(h('p', h('b', r.family || t('Chưa rõ dòng nào', 'Unknown family')), '. ', words(r), '.'), h('ul.reasons', r.advice.map(x => h('li', words(x)))));
+  }) }, t('Nhận dạng', 'Identify'));
   async function load() {
     clearTimeout(timer);
     data = await read('ransom');
@@ -1086,14 +1122,15 @@ pages.ransom = root => {
     paint();
     if (data.running) timer = setTimeout(() => load().catch(() => {}), 1000);
   }
-  root.append(h('h1', t('Truy vết ransomware', 'Ransomware trace')),
+  root.append(h('h1', t('Ứng cứu và truy vết ransomware', 'Ransomware response and trace')),
+    panel(t('Quy trình ứng cứu', 'Response'), h('label', h('span.soft.small', t('Máy ', 'Computer ')), pick),
+      h('p.soft', t('Làm theo thứ tự: giữ chứng cứ trước, xử lý sau. Eye Horus chỉ hướng dẫn và ghi lại, bạn là người chạy lệnh. Đừng chạy Eye Horus trên máy bị nhiễm.', 'Work in this order: evidence first, repair later. Eye Horus guides and records, you run the commands. Do not run Eye Horus on an infected computer.')), guide),
     panel(t('Tìm trong mạng nội bộ', 'Search the local network'), null,
-      h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết của LockBit cùng các loại khác trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã.', 'Looks for ransom notes, encrypted files and traces of LockBit and others on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing.')),
+      h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết của LockBit cùng các loại khác trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã. Chạy từ một máy sạch, sau khi đã cô lập máy bị nhiễm; đừng chạy trên máy bị nhiễm vì sẽ mất dấu vết.', 'Looks for ransom notes, encrypted files and traces of LockBit and others on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing. Run it on a clean computer after the infected ones are isolated, never on an infected one: that destroys traces.')),
       notes, h('div.pair', h('label.field', t('Mạng hoặc IP', 'Network or addresses'), targets)), login,
       h('label.tick', thorough, t('Đọc kỹ: tối đa 15 phút mỗi máy thay vì 1 phút', 'Thorough: up to 15 minutes for each computer instead of 1')), h('div.actions', go, halt), status),
     panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
-    panel(t('Việc cần làm khi bị nhiễm', 'What to do after an infection'), null, guide),
-    panel(t('Máy đã biết bị nhiễm', 'A computer you know is infected'), null, h('div.pair', h('label.field', 'IPv4', known), h('label.field', t('Ghi chú', 'Note'), remark)), h('div.actions', mark)));
+    panel(t('Máy đã biết bị nhiễm', 'A computer you know is infected'), null, h('p.soft', t('Đánh dấu máy đã cô lập trước khi truy vết: Eye Horus sẽ không kết nối tới máy đó, để giữ nguyên chứng cứ.', 'Mark isolated computers before a trace: Eye Horus will not connect to them, so the evidence stays as it is.')), h('div.pair', h('label.field', 'IPv4', known), h('label.field', t('Ghi chú', 'Note'), remark)), h('div.actions', mark)));
   login.append(h('label.field', t('Tài khoản đọc thư mục chia sẻ (có thể bỏ trống)', 'Account that may read the shares (optional)'), user), h('label.field', t('Mật khẩu (không được lưu)', 'Password (not stored)'), password),
     h('p.soft.small', t('Đừng dùng tài khoản quản trị miền khi mạng đang bị tấn công. Hãy tạo tài khoản tạm và khóa nó khi xong.', 'Do not use a domain administrator while the network is under attack. Make a temporary account and disable it afterwards.')));
   load().catch(e => toast(say(e.message), true));
