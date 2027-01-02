@@ -142,14 +142,25 @@ class AcceptCases(unittest.TestCase):
         self.assertIn("-50 dBm  ch  60", text)  # the measurements stay
 
     def test_verdict(self):
-        everything = {name: {"status": kit.PASS} for name in [*kit.REQUIRED, *kit.EQUIPMENT]}
+        everything = {name: {"status": kit.PASS, "production": True} for name in [*kit.REQUIRED, *kit.EQUIPMENT]}
         self.assertTrue(kit.verdict(everything, [])[0])
         self.assertFalse(kit.verdict({}, [])[0])
-        some = {name: {"status": kit.PASS} for name in kit.REQUIRED}
+        everything["app"]["production"] = False  # a build folder is never "Stable"
+        self.assertFalse(kit.verdict(everything, [])[0])
+        some = {name: {"status": kit.PASS, "production": True} for name in kit.REQUIRED}
         self.assertFalse(kit.verdict(some, [])[0])
         self.assertTrue(kit.verdict(some, list(kit.EQUIPMENT))[0])
         del some["wifi"]
         self.assertFalse(kit.verdict(some, [*kit.EQUIPMENT, "wifi"])[0])  # Wi-Fi cannot be left out
+
+    def test_service_rights(self):
+        status = ("Name:\teye_horus\nUid:\t61986\t61986\t61986\t61986\nCapEff:\t0000000000002000\n"
+                  "CapBnd:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t2\n")
+        self.assertEqual(kit.service_rights(status), ("", False))
+        self.assertEqual(kit.service_rights(status.replace("2000", "3000")), ("", True))
+        for bad in (status.replace("61986\t61986\n", "61986\t0\n"), status.replace("2000", "202000"),
+                    status.replace("NoNewPrivs:\t1", "NoNewPrivs:\t0"), status.replace("Seccomp:\t2", "Seccomp:\t0")):
+            self.assertTrue(kit.service_rights(bad)[0])
 
     def test_results_of_this_build_only(self):
         with tempfile.TemporaryDirectory() as folder:

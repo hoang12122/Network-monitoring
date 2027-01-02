@@ -134,6 +134,27 @@
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
       }
+    },
+    {
+      "name": "production",
+      "displayName": "Production package (Linux)",
+      "inherits": "unix-full",
+      "binaryDir": "${sourceDir}/build/production",
+      "cacheVariables": {
+        "NETMON_BUILD_TESTS": "OFF",
+        "NETMON_HARDENED": "ON",
+        "NETMON_SYSTEM_PACKAGE": "ON",
+        "NETMON_ENABLE_PCAP": "ON",
+        "NETMON_REQUIRE_PCAP": "ON",
+        "NETMON_ENABLE_NETSNMP": "ON",
+        "NETMON_ENABLE_WEBHOOKS": "ON",
+        "CMAKE_INSTALL_PREFIX": "/usr"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
     }
   ],
   "buildPresets": [
@@ -178,6 +199,13 @@
       "configurePreset": "unix-full",
       "configuration": "Release",
       "jobs": 4
+    },
+    {
+      "name": "production",
+      "configurePreset": "production",
+      "configuration": "Release",
+      "jobs": 4,
+      "targets": "eye_horus"
     }
   ],
   "testPresets": [

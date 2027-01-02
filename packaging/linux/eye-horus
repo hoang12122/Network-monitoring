@@ -3,7 +3,13 @@
 # eye-horus              window of its own; the terminal interface when there is no desktop
 # eye-horus --browser    the same interface in the usual browser
 # eye-horus --terminal   the interface inside the terminal
+# eye-horus --service    the interface of the background service (asks for the sudo password)
 set -e
+if [ "${1:-}" = --service ]; then
+    shift
+    [ "$(id -u)" = 0 ] || exec sudo /usr/bin/eye_horus --gui --attach --data-dir /var/lib/eye-horus "$@"
+    exec /usr/bin/eye_horus --gui --attach --data-dir /var/lib/eye-horus "$@"
+fi
 data="${XDG_DATA_HOME:-$HOME/.local/share}/eye-horus"
 if [ ! -e "$data/devices.csv" ]; then
     mkdir -p "$data"

@@ -1,0 +1,7 @@
+#!/bin/sh
+# The data may be evidence, so it is never deleted here.
+set -e
+[ ! -d /run/systemd/system ] || systemctl daemon-reload || true
+if [ "$1" = purge ] && [ -e /var/lib/eye-horus ]; then
+    echo "Eye Horus: data kept in /var/lib/eye-horus"
+fi

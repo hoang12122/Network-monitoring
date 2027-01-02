@@ -239,11 +239,13 @@ jobs:
         with:
           name: EyeHorus-linux-packages
           path: dist
-      - run: sudo apt-get update && sudo apt-get install -y lldpd snmpd iproute2 ./dist/*.deb
+      - run: sudo apt-get update && sudo apt-get install -y lldpd snmpd iproute2 suricata tcpdump openssh-server ./dist/*.deb
       - name: Packaged program against real LLDP and SNMP agents
         run: |
           sudo aa-teardown || true
           sudo ./tests/lab/lldp_lab.sh /usr/bin/eye_horus
+      - name: Installed service as in production
+        run: sudo ./tests/lab/production_lab.sh
 
   release:
     # A "v*" tag publishes what the jobs above built and tested.

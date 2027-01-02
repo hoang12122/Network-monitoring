@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Background service for the `.deb` and `.rpm` packages (`eye-horus.service`, off until you enable it): a user of its own, only `CAP_NET_RAW`, writes only to `/var/lib/eye-horus`, restarts after a crash or a hang and keeps its data. `eye-horus --service` opens its interface. See `docs/PRODUCTION_VI.md`.
+- `production` preset: an optimised build without tests and with compiler and linker protections, which the release packages now use as well.
 - Acceptance kit for real equipment (`scripts/accept/accept.py`, `docs/ACCEPTANCE_VI.md`): ten checks that let Eye Horus do one real thing each (Wi-Fi scan, capture, failed SSH logins on this computer, Suricata, cable, switch over SNMP, Wazuh, OpManager, 8 hours of running) and compare it with an independent program. It says whether this build may be called Stable and packs a redacted report. It never scans or attacks another device.
 - `eye_horus --field doctor`: what this computer and this build lack for each feature, with the command that fixes it.
 - Ransomware response (`Ransomware` page, `eye_horus --ransom plan|done|seal|identify`): isolate, collect evidence from memory to disk, identify the family, then respond. It shows commands for a person to run, records who did what, and seals collected files in an evidence package. Computers marked as infected are not contacted by a trace. The Windows commands were not tried on a real computer.
@@ -44,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 19 more tools in its catalogue, among them nuclei, httpx, naabu, testssl, trivy, yara, aide, arpwatch and sleuthkit.
 
 ### Changed
+- Acceptance counts only for the installed package and its running service. It also checks the rights of the service, recovery after a crash, and that no data is lost.
 - Scans, network discovery, port checks and AI pentest plans are now blocked until the target is declared in the authorised scope, and attack suggestions are hidden outside it. After an update, declare your network once: `eye_horus --scope add 192.168.1.0/24 "my network"`, or answer the question in the graphical interface. `--asm scan` ends with code 4 when blocked.
 - Fewer false signs of automated attacks: successful logins to many devices, one mistyped password and informational IDS notes no longer count, and a chain joins only steps that are sure enough.
 - The sidebar is grouped by function. Scanning and step-by-step investigation have their own pages, apart from the security assistant.

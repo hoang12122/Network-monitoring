@@ -1,0 +1,4 @@
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || :
+    [ "$1" -lt 2 ] || systemctl try-restart eye-horus.service || :
+fi
