@@ -321,19 +321,19 @@ const icons = {
   hub: 'M5 5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8 15m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M7.5 5.5l5 1M5.7 7.4l1.5 5.2M13.3 8.8l-3.6 4.4',
   flow: 'M3 5h5v4H3zM12 5h5v4h-5zM12 13h5v4h-5zM8 7h4M14.5 9v4M12 15H5.5V9', soc: 'M3 6h14v10H3zM7 6V4h6v2M3 10h14', assess: 'M9 3a6 6 0 1 0 0 12a6 6 0 1 0 0-12M13.5 13.5L17 17M9 6v3h3', investigate: 'M4 5h8M4 10h6M4 15h4M12 12l2 2 4-4',
   scope: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM10 7v4M10 13.5h.01',
-  siem: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h3',
+  siem: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h3', ransom: 'M4 9h12v8H4zM7 9V6a3 3 0 0 1 6 0v3M10 12v2',
   advisor: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM7 10l2 2 4-4',
   online: 'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M3 10h14M10 3c-5 5-5 9 0 14c5-5 5-9 0-14', alerts: 'M10 3a5 5 0 0 1 5 5v4l2 2H3l2-2V8a5 5 0 0 1 5-5zM8 17h4',
 };
 const pages = {};
 const names = () => ({
   overview: t('Tổng quan', 'Overview'), flow: t('Quy trình', 'Workflow'), soc: t('Vụ việc', 'Cases'), assess: t('Quét lỗ hổng', 'Weakness scan'), scope: t('Phạm vi, nhật ký', 'Scope and log'), investigate: t('Điều tra từng bước', 'Investigation steps'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
-  hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
+  hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), ransom: 'Ransomware', map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
 });
 // Pages by function, in the order of the work.
-const groups = () => [['', ['overview', 'flow']], [t('Thu thập', 'Collect'), ['devices', 'traffic', 'map', 'wifi', 'capture', 'tools', 'hub']], [t('Phát hiện', 'Detect'), ['alerts', 'siem']],
+const groups = () => [['', ['overview', 'flow']], [t('Thu thập', 'Collect'), ['devices', 'traffic', 'map', 'wifi', 'capture', 'tools', 'hub']], [t('Phát hiện', 'Detect'), ['alerts', 'siem', 'ransom']],
   [t('Đánh giá lỗ hổng', 'Assess'), ['scope', 'assess']], [t('Điều tra, phản ứng', 'Respond'), ['soc', 'investigate']], [t('Trợ lý, tư vấn', 'Advise'), ['advisor']], [t('Chia sẻ', 'Share'), ['online']]];
-const ownPages = ['flow', 'soc', 'scope', 'assess', 'investigate', 'hub', 'siem', 'capture', 'tools', 'advisor', 'online'];
+const ownPages = ['flow', 'soc', 'scope', 'assess', 'investigate', 'hub', 'siem', 'ransom', 'capture', 'tools', 'advisor', 'online'];
 const frame = {};
 function buildFrame() {
   document.documentElement.lang = lang;
@@ -691,7 +691,7 @@ const levels = { info: ['good', 'Bình thường', 'Normal'], low: ['idle', 'Th�
 const levelBadge = id => h(`span.state.${levels[id][0]}`, mark(levels[id][0]), t(levels[id][1], levels[id][2]));
 const assetStates = { up: ['good', 'Đang chạy', 'Up'], down: ['bad', 'Không trả lời', 'Down'], unknown: ['idle', 'Chưa rõ', 'Unknown'] };
 const assetState = id => h(`span.state.${assetStates[id][0]}`, mark(assetStates[id][0]), t(assetStates[id][1], assetStates[id][2]));
-const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', aisoc: 'AiSOC', siem: 'SIEM', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
+const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', aisoc: 'AiSOC', siem: 'SIEM', ransomware: 'Ransomware', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
 const sourceName = id => sourceNames[id] || (id === 'scan' ? t('Quét lỗ hổng', 'Weakness scan') : id === 'alert' ? t('Cảnh báo', 'Alert') : id);
 const assetName = a => a.name && a.name !== a.address ? a.name : a.address || a.id;
 
@@ -1039,6 +1039,104 @@ pages.siem = root => {
 
 // --- Network map -------------------------------------------------------------------
 
+pages.ransom = root => {
+  let alive = true, timer = null, data = null, suggested = false;
+  const verdicts = { hit: ['bad', 'Có dấu vết', 'Traces found'], suspect: ['warn', 'Nghi ngờ', 'Suspect'], unchecked: ['idle', 'Chưa kiểm tra được', 'Not checked'], notseen: ['idle', 'Không thấy dấu hiệu', 'No sign seen'] };
+  const computer = ip => deviceName(ip) === ip ? h('span.name', ip) : nameCell({ name: deviceName(ip), ip });
+  const at = seconds => seconds ? Charts.full(seconds * 1000) : '–';
+  const targets = h('input', { placeholder: '192.168.1.0/24', autocomplete: 'off', spellcheck: false });
+  const user = h('input', { placeholder: 'CONGTY\\kiemtra', autocomplete: 'off', spellcheck: false }), password = h('input', { type: 'password', autocomplete: 'off' });
+  const thorough = h('input', { type: 'checkbox' });
+  const login = h('div.pair'), notes = h('div.stack'), status = h('p.soft', { role: 'status' }), result = h('div.stack'), guide = h('div');
+  const go = h('button.main', { onclick: () => doing(go, async () => {
+    await act('ransom/scan', { targets: targets.value.trim(), user: user.value.trim(), password: password.value, thorough: thorough.checked ? 1 : 0 });
+    password.value = '';
+    await load();
+  }).then(() => { go.disabled = !data || data.running; }) }, t('Truy vết', 'Trace'));
+  const halt = h('button', { hidden: true, onclick: () => doing(halt, () => act('ransom/stop')) }, t('Dừng', 'Stop'));
+  const known = h('input', { placeholder: '192.168.1.5', inputmode: 'decimal' }), remark = h('input', { maxlength: 300, placeholder: t('ví dụ: server SQL, đã rút mạng', 'for example: SQL server, unplugged') });
+  const mark = h('button', { onclick: () => doing(mark, async () => { await act('ransom/mark', { address: known.value.trim(), note: remark.value.trim() }); known.value = remark.value = ''; await load(); }) }, t('Đánh dấu bị nhiễm', 'Mark as infected'));
+  const clear = x => { const b = h('button', { onclick: () => confirmThen(t(`Bỏ ${x.address} khỏi kết quả? Chỉ làm sau khi đã cài lại máy sạch.`, `Remove ${x.address} from the result? Only after it was reinstalled.`), () => doing(b, async () => { await act('ransom/clear', { address: x.address }); await load(); }), t('Bỏ đánh dấu', 'Remove the mark')) }, t('Đã cài lại', 'Reinstalled')); return b; };
+  const details = x => h('details', { 'data-id': x.address }, h('summary', words(x)), h('div.inside', table([t('Dấu hiệu', 'Sign'), t('Ở đâu', 'Where'), t('Lúc', 'Time')], x.finds.map(f => [words(f), h('span.small.wrap', f.where || '–'), at(f.time)])),
+    x.complete ? null : h('p.note', t('Chưa đọc hết trong thời gian cho phép; số liệu là tối thiểu.', 'Time was up before everything was read; the numbers are minimums.'))));
+  function paint() {
+    if (!data) return;
+    const open = new Set([...result.querySelectorAll('details[open]')].map(d => d.dataset.id));
+    go.disabled = data.running; halt.hidden = !data.running;
+    login.hidden = !data.login;
+    notes.replaceChildren(...[data.tool ? null : h('p.note', t('Máy này chưa cài smbclient nên không đọc được thư mục chia sẻ. Trên Kali: ', 'smbclient is not installed, so no share can be read. On Kali: '), copyLine('sudo apt install smbclient')),
+      data.login ? null : h('p.note', t('Trên Windows, Eye Horus dùng tài khoản đang đăng nhập. Muốn dùng tài khoản khác, chạy trước: ', 'On Windows, Eye Horus uses the account that is signed in. For another one, first run: '), copyLine('net use \\\\<IP>\\IPC$ /user:DOMAIN\\name *'))].filter(Boolean));
+    status.textContent = data.running ? t(`Đang truy vết ${data.targets}: ${data.done}/${data.total} địa chỉ…`, `Tracing ${data.targets}: ${data.done} of ${data.total} addresses…`) : data.error ? t('Lỗi: ', 'Failed: ') + data.error : data.stopped ? t('Đã dừng giữa chừng.', 'Stopped before the end.') : data.total ? t(`Xong ${data.targets}.`, `Finished ${data.targets}.`) : '';
+    if (data.spared.length) status.textContent += ' ' + t(`Không chạm vào máy bạn đã đánh dấu: ${data.spared.join(', ')}.`, `Left alone because you marked them: ${data.spared.join(', ')}.`);
+    const marked = data.hosts.filter(x => x.verdict === 'hit' || x.verdict === 'suspect'), others = data.hosts.filter(x => !marked.includes(x));
+    result.replaceChildren(marked.length ? table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Sớm nhất', 'Earliest'), t('Tài khoản tạo ghi chú', 'Note written by'), t('Chi tiết', 'Details'), ''],
+      marked.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), at(x.first), x.owner || '–', details(x), clear(x)])) : empty(data.hosts.length ? t('Chưa thấy máy nào có dấu vết trong những gì đọc được.', 'No computer shows traces in what could be read.') : t('Chưa truy vết lần nào.', 'Nothing was traced yet.')),
+      ...(others.length ? [h('details', { 'data-id': 'others' }, h('summary', t(`${others.filter(x => x.verdict === 'unchecked').length} máy chưa kiểm tra được, ${others.filter(x => x.verdict === 'notseen').length} máy không thấy dấu hiệu`, `${others.filter(x => x.verdict === 'unchecked').length} not checked, ${others.filter(x => x.verdict === 'notseen').length} without a sign`)), h('div.inside', table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Chi tiết', 'Details'), t('Kiểm tra lúc', 'Checked')], others.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), h('span.small.wrap', words(x)), at(x.checked)]))))] : []));
+    for (const d of result.querySelectorAll('details')) d.open = open.has(d.dataset.id);
+    const choices = [...new Set([...marked.map(x => x.address), ...data.plans])], wanted = chosen || (choices.length ? choices[0] : '');
+    if (wanted && !choices.includes(wanted)) choices.push(wanted);
+    pick.replaceChildren(h('option', { value: '' }, t('Xem chung', 'In general')), ...choices.map(x => h('option', { value: x }, deviceName(x) === x ? x : `${deviceName(x)} (${x})`)));
+    pick.value = wanted;
+    if (shown !== wanted) showPlan(wanted).catch(e => toast(say(e.message), true));
+  }
+  // The response: isolate, collect, identify, respond. People run the commands, never this page.
+  let chosen = '', shown = null;
+  const pick = h('select', { onchange: () => { chosen = pick.value; showPlan(chosen).catch(e => toast(say(e.message), true)); } });
+  async function showPlan(address) {
+    shown = address;
+    const plan = await read('ransom/plan', { address });
+    if (!alive || shown !== address) return;
+    const other = plan.dataDir === 'data' ? '' : ` --data-dir "${plan.dataDir}"`;
+    const phases = [];
+    for (const x of plan.steps) { if (!phases.length || phases[phases.length - 1].id !== x.phase) phases.push({ id: x.phase, name: lang === 'vi' ? x.phaseVi : x.phaseEn, steps: [] }); phases[phases.length - 1].steps.push(x); }
+    const now = phases.find(p => p.steps.some(x => !x.done));
+    const step = x => {
+      const tick = h('input', { type: 'checkbox', checked: x.done, disabled: !address, onchange: () => doing(tick, async () => { await act('ransom/step', { address, step: x.id, done: tick.checked ? 1 : 0 }); await showPlan(address); if (x.id === 'offline') await load(); }).then(() => { tick.disabled = !address; }) });
+      return h('div.stack.response', h('label.tick', tick, h('span', words(x))),
+        x.done ? h('p.soft.small', `${at(x.time)} · ${x.person}${x.note ? ': ' + x.note : ''}`) : null,
+        x.done || !(x.commands.length || x.evidence) ? null : h('details', { 'data-step': x.id }, h('summary', t('Cách làm', 'How')), h('div.inside', x.commands.map(c => h('div', h('div.small', words(c)), c.text ? copyLine(c.text) : null)),
+          x.evidence ? h('div', h('div.small', t('Niêm phong file thu được, trên máy sạch', 'Seal the collected file, on a clean computer')), copyLine(`eye_horus --ransom seal ${address || '<IP>'} ${x.id} <file>${other}`)) : null)));
+    };
+    const open = new Set([...guide.querySelectorAll('details[open]')].map(d => d.dataset.step)), fresh = !guide.childElementCount || guide.dataset.for !== address;
+    guide.dataset.for = address;
+    guide.replaceChildren(...phases.map((p, i) => h('details', { 'data-step': p.id }, h('summary', `${i + 1}. ${p.name}`, address ? ` (${p.steps.filter(x => x.done).length}/${p.steps.length})` : ''), h('div.inside',
+      p.id === 'respond' && address && !plan.collected ? h('p.note', t('Chưa thu đủ chứng cứ: chưa dọn, chưa cài lại máy này.', 'The evidence is not complete: do not clean or reinstall this computer yet.')) : null,
+      p.steps.map(step), p.id === 'identify' ? h('div.stack', h('div.form', h('div.grow', clue), recognise), family) : null))),
+      plan.package ? h('p.soft.small', t('Gói bằng chứng: ', 'Evidence package: '), plan.package) : '');
+    for (const d of guide.querySelectorAll('details')) d.open = fresh ? !!now && d.dataset.step === now.id : open.has(d.dataset.step);
+  }
+  const clue = h('input', { maxlength: 260, 'aria-label': t('Tên ghi chú hoặc đuôi file', 'Name of the note, or extension'), placeholder: t('Tên ghi chú hoặc đuôi file, ví dụ .lockbit', 'Name of the note or extension, such as .lockbit'), autocomplete: 'off', spellcheck: false }), family = h('div', { role: 'status' });
+  const recognise = h('button', { onclick: () => doing(recognise, async () => {
+    const r = await read('ransom/identify', { name: clue.value.trim() });
+    family.replaceChildren(h('p', h('b', r.family || t('Chưa rõ dòng nào', 'Unknown family')), '. ', words(r), '.'), h('ul.reasons', r.advice.map(x => h('li', words(x)))));
+  }) }, t('Nhận dạng', 'Identify'));
+  async function load() {
+    clearTimeout(timer);
+    data = await read('ransom');
+    if (!alive) return;
+    if (!suggested) {
+      suggested = true;
+      const own = network.interfaces.map(i => i.ip).find(ip => !publicIp(ip) && !/^(127|169)\./.test(ip));
+      if (own && !targets.value) targets.value = own.replace(/\d+$/, '0/24');
+    }
+    paint();
+    if (data.running) timer = setTimeout(() => load().catch(() => {}), 1000);
+  }
+  root.append(h('h1', t('Ứng cứu và truy vết ransomware', 'Ransomware response and trace')),
+    panel(t('Quy trình ứng cứu', 'Response'), h('label', h('span.soft.small', t('Máy ', 'Computer ')), pick),
+      h('p.soft', t('Làm theo thứ tự: giữ chứng cứ trước, xử lý sau. Eye Horus chỉ hướng dẫn và ghi lại, bạn là người chạy lệnh. Đừng chạy Eye Horus trên máy bị nhiễm.', 'Work in this order: evidence first, repair later. Eye Horus guides and records, you run the commands. Do not run Eye Horus on an infected computer.')), guide),
+    panel(t('Tìm trong mạng nội bộ', 'Search the local network'), null,
+      h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết của LockBit cùng các loại khác trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã. Chạy từ một máy sạch, sau khi đã cô lập máy bị nhiễm; đừng chạy trên máy bị nhiễm vì sẽ mất dấu vết.', 'Looks for ransom notes, encrypted files and traces of LockBit and others on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing. Run it on a clean computer after the infected ones are isolated, never on an infected one: that destroys traces.')),
+      notes, h('div.pair', h('label.field', t('Mạng hoặc IP', 'Network or addresses'), targets)), login,
+      h('label.tick', thorough, t('Đọc kỹ: tối đa 15 phút mỗi máy thay vì 1 phút', 'Thorough: up to 15 minutes for each computer instead of 1')), h('div.actions', go, halt), status),
+    panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
+    panel(t('Máy đã biết bị nhiễm', 'A computer you know is infected'), null, h('p.soft', t('Đánh dấu máy đã cô lập trước khi truy vết: Eye Horus sẽ không kết nối tới máy đó, để giữ nguyên chứng cứ.', 'Mark isolated computers before a trace: Eye Horus will not connect to them, so the evidence stays as it is.')), h('div.pair', h('label.field', 'IPv4', known), h('label.field', t('Ghi chú', 'Note'), remark)), h('div.actions', mark)));
+  login.append(h('label.field', t('Tài khoản đọc thư mục chia sẻ (có thể bỏ trống)', 'Account that may read the shares (optional)'), user), h('label.field', t('Mật khẩu (không được lưu)', 'Password (not stored)'), password),
+    h('p.soft.small', t('Đừng dùng tài khoản quản trị miền khi mạng đang bị tấn công. Hãy tạo tài khoản tạm và khóa nó khi xong.', 'Do not use a domain administrator while the network is under attack. Make a temporary account and disable it afterwards.')));
+  load().catch(e => toast(say(e.message), true));
+  return { leave: () => { alive = false; clearTimeout(timer); } };
+};
+
 pages.map = root => {
   let linked = null, links = [], nodes = [], moved = JSON.parse(store.get('map', '{}')), snmp = false;
   const canvas = h('div'), cables = h('div'), job = h('p.soft');
@@ -1128,7 +1226,7 @@ pages.map = root => {
       sub.textContent = cut(n.sub, 17);
       full.textContent = `${n.name} ${n.sub}` + (n.asset ? `, ${t(...assetStates[n.asset.state].slice(1))}, ${t('rủi ro', 'risk')} ${n.asset.risk}` + (n.asset.reasons.length ? '\n' + n.asset.reasons.map(r => lang === 'vi' ? r.vi : r.en).join('\n') : '') : n.device ? ', ' + healthText(n.device.health) : '');
       const dot = s('path', { class: n.kind, d: marks[n.kind], transform: 'translate(10 18)' });
-      n.g = s('g', { class: 'node' + (n.self ? ' self' : '') + (n.asset && n.asset.risk >= 45 ? ' hot' : n.asset && n.asset.risk >= 20 ? ' warm' : ''), tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
+      n.g = s('g', { class: 'node' + (n.self ? ' self' : '') + (n.asset && n.asset.ransom ? ` ransom ${n.asset.ransom}` : n.asset && n.asset.risk >= 45 ? ' hot' : n.asset && n.asset.risk >= 20 ? ' warm' : ''), tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
       let start = null;
       n.g.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY, n.x, n.y, false]; n.g.setPointerCapture(e.pointerId); });
       n.g.addEventListener('pointermove', e => {
@@ -1164,7 +1262,7 @@ pages.map = root => {
     }
   }
   root.append(h('div.head', h('h1', t('Sơ đồ mạng', 'Network map')), h('button', { onclick: () => { moved = {}; store.set('map', '{}'); draw(); } }, t('Sắp xếp lại', 'Reset layout'))),
-    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)')), canvas),
+    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Có dấu vết ransomware', 'Ransomware traces'), '#d63cff'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)')), canvas),
     panel(t('Tự vẽ sơ đồ', 'Automatic map'), h('button.own', { onclick: () => doing(null, () => snmpAccount()) }, t('Tài khoản SNMP', 'SNMP account')), h('p.soft', t('Hỏi switch và router xem cổng nào nối với máy nào, rồi vẽ lại sơ đồ.', 'Asks switches and routers which port leads to which device, then draws the map again.')), h('div.form.own', drawVersion, auto), progress),
     panel(t('Dây mạng vật lý', 'Physical cables'), null, h('div.form.own', h('label.field', t('Card mạng dây', 'Wired interface'), listenTo), listen, h('label.field', t('Hoặc địa chỉ switch', 'Or switch address'), switchIp), version, ask), job,
       cables));

@@ -50,6 +50,8 @@ std::string sourceTitle(const std::string& source) {
         return "Eye Horus";
     if (source == "siem")
         return "SIEM";
+    if (source == "ransomware")
+        return "Ransomware";
     if (source == "snmp")
         return "SNMP";
     const auto* system = HubClients::find(source);
@@ -180,7 +182,7 @@ const char* SocDesk::verdictName(CaseVerdict verdict) {
     return kVerdicts[static_cast<std::size_t>(verdict)];
 }
 bool SocDesk::securitySource(const std::string& source) {
-    return source == "siem" || source == "elastic" || source == "aisoc";
+    return source == "siem" || source == "ransomware" || source == "elastic" || source == "aisoc";
 }
 
 // --- From alerts to cases ---

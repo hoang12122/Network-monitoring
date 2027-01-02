@@ -2,6 +2,7 @@
 #include "JsonReader.h"
 #include "NetworkDevice.h"
 #include "eye_horus/OutboundLog.h"
+#include "eye_horus/RansomSigns.h"
 #include "eye_horus/ToolAdvisor.h"
 
 #include <algorithm>
@@ -377,6 +378,21 @@ bool LogParser::parse(const std::string& line, const std::string& sender, std::u
                  parseFirewall(rest, event)) ||
                 parseFast(rest, event) || parseMikrotik(rest, event) || parsePam(rest, event);
     }
+    // Windows logs forwarded as syslog, and contact with a known malware address in any log.
+    static const RansomSigns ransomware;
+    if (!starts(program, "sshd") && program != "sudo") // these repeat names typed by anybody
+        if (const auto sign = ransomware.log(rest)) {
+            const auto source = found ? event.source : std::string();
+            const auto host = event.host;
+            event = SecurityEvent();
+            event.time = now;
+            event.host = host;
+            event.kind = Kind::Intrusion;
+            event.severity = Severity::High;
+            event.address = ToolAdvisor::localAddress(source) ? source : ipv4(sender);
+            event.text = "Ransomware: " + sign->en;
+            found = true;
+        }
     if (!found)
         return false;
     if (event.kind == Kind::Blocked)

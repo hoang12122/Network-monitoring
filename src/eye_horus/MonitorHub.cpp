@@ -5,6 +5,7 @@
 #include "OperationsRuntime.h"
 #include "eye_horus/LocalAsm.h"
 #include "eye_horus/LocalPrograms.h"
+#include "eye_horus/RansomTrace.h"
 #include "eye_horus/ToolAdvisor.h"
 
 #include <algorithm>
@@ -397,8 +398,10 @@ std::vector<SecuritySign> MonitorHub::signs(const OasmResult& more) const {
             if (!SocDesk::securitySource(problem.source) || problem.severity == Severity::Info ||
                 asset.address.empty())
                 continue;
-            const auto from = problem.source == "siem" ? std::string("SIEM")
-                                                       : HubClients::find(problem.source)->title;
+            const auto* system = HubClients::find(problem.source);
+            const auto from = system                           ? system->title
+                              : problem.source == "ransomware" ? std::string("Ransomware")
+                                                               : std::string("SIEM");
             const auto& vi = problem.textVi.empty() ? problem.text : problem.textVi;
             out.push_back(
                 {asset.address, from + ": " + vi, from + ": " + problem.text, problem.severity});
@@ -478,6 +481,19 @@ AssetGraph MonitorHub::graph(const OasmResult& more) const {
         }
     for (const auto& problem : siem_.problems(now()))
         input.alerts.push_back(problem);
+    try {
+        for (const auto& problem : RansomStore(dataDir).problems())
+            input.alerts.push_back(problem);
+    } catch (const std::exception& e) {
+        HubProblem problem; // a damaged file must not look like a clean network
+        problem.source = "eye-horus";
+        problem.address = "127.0.0.1";
+        problem.severity = Severity::High;
+        problem.text =
+            std::string("The result of the ransomware trace cannot be read: ") + e.what();
+        problem.textVi = std::string("Không đọc được kết quả truy vết ransomware: ") + e.what();
+        input.alerts.push_back(problem);
+    }
     input.weaknesses = more;
     LocalAsm::merge(input.weaknesses, LocalAsm::load(LocalAsm::defaultPath(dataDir)));
     for (const auto& item : buildTopology(TopologyStore(dataDir).load(), now()))
@@ -518,6 +534,13 @@ void MonitorHub::writeAsset(Json& json, const LinkedAsset& asset) {
     json.field("self", asset.self).field("managed", asset.managed);
     json.field("state", AssetGraph::stateName(asset.state)).field("risk", asset.risk);
     json.field("level", kLevels[static_cast<std::size_t>(asset.level)]);
+    std::string ransom; // the map gives these a colour of their own
+    for (const auto& problem : asset.problems)
+        if (problem.source == "ransomware")
+            ransom = problem.severity == Severity::Critical ? "hit"
+                     : ransom.empty()                       ? "suspect"
+                                                            : ransom;
+    json.field("ransom", ransom);
     json.field("upstream", asset.upstream).field("cause", asset.cause);
     json.key("views").open('{');
     for (const auto& view : asset.views)

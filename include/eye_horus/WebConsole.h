@@ -8,6 +8,7 @@
 #include "eye_horus/MonitorHub.h"
 #include "eye_horus/OasmClient.h"
 #include "eye_horus/OnlineShare.h"
+#include "eye_horus/RansomTrace.h"
 #include "eye_horus/ToolAdvisor.h"
 #include "eye_horus/TrafficRecorder.h"
 #include <atomic>
@@ -83,6 +84,7 @@ private:
     void registerReads();
     void registerActions();
     void registerEvidence(); // WebEvidence.cpp
+    void registerRansom();   // WebRansom.cpp
 
     void writeState(const HttpRequest& request, Json& json) const;
     void writeTraffic(const HttpRequest& request, Json& json) const;
@@ -133,5 +135,6 @@ private:
     std::map<std::string, Clock::time_point> tickets_;
     OnlineShare share_; // its server asks the members above
     MonitorHub hub_;
+    RansomHunt ransom_;
 };
 } // namespace eyehorus
