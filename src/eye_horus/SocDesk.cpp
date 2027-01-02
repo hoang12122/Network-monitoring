@@ -129,12 +129,12 @@ AttackTechnique SocDesk::technique(const std::string& id) {
     return other;
 }
 std::vector<AttackTechnique> SocCase::techniques() const {
-    std::set<std::string> ids;
+    std::set<std::string> known;
     for (const auto& alert : alerts)
-        ids.insert(alert.second.techniques.begin(), alert.second.techniques.end());
+        known.insert(alert.second.techniques.begin(), alert.second.techniques.end());
     std::vector<AttackTechnique> out;
-    for (const auto& id : ids)
-        out.push_back(SocDesk::technique(id));
+    for (const auto& number : known)
+        out.push_back(SocDesk::technique(number));
     std::stable_sort(out.begin(), out.end(),
                      [](const auto& a, const auto& b) { return a.stage < b.stage; });
     return out;
