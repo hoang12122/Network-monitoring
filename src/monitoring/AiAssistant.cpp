@@ -44,19 +44,53 @@ std::string envOr(const char* name, const std::string& fallback = {}) {
     const char* value = std::getenv(name);
     return value && *value ? std::string(value) : fallback;
 }
-bool isOpenAi() {
-    std::string kind = envOr("EYE_HORUS_AI_PROVIDER", "anthropic");
-    for (char& c : kind)
+std::string lower(std::string text) {
+    for (char& c : text)
         c = static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
-    return kind == "openai" || kind == "openai-compatible" || kind == "ollama" ||
-           kind == "compatible";
+    return text;
+}
+// The provider in use: "ollama" (free, local), "openai" or "anthropic". When
+// EYE_HORUS_AI_PROVIDER is unset, a paid key in the environment selects that provider; with no
+// key the free local Ollama path is the default.
+std::string providerName() {
+    const std::string kind = lower(envOr("EYE_HORUS_AI_PROVIDER"));
+    if (kind == "openai" || kind == "openai-compatible" || kind == "compatible")
+        return "openai";
+    if (kind == "anthropic" || kind == "claude")
+        return "anthropic";
+    if (kind == "ollama" || kind == "local" || kind == "free")
+        return "ollama";
+    if (!kind.empty())
+        return "ollama"; // an unknown name is treated as an OpenAI-compatible local server
+    if (!envOr("OPENAI_API_KEY").empty())
+        return "openai";
+    if (!envOr("ANTHROPIC_API_KEY").empty() || !envOr("EYE_HORUS_AI_KEY").empty())
+        return "anthropic";
+    return "ollama";
+}
+// Both OpenAI and Ollama speak the OpenAI chat-completions wire format.
+bool usesOpenAiWire() {
+    const std::string prov = providerName();
+    return prov == "openai" || prov == "ollama";
+}
+std::string ollamaBase() {
+    std::string base = envOr("EYE_HORUS_OLLAMA_HOST", "http://localhost:11434");
+    while (!base.empty() && base.back() == '/')
+        base.pop_back();
+    return base;
 }
 std::string apiKey() {
-    return envOr("EYE_HORUS_AI_KEY", envOr(isOpenAi() ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY"));
+    if (providerName() == "ollama")
+        return {}; // a local model needs no key
+    return envOr("EYE_HORUS_AI_KEY",
+                 envOr(providerName() == "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY"));
 }
 std::string endpoint() {
-    return envOr("EYE_HORUS_AI_URL", isOpenAi() ? "https://api.openai.com/v1/chat/completions"
-                                                : "https://api.anthropic.com/v1/messages");
+    const std::string prov = providerName();
+    if (prov == "ollama")
+        return envOr("EYE_HORUS_AI_URL", ollamaBase() + "/v1/chat/completions");
+    return envOr("EYE_HORUS_AI_URL", prov == "openai" ? "https://api.openai.com/v1/chat/completions"
+                                                      : "https://api.anthropic.com/v1/messages");
 }
 // A chat message object {"role":...,"content":...}.
 std::string message(const std::string& role, const std::string& content) {
@@ -92,17 +126,66 @@ bool AiAssistant::supported() {
     return HttpCall::supported();
 }
 std::string AiAssistant::provider() {
-    return isOpenAi() ? "openai" : "anthropic";
+    return providerName();
 }
 std::string AiAssistant::model() {
     return envOr("EYE_HORUS_AI_MODEL");
 }
 std::string AiAssistant::keyName() {
+    if (providerName() == "ollama")
+        return {}; // free local model, no key
     if (!envOr("EYE_HORUS_AI_KEY").empty())
         return "EYE_HORUS_AI_KEY";
-    return isOpenAi() ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
+    return providerName() == "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
+}
+bool AiAssistant::usesLocal() {
+    return providerName() == "ollama";
+}
+std::vector<std::string> AiAssistant::localModels() {
+    std::vector<std::string> out;
+    if (!supported())
+        return out;
+    HttpCall call;
+    call.url = ollamaBase() + "/api/tags";
+    call.proxy = false; // a server on this machine, not through the web proxy
+    call.seconds = 3;
+    HttpAnswer answer;
+    try {
+        answer = call.send("Ollama");
+    } catch (const std::exception&) {
+        return out; // Ollama is not running
+    }
+    if (answer.status != 200)
+        return out;
+    try {
+        const auto root = JsonValue::parse(answer.body, "Ollama");
+        if (const auto* models = root.field("models"))
+            for (const auto& entry : models->items) {
+                const std::string name = entry.string("name");
+                if (!name.empty())
+                    out.push_back(name);
+            }
+    } catch (const std::exception&) {
+        // A reply we cannot read means no usable model.
+    }
+    return out;
+}
+std::string AiAssistant::activeModel() {
+    const std::string configured = model();
+    if (!configured.empty())
+        return configured;
+    if (usesLocal()) {
+        const auto models = localModels();
+        if (!models.empty())
+            return models.front();
+    }
+    return {};
 }
 bool AiAssistant::configured() {
+    if (!supported())
+        return false;
+    if (usesLocal())
+        return !activeModel().empty(); // a local model is installed and Ollama is running
     return !apiKey().empty() && !model().empty();
 }
 std::string AiAssistant::requestBody(const std::string& question, const std::string& context,
@@ -146,15 +229,22 @@ std::string AiAssistant::ask(const std::string& question, const std::string& con
                              const std::vector<ChatTurn>& history) {
     if (!supported())
         throw std::runtime_error("This build has no HTTPS client; the offline advice still works");
-    if (!configured())
+    if (!configured()) {
+        if (usesLocal())
+            throw std::runtime_error(
+                "Free local AI is off. Install Ollama (https://ollama.com) and pull a model, for "
+                "example: ollama pull llama3.1 . Eye Horus then finds it automatically, with no "
+                "key and nothing leaving this machine. The offline advice still works meanwhile.");
         throw std::runtime_error(
             "AI is off. Set a model in EYE_HORUS_AI_MODEL and a key in " + keyName() +
-            " (provider in EYE_HORUS_AI_PROVIDER: anthropic or openai; optional endpoint in "
-            "EYE_HORUS_AI_URL).");
+            " (provider in EYE_HORUS_AI_PROVIDER: anthropic or openai; leave it unset to use a "
+            "free local Ollama model instead).");
+    }
     if (question.empty() || question.size() > 4000)
         throw std::invalid_argument("The question must have 1 to 4000 characters");
+    const bool local = usesLocal();
     const std::string key = apiKey();
-    if (key.size() > 512 || key.find_first_of("\r\n \t") != std::string::npos)
+    if (!local && (key.size() > 512 || key.find_first_of("\r\n \t") != std::string::npos))
         throw std::invalid_argument(keyName() + " is not valid");
     const std::string url = endpoint();
     if ((url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0) ||
@@ -163,15 +253,18 @@ std::string AiAssistant::ask(const std::string& question, const std::string& con
     const std::string content = "What Eye Horus knows:\n" + context + "\nQuestion: " + question;
     HttpCall call;
     call.url = url;
-    if (isOpenAi()) {
-        call.headers = {"Content-Type: application/json", "Authorization: Bearer " + key};
-        call.body = openAiBody(model(), content, history);
+    call.proxy = !local; // a local model is reached directly, not through the web proxy
+    if (usesOpenAiWire()) {
+        call.headers = {"Content-Type: application/json"};
+        if (!local)
+            call.headers.push_back("Authorization: Bearer " + key);
+        call.body = openAiBody(activeModel(), content, history);
     } else {
         call.headers = {"Content-Type: application/json", "anthropic-version: 2026-10-21",
                         "x-api-key: " + key};
-        call.body = anthropicBody(model(), content, history);
+        call.body = anthropicBody(activeModel(), content, history);
     }
     call.seconds = 300;
-    return answerText(call.send("The AI service").body);
+    return answerText(call.send(local ? "Ollama" : "The AI service").body);
 }
 } // namespace netops

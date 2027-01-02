@@ -407,6 +407,14 @@ void assistant() {
     setenv("EYE_HORUS_AI_KEY", "stub", 1);
     require(AiAssistant::keyName() == "EYE_HORUS_AI_KEY", "generic key name wins");
     unsetenv("EYE_HORUS_AI_KEY");
+    // The free local path: Ollama needs no key, and provider() reports it.
+    setenv("EYE_HORUS_AI_PROVIDER", "ollama", 1);
+    require(AiAssistant::provider() == "ollama" && AiAssistant::keyName().empty() &&
+                AiAssistant::usesLocal(),
+            "ollama is free and keyless");
+    // With no Ollama server reachable here, it is simply not configured (and never throws).
+    require(!AiAssistant::configured() && AiAssistant::localModels().empty(),
+            "no local model means off, without error");
     unsetenv("EYE_HORUS_AI_PROVIDER");
 #endif
 }

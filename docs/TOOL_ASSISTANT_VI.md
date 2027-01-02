@@ -161,27 +161,41 @@ Console OASM mở ở `http://localhost:3000`. `--oasm up` mặc định clone m
 - Lệnh gửi gói tin tới thiết bị chỉ được điền sẵn địa chỉ nội bộ (10.x, 172.16-31.x, 192.168.x). Với địa chỉ ngoài Internet, trợ lý không gợi ý quét; các bước điều tra chỉ có lệnh không chạm tới địa chỉ đó: xem kết nối sẵn có, ghi lưu lượng, tra chủ sở hữu và chặn trên máy này.
 - Công cụ tấn công như Metasploit, Hydra, sqlmap, Aircrack-ng được giải thích kèm cách phòng và tài liệu chính thức, nhưng không có lệnh nhắm vào mục tiêu. Hãy tập trên máy ảo làm ra để luyện, như Metasploitable hoặc DVWA, trong mạng cách ly.
 
-## Hỏi AI — trợ lý bảo mật (tắt mặc định)
+## Hỏi AI — trợ lý bảo mật (miễn phí qua Ollama cục bộ)
 
-Các gợi ý ở trên dùng bảng quy tắc có sẵn và không cần Internet. Nếu muốn một trợ lý hỏi-đáp tự do, bạn bật phần "Hỏi AI" bằng khóa API riêng (có tính phí). Trợ lý đọc đúng những gì Eye Horus đang thấy — công cụ đã cài, cổng mở, lỗ hổng và CVE từ lần quét `--asm`, số cảnh báo — để tư vấn theo từng tình huống: với mỗi điểm yếu, nên dùng công cụ nào và cách nào để kiểm thử, rồi cách phát hiện và khắc phục.
+Các gợi ý ở trên dùng bảng quy tắc có sẵn và không cần Internet. Ngoài ra còn một trợ lý hỏi-đáp tự do: nó đọc đúng những gì Eye Horus đang thấy — công cụ đã cài, cổng mở, lỗ hổng và CVE từ lần quét `--asm`, số cảnh báo — để tư vấn theo từng tình huống: với mỗi điểm yếu, nên dùng công cụ nào và cách nào để kiểm thử, rồi cách phát hiện và khắc phục.
 
-### Chọn nhà cung cấp và khóa
+**Mặc định là miễn phí.** Trợ lý chạy bằng một model ngôn ngữ cục bộ ngay trên máy bạn qua [Ollama](https://ollama.com): không cần khóa API, không tốn tiền, và dữ liệu không rời khỏi máy. Nhà cung cấp trả phí (Anthropic, OpenAI) chỉ là tùy chọn nếu bạn muốn.
 
-Eye Horus hỗ trợ hai loại nhà cung cấp:
+> **Lưu ý thật lòng:** không thể "nhúng thẳng" một model thật vào file cài — model nặng nhiều GB và phải tải về. Cách miễn phí đúng nghĩa là chạy model cục bộ qua Ollama (tải một lần). Nếu chưa cài Ollama, phần gợi ý theo quy tắc ở trên vẫn chạy bình thường mà không cần AI.
+
+### Cách bật miễn phí (Ollama)
+
+Cài Ollama rồi tải một model mở, một lần:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull llama3.1          # hoặc qwen2.5, mistral...
+eye_horus --advisor ask "Cổng 445 đang mở, tôi nên kiểm thử và khóa lại thế nào?"
+```
+
+Eye Horus tự phát hiện Ollama ở `http://localhost:11434` và tự chọn model đã cài (hoặc đặt `EYE_HORUS_AI_MODEL` để chọn model cụ thể khi bạn có nhiều model). Muốn trỏ tới Ollama trên máy khác thì đặt `EYE_HORUS_OLLAMA_HOST=http://máy-kia:11434`.
+
+Trên Kali, nếu chưa có GPU thì một model nhỏ (ví dụ `llama3.1:8b` hoặc `qwen2.5:7b`) vẫn chạy được trên CPU, chỉ chậm hơn.
+
+### Tùy chọn: nhà cung cấp trả phí
+
+Nếu muốn dùng dịch vụ trả phí thay cho model cục bộ, đặt `EYE_HORUS_AI_PROVIDER`:
 
 | Nhà cung cấp | `EYE_HORUS_AI_PROVIDER` | Khóa cần đặt | Endpoint mặc định |
 | --- | --- | --- | --- |
-| Anthropic (Claude) | `anthropic` (mặc định) | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1/messages` |
+| Ollama cục bộ (miễn phí) | *(để trống)* hoặc `ollama` | không cần | `http://localhost:11434/v1/chat/completions` |
+| Anthropic (Claude) | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1/messages` |
 | OpenAI / tương thích OpenAI | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1/chat/completions` |
 
 - Đặt `EYE_HORUS_AI_MODEL` là tên model (ví dụ một model trong [danh sách của Anthropic](https://platform.claude.com/docs/en/about-claude/models), hoặc một model OpenAI).
-- Muốn dùng endpoint tương thích OpenAI khác (máy chủ nội bộ, Ollama, v.v.) thì đặt `EYE_HORUS_AI_URL`. Khóa cũng có thể đặt chung ở `EYE_HORUS_AI_KEY` nếu muốn một tên biến duy nhất cho mọi nhà cung cấp.
-
-```bash
-export ANTHROPIC_API_KEY=<khóa của bạn>
-export EYE_HORUS_AI_MODEL=<tên model>
-eye_horus --advisor ask "Cổng 445 đang mở, tôi nên kiểm thử và khóa lại thế nào?"
-```
+- Muốn dùng endpoint tương thích OpenAI khác thì đặt `EYE_HORUS_AI_URL`. Khóa cũng có thể đặt chung ở `EYE_HORUS_AI_KEY` nếu muốn một tên biến duy nhất.
+- Nếu bạn để trống `EYE_HORUS_AI_PROVIDER` nhưng đã đặt sẵn `ANTHROPIC_API_KEY` hoặc `OPENAI_API_KEY`, Eye Horus sẽ tự dùng nhà cung cấp tương ứng; ngược lại mặc định là Ollama cục bộ.
 
 Ví dụ với một endpoint tương thích OpenAI:
 
@@ -195,10 +209,10 @@ eye_horus --advisor ask "Lỗ hổng vừa tìm được nên xử lý theo th�
 
 ### Trong giao diện đồ họa
 
-Mở trang "Trợ lý bảo mật", kéo xuống khung **Hỏi AI (trợ lý bảo mật)**. Khi đã bật, khung này là một ô chat nhiều lượt: bạn hỏi tiếp dựa trên câu trả lời trước, và Eye Horus tự đính kèm ngữ cảnh mới nhất (cổng mở, lỗ hổng, CVE) vào mỗi câu hỏi. Khung cũng hiển thị đang dùng nhà cung cấp và model nào. Khi tắt, khung ghi rõ cần đặt biến nào (model và đúng tên khóa theo nhà cung cấp).
+Mở trang "Trợ lý bảo mật", kéo xuống khung **Hỏi AI (trợ lý bảo mật)**. Khi đã bật, khung này là một ô chat nhiều lượt: bạn hỏi tiếp dựa trên câu trả lời trước, và Eye Horus tự đính kèm ngữ cảnh mới nhất (cổng mở, lỗ hổng, CVE) vào mỗi câu hỏi. Khung hiển thị đang chạy miễn phí bằng model cục bộ nào (qua Ollama), hay qua nhà cung cấp trả phí nào. Khi chưa có model cục bộ, khung ghi sẵn đúng lệnh cài Ollama và tải model để bạn sao chép; nếu bạn chọn dịch vụ trả phí thì khung ghi rõ cần đặt biến nào.
 
 ### An toàn
 
-Mỗi lần hỏi, chương trình gửi câu hỏi của bạn, các lượt chat gần đây, tên hệ điều hành, tên các công cụ đã cài, số cổng đang mở, danh sách lỗ hổng/CVE (theo tên, không kèm địa chỉ) và số cảnh báo. Địa chỉ IP, tên thiết bị và gói tin không được gửi, trừ khi bạn tự viết chúng vào câu hỏi. Dữ liệu chỉ đi tới đúng nhà cung cấp bạn chọn, không đi đâu khác; khóa chỉ nằm ở máy bạn (biến môi trường). Trợ lý không tự chạy công cụ và không tự khai thác. Câu trả lời của AI có thể sai: hãy đọc kỹ trước khi chạy lệnh.
+Với model cục bộ (Ollama), toàn bộ câu hỏi và câu trả lời ở lại trên máy bạn — không có gì gửi ra Internet, không cần khóa. Mỗi lần hỏi, Eye Horus gửi (cho model đang dùng) câu hỏi của bạn, các lượt chat gần đây, tên hệ điều hành, tên các công cụ đã cài, số cổng đang mở, danh sách lỗ hổng/CVE (theo tên, không kèm địa chỉ) và số cảnh báo. Địa chỉ IP, tên thiết bị và gói tin không được gửi, trừ khi bạn tự viết chúng vào câu hỏi. Nếu bạn chọn nhà cung cấp trả phí thì dữ liệu chỉ đi tới đúng nhà cung cấp đó, không đi đâu khác; khóa chỉ nằm ở máy bạn (biến môi trường). Trợ lý không tự chạy công cụ và không tự khai thác. Câu trả lời của AI có thể sai: hãy đọc kỹ trước khi chạy lệnh.
 
 Bản tự build cần thêm `-DNETMON_ENABLE_WEBHOOKS=ON` và libcurl để hỏi AI. Các gói tải về đã có sẵn.
