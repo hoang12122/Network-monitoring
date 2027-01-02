@@ -1103,6 +1103,8 @@ pages.advisor = root => {
       if (!shown.length) tools.replaceChildren(empty(t('Không có công cụ nào khớp.', 'No tool matches.')));
     }
     const levels = { critical: ['bad', t('Nghiêm trọng', 'Critical')], high: ['bad', t('Cao', 'High')], medium: ['warn', t('Trung bình', 'Medium')], low: ['idle', t('Thấp', 'Low')], info: ['idle', t('Thấp', 'Low')] };
+    const downloadText = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+    const dossierButton = (subject) => { const b = h('button', {}, t('Tải hồ sơ sự cố (.md + .json)', 'Download incident dossier (.md + .json)')); b.onclick = () => doing(b, async () => { const r = await read('advisor/incident', { address: subject }); downloadText(`incident-${subject}.md`, lang === 'vi' ? r.markdownVi : r.markdownEn, 'text/markdown'); downloadText(`incident-${subject}.json`, r.dossierJson, 'application/json'); }); return b; };
     function caseView(item, opened) {
       const groups = [];
       for (const s of item.steps) { const name = pickText(s, 'phase'); if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, steps: [] }); groups[groups.length - 1].steps.push(s); }
@@ -1111,6 +1113,7 @@ pages.advisor = root => {
         h('div.inside', h('ul.reasons', pickText(item, 'reasons').map(x => h('li', x))), h('ol.steps', groups.map(g => h('li', h('b', g.name), g.steps.map(s => h('div.step', h('span', pickText(s, 'text')), s.command ? copyLine(s.command) : null,
           s.undo ? [h('span.soft.small', t('Lệnh trên thay đổi máy này. Hoàn tác:', 'The command above changes this computer. Undo:')), copyLine(s.undo)] : null,
           s.tool && !s.installed ? [h('span.soft.small', t(`${s.tool} chưa cài.`, `${s.tool} is not installed.`)), s.install ? copyLine(s.install) : null] : null))))),
+        h('div.row.dossier', dossierButton(item.subject), h('span.soft.small', t('Gom bằng chứng, lệnh cô lập + hoàn tác, cách vá và giám sát egress thành một hồ sơ để lưu.', 'Bundles evidence, isolation commands + undo, patching and egress watch into one saved dossier.'))),
         (item.attacks && item.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
           h('ul.reasons', item.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
             a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null));

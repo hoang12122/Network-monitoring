@@ -1,6 +1,7 @@
 #include "AiAssistant.h"
 #include "StorageService.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
 
 #include <iostream>
@@ -8,19 +9,21 @@
 using namespace eyehorus;
 namespace {
 void help() {
-    std::cout << "Eye Horus 2.0.0 RC15 - trợ lý công cụ bảo mật / security tool assistant\n"
-                 "  --advisor [suggest] [data]     Gợi ý theo những gì Eye Horus đã thấy\n"
-                 "  --advisor investigate [data]   Các bước điều tra cho từng thiết bị đáng ngờ\n"
-                 "  --advisor trace <IPv4> [data]  Các bước điều tra cho một địa chỉ bạn nghi ngờ\n"
-                 "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
-                 "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
-                 "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (miễn phí qua Ollama cục bộ)\n"
-                 "  --advisor plan \"<mục tiêu>\" [data] Trợ lý lập kế hoạch pentest từng bước\n"
-                 "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
-                 "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
-                 "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
-                 "  Mỗi lỗ hổng có thêm gợi ý công cụ và cách kiểm thử tấn công (có ủy quyền).\n"
-                 "  Không lệnh nào ở đây tự chạy công cụ / nothing here starts a tool.\n";
+    std::cout
+        << "Eye Horus 2.0.0 RC15 - trợ lý công cụ bảo mật / security tool assistant\n"
+           "  --advisor [suggest] [data]     Gợi ý theo những gì Eye Horus đã thấy\n"
+           "  --advisor investigate [data]   Các bước điều tra cho từng thiết bị đáng ngờ\n"
+           "  --advisor trace <IPv4> [data]  Các bước điều tra cho một địa chỉ bạn nghi ngờ\n"
+           "  --advisor incident <IPv4> [data] Hồ sơ sự cố đầy đủ (gom bằng chứng, cô lập, vá)\n"
+           "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
+           "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
+           "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (miễn phí qua Ollama cục bộ)\n"
+           "  --advisor plan \"<mục tiêu>\" [data] Trợ lý lập kế hoạch pentest từng bước\n"
+           "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
+           "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
+           "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
+           "  Mỗi lỗ hổng có thêm gợi ý công cụ và cách kiểm thử tấn công (có ủy quyền).\n"
+           "  Không lệnh nào ở đây tự chạy công cụ / nothing here starts a tool.\n";
 }
 } // namespace
 
@@ -90,6 +93,15 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         const Investigation work(advisor, observed(2), ThisComputer::look(),
                                  withLocal(count > 2 ? args[2] : "data"));
         printLines(std::cout, investigationLines(advisor, {work.trace(args[1])}, vi));
+        return 0;
+    }
+    if (mode == "incident" && (count == 2 || count == 3)) {
+        // One address becomes a full incident dossier: detect, evidence, contain (with undo),
+        // patch and egress. Eye Horus runs nothing; the operator runs each command.
+        const ToolAdvisor advisor;
+        const Investigation work(advisor, observed(2), ThisComputer::look(),
+                                 withLocal(count > 2 ? args[2] : "data"));
+        std::cout << IncidentReport(work.trace(args[1])).markdown(vi);
         return 0;
     }
     if ((mode == "oasm-preview" || mode == "oasm-send") && count <= 2) {
