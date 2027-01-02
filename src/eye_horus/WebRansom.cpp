@@ -9,6 +9,19 @@
 #include <ctime>
 
 namespace eyehorus {
+namespace {
+void writeCures(Json& json, const std::vector<RansomCure>& cures) {
+    for (const auto& cure : cures)
+        json.open('{')
+            .field("family", cure.family)
+            .field("publisher", cure.publisher)
+            .field("source", cure.source)
+            .field("vi", cure.vi)
+            .field("en", cure.en)
+            .close('}');
+}
+} // namespace
+
 void WebConsole::registerRansom() {
     reads_["ransom"] = [this](const HttpRequest&, Json& json) {
         const auto now = ransom_.progress();
@@ -65,7 +78,22 @@ void WebConsole::registerRansom() {
         json.field("vi", found.vi).field("en", found.en).key("advice").open('[');
         for (const auto& item : found.advice)
             json.open('{').field("vi", item.vi).field("en", item.en).close('}');
+        json.close(']').key("cures").open('[');
+        writeCures(json, found.cures);
         json.close(']');
+    };
+    reads_["ransom/cures"] = [](const HttpRequest&, Json& json) {
+        json.field("asOf", RansomCures::kAsOf).key("cures").open('[');
+        writeCures(json, RansomCures::all());
+        json.close(']');
+        const auto list = [&](const char* name, const std::vector<RansomCures::Text>& texts) {
+            json.key(name).open('[');
+            for (const auto& text : texts)
+                json.open('{').field("vi", text.vi).field("en", text.en).close('}');
+            json.close(']');
+        };
+        list("ways", RansomCures::ways());
+        list("care", RansomCures::care());
     };
     reads_["ransom/remote"] = [this](const HttpRequest&, Json& json) {
         const auto now = remote_.progress();

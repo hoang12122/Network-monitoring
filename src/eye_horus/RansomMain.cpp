@@ -106,6 +106,8 @@ int help(const Options& o, int code) {
         "đó\n"
         "  --ransom release <IP> --user <quản trị>   Trả lại tường lửa cũ\n"
         "  --ransom identify <file | tên>     Nhận ra dòng mã độc từ ghi chú, file hay đuôi file\n"
+        "  --ransom decrypt [dòng mã độc]     Công cụ giải mã miễn phí và các cách lấy lại dữ "
+        "liệu\n"
         "  Thêm --data-dir <thư mục> nếu dữ liệu không nằm ở data/; --en: tiếng Anh\n"
         "  Mã thoát: 0 không thấy dấu hiệu, 1 có máy bị đánh dấu, 2 sai cú pháp, 3 lỗi\n",
         "Traces ransomware (LockBit and others) in the local network. It only reads file "
@@ -141,6 +143,7 @@ int help(const Options& o, int code) {
         "  --ransom release <address> --user <administrator>   Put the old firewall back\n"
         "  --ransom identify <file | name>    Recognise the family from a note, file or "
         "extension\n"
+        "  --ransom decrypt [family]          Free decryptors and the ways to get data back\n"
         "  Add --data-dir <folder> when the data is not in data/\n"
         "  Exit code: 0 no sign, 1 a computer is marked, 2 usage, 3 failed\n");
     return code;
@@ -216,6 +219,41 @@ void plan(const Options& o, const std::string& address) {
     if (!state.package.empty())
         std::cout << o.say("\nGói bằng chứng: ", "\nEvidence package: ") << safe(state.package)
                   << '\n';
+}
+void printCures(const std::vector<RansomCure>& cures, bool vi, bool notes) {
+    for (const auto& cure : cures) {
+        std::cout << "  " << cure.family << ": " << cure.publisher << '\n';
+        if (notes && !cure.vi.empty())
+            std::cout << "      " << (vi ? cure.vi : cure.en) << ".\n";
+        if (notes)
+            std::cout << "      " << cure.source << '\n';
+    }
+}
+int decrypt(const Options& o) {
+    const bool one = o.words.size() > 1;
+    std::string family;
+    for (std::size_t i = 1; i < o.words.size(); ++i)
+        family += (i > 1 ? " " : "") + o.words[i];
+    const auto cures = one ? RansomCures::find(family) : RansomCures::all();
+    if (one && cures.empty())
+        std::cout << o.say("Chưa có công cụ giải mã miễn phí nào trong danh sách cho: ",
+                           "No free decryptor in the list for: ")
+                  << safe(family) << ".\n";
+    else
+        std::cout << o.say("Công cụ giải mã miễn phí:\n", "Free decryptors:\n");
+    printCures(cures, o.vi, one);
+    std::cout << o.say("Danh sách tính đến ", "The list is of ") << RansomCures::kAsOf
+              << o.say(". Xem bản mới: ", ". Newer ones: ") << "https://www.nomoreransom.org\n";
+    const auto list = [&](const char* title, const std::vector<RansomCures::Text>& texts) {
+        std::cout << '\n' << title << '\n';
+        int number = 0;
+        for (const auto& text : texts)
+            std::cout << "  " << ++number << ". " << (o.vi ? text.vi : text.en) << ".\n";
+    };
+    list(o.say("CÁC CÁCH LẤY LẠI DỮ LIỆU", "WAYS TO GET DATA BACK"), RansomCures::ways());
+    list(o.say("TRƯỚC KHI CHẠY CÔNG CỤ GIẢI MÃ", "BEFORE RUNNING A DECRYPTOR"),
+         RansomCures::care());
+    return one && cures.empty() ? 1 : 0;
 }
 std::string password(const Options& o) {
     if (const char* given = std::getenv("EYE_HORUS_SMB_PASSWORD"))
@@ -379,6 +417,8 @@ int eyeHorusRansomMain(int argc, char** argv) {
             return help(o, 0);
         if (mode == "scan")
             return scan(o);
+        if (mode == "decrypt")
+            return decrypt(o);
         const RansomStore store(o.dataDir);
         if (mode == "folder" && count == 2) {
             const auto reader = ShareReader::system();
@@ -495,6 +535,16 @@ int eyeHorusRansomMain(int argc, char** argv) {
                       << safe(o.vi ? found.vi : found.en) << ".\n";
             for (const auto& item : found.advice)
                 std::cout << " - " << (o.vi ? item.vi : item.en) << ".\n";
+            if (!found.cures.empty()) {
+                std::cout << o.say("Công cụ giải mã miễn phí, chỉ thử trên bản sao:\n",
+                                   "Free decryptors, to be tried on copies only:\n");
+                printCures(found.cures, o.vi, true);
+            } else if (!found.family.empty()) {
+                std::cout << o.say("Chưa có công cụ giải mã miễn phí trong danh sách.\n",
+                                   "No free decryptor in the list.\n");
+            }
+            std::cout << o.say("Các cách khác: eye_horus --ransom decrypt\n",
+                               "Other ways: eye_horus --ransom decrypt\n");
             return found.family.empty() ? 0 : 1;
         }
         return help(o, 2);
