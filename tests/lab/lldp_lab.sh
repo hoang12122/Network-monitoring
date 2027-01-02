@@ -74,4 +74,16 @@ grep -q 'ehsw1 \[p2\] <==> ehsw2 \[p7\].*BOTH ENDS AGREE' "$lab/3.txt" || fail "
 field capture eth0 6 "$lab/lab.pcap" > "$lab/4.txt"
 field pcap "$lab/lab.pcap" eth0 "$lab/data2" | tee "$lab/5.txt"
 grep -q 'ehsw1 \[p1\]' "$lab/5.txt" || fail "LLDP from the saved capture"
+
+# The acceptance kit compares the same answers with tcpdump and snmpwalk.
+if command -v python3 > /dev/null && command -v tcpdump > /dev/null && command -v snmpwalk > /dev/null; then
+    kit() {
+        ip netns exec ehpc unshare -u sh -c 'hostname ehpc; exec "$@"' _ \
+            python3 -B "$(dirname "$0")/../../scripts/accept/accept.py" --app "$app" --out "$lab/accept" "$@"
+    }
+    kit cable -i eth0 --seconds 8 --label p1 || fail "acceptance: cable"
+    if kit cable -i eth0 --seconds 8 --label p9; then fail "acceptance: a wrong port must not pass"; fi
+    kit snmp --target 10.0.0.1 --snmp 2c || fail "acceptance: SNMPv2c"
+    kit snmp --target 10.0.1.2 --snmp 3 || fail "acceptance: SNMPv3"
+fi
 echo "LAB OK"

@@ -10,7 +10,9 @@ Trên Windows, mở PowerShell bằng quyền Administrator và thay `./eye_horu
 ./eye_horus --field check
 ```
 
-Lệnh này liệt kê card Wi-Fi, tín hiệu đang đo được, và card mạng nào bắt được gói.
+Lệnh này liệt kê card Wi-Fi, tín hiệu đang đo được, và card mạng nào bắt được gói. Muốn biết máy còn thiếu gì và sửa bằng lệnh nào, chạy `./eye_horus --field doctor`.
+
+Muốn kiểm tra cả chương trình trên thiết bị thật rồi gửi kết quả về, xem [ACCEPTANCE_VI.md](ACCEPTANCE_VI.md).
 
 ## Cần thiết bị gì
 
@@ -113,5 +115,5 @@ LLDP và CDP không có xác thực, nên một thiết bị có thể tự khai
 | Bắt gói trên Windows không cần Npcap | Máy ảo Windows Server 2022 và 2025 với lưu lượng thật; CI chạy lại bài này (`tests/lab/windows_capture.ps1`) | Windows 10/11, card Wi-Fi, LLDP từ switch thật, Npcap |
 | SNMP v2c và v3 trên Windows | Máy ảo Windows Server 2022 và 2025, đọc một switch mô phỏng (`tests/package/snmp_client.py`) | Switch vật lý |
 | LLDP, CDP, SNMP v2c và v3 | Linux, giữa các tác tử `lldpd` và `snmpd` thật nối bằng dây ảo; CI chạy lại bài này (`tests/lab/lldp_lab.sh`) | Switch vật lý |
-| Wi-Fi | Bộ giải mã trên dữ liệu mẫu; máy không có card trả lời đúng là không có card | Card Wi-Fi thật trên cả ba hệ điều hành |
+| Wi-Fi | Kali 2026.4 với card Intel 8265: kết nối hiện tại và danh sách điểm phát có sẵn khớp với `iw` | Quét mới bằng quyền root; Windows và macOS với card thật |
 | Thanh ghi PHY | Bộ phân tích trên dữ liệu mẫu | Card AR9280 thật |

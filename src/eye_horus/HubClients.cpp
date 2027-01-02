@@ -293,11 +293,14 @@ HubReading readCheckmk(const std::string& base, const HubValues& values) {
     return reading;
 }
 HubReading readOpManager(const std::string& base, const HubValues& values) {
-    const auto key = "apiKey=" + HubClients::escape(get(values, "EYE_HORUS_OPMANAGER_KEY"));
-    auto reading = HubClients::opManagerDevices(
-        request("OpManager", base + "/api/json/v2/device/listDevices?page=1&rows=1000&" + key, {}));
+    const auto secret = get(values, "EYE_HORUS_OPMANAGER_KEY");
+    const auto key = "apiKey=" + HubClients::escape(secret);
+    // Its two manuals disagree: one wants the key in the address, the other in a header.
+    const std::vector<std::string> headers{"apiKey: " + secret};
+    auto reading = HubClients::opManagerDevices(request(
+        "OpManager", base + "/api/json/v2/device/listDevices?page=1&rows=1000&" + key, headers));
     HubClients::opManagerAlarms(
-        reading, request("OpManager", base + "/api/json/alarm/listAlarms?" + key, {}));
+        reading, request("OpManager", base + "/api/json/alarm/listAlarms?" + key, headers));
     return reading;
 }
 HubReading readElastic(const std::string& base, const HubValues& values) {
@@ -312,13 +315,20 @@ HubReading readElastic(const std::string& base, const HubValues& values) {
     auto index = get(values, "EYE_HORUS_ELASTIC_INDEX");
     if (index.empty())
         index = "wazuh-alerts-*,wazuh-findings-v5*,.alerts-security.alerts-*";
-    // Level 7 of Wazuh 4 is where its own guide starts to call an event "bad".
+    // Level 7 of Wazuh 4 is where its own guide starts to call an event "bad". Failed hardening
+    // checks (SCA) have that level too, dozens for each device: only counted, so that they cannot
+    // push the attacks out of the list.
     const auto answer = request(
         "Elastic",
         base + "/" + HubClients::escape(index) +
             "/_search?ignore_unavailable=true&allow_no_indices=true",
         headers,
         "{\"size\":1000,\"track_total_hits\":false,"
+        "\"post_filter\":{\"bool\":{\"must_not\":[{\"term\":{\"rule.groups\":\"sca\"}}]}},"
+        "\"aggs\":{\"sca\":{\"filter\":{\"term\":{\"rule.groups\":\"sca\"}},\"aggs\":{"
+        "\"devices\":{\"terms\":{\"field\":\"agent.name\",\"size\":500},\"aggs\":{"
+        "\"checks\":{\"cardinality\":{\"field\":\"data.sca.check.id\"}},"
+        "\"address\":{\"terms\":{\"field\":\"agent.ip\",\"size\":1}}}}}}},"
         "\"sort\":[{\"@timestamp\":{\"order\":\"desc\",\"unmapped_type\":\"date\"}}],"
         "\"query\":{\"bool\":{\"filter\":[{\"range\":{\"@timestamp\":{\"gte\":\"now-24h\"}}}],"
         "\"must_not\":[{\"term\":{\"kibana.alert.workflow_status\":\"closed\"}},"
@@ -793,6 +803,19 @@ std::vector<HubProblem> HubClients::elasticAlerts(const std::string& json) {
             problem.text += " (" + source + ")";
         problem.text = shortText(problem.text);
         problem.since = utcTime(firstText(*item, {"@timestamp", "timestamp"}));
+        out.add(problem);
+    }
+    const auto* weak = deep(root, "aggregations.sca.devices.buckets");
+    for (const auto& device : weak ? weak->items : std::vector<JsonValue>{}) {
+        HubProblem problem;
+        problem.host = shortText(device.string("key"));
+        if (const auto* address = deep(device, "address.buckets");
+            address && !address->items.empty())
+            problem.address = ipv4(address->items.front().string("key"));
+        const auto count = firstText(device, {"checks.value"});
+        problem.severity = Severity::Low;
+        problem.text = "Wazuh SCA: " + count + " hardening checks failed";
+        problem.textVi = "Wazuh SCA: " + count + " mục cấu hình chưa an toàn";
         out.add(problem);
     }
     return out.take();
