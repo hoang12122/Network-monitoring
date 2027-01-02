@@ -321,19 +321,19 @@ const icons = {
   hub: 'M5 5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8 15m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M7.5 5.5l5 1M5.7 7.4l1.5 5.2M13.3 8.8l-3.6 4.4',
   flow: 'M3 5h5v4H3zM12 5h5v4h-5zM12 13h5v4h-5zM8 7h4M14.5 9v4M12 15H5.5V9', soc: 'M3 6h14v10H3zM7 6V4h6v2M3 10h14', assess: 'M9 3a6 6 0 1 0 0 12a6 6 0 1 0 0-12M13.5 13.5L17 17M9 6v3h3', investigate: 'M4 5h8M4 10h6M4 15h4M12 12l2 2 4-4',
   scope: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM10 7v4M10 13.5h.01',
-  siem: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h3',
+  siem: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h3', ransom: 'M4 9h12v8H4zM7 9V6a3 3 0 0 1 6 0v3M10 12v2',
   advisor: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM7 10l2 2 4-4',
   online: 'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M3 10h14M10 3c-5 5-5 9 0 14c5-5 5-9 0-14', alerts: 'M10 3a5 5 0 0 1 5 5v4l2 2H3l2-2V8a5 5 0 0 1 5-5zM8 17h4',
 };
 const pages = {};
 const names = () => ({
   overview: t('Tổng quan', 'Overview'), flow: t('Quy trình', 'Workflow'), soc: t('Vụ việc', 'Cases'), assess: t('Quét lỗ hổng', 'Weakness scan'), scope: t('Phạm vi, nhật ký', 'Scope and log'), investigate: t('Điều tra từng bước', 'Investigation steps'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
-  hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
+  hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), ransom: 'Ransomware', map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
 });
 // Pages by function, in the order of the work.
-const groups = () => [['', ['overview', 'flow']], [t('Thu thập', 'Collect'), ['devices', 'traffic', 'map', 'wifi', 'capture', 'tools', 'hub']], [t('Phát hiện', 'Detect'), ['alerts', 'siem']],
+const groups = () => [['', ['overview', 'flow']], [t('Thu thập', 'Collect'), ['devices', 'traffic', 'map', 'wifi', 'capture', 'tools', 'hub']], [t('Phát hiện', 'Detect'), ['alerts', 'siem', 'ransom']],
   [t('Đánh giá lỗ hổng', 'Assess'), ['scope', 'assess']], [t('Điều tra, phản ứng', 'Respond'), ['soc', 'investigate']], [t('Trợ lý, tư vấn', 'Advise'), ['advisor']], [t('Chia sẻ', 'Share'), ['online']]];
-const ownPages = ['flow', 'soc', 'scope', 'assess', 'investigate', 'hub', 'siem', 'capture', 'tools', 'advisor', 'online'];
+const ownPages = ['flow', 'soc', 'scope', 'assess', 'investigate', 'hub', 'siem', 'ransom', 'capture', 'tools', 'advisor', 'online'];
 const frame = {};
 function buildFrame() {
   document.documentElement.lang = lang;
@@ -1038,6 +1038,67 @@ pages.siem = root => {
 };
 
 // --- Network map -------------------------------------------------------------------
+
+pages.ransom = root => {
+  let alive = true, timer = null, data = null, suggested = false;
+  const verdicts = { hit: ['bad', 'Có dấu vết', 'Traces found'], suspect: ['warn', 'Nghi ngờ', 'Suspect'], unchecked: ['idle', 'Chưa kiểm tra được', 'Not checked'], notseen: ['idle', 'Không thấy dấu hiệu', 'No sign seen'] };
+  const computer = ip => deviceName(ip) === ip ? h('span.name', ip) : nameCell({ name: deviceName(ip), ip });
+  const at = seconds => seconds ? Charts.full(seconds * 1000) : '–';
+  const targets = h('input', { placeholder: '192.168.1.0/24', autocomplete: 'off', spellcheck: false });
+  const user = h('input', { placeholder: 'CONGTY\\kiemtra', autocomplete: 'off', spellcheck: false }), password = h('input', { type: 'password', autocomplete: 'off' });
+  const thorough = h('input', { type: 'checkbox' });
+  const login = h('div.pair'), notes = h('div.stack'), status = h('p.soft', { role: 'status' }), result = h('div.stack'), guide = h('div');
+  const go = h('button.main', { onclick: () => doing(go, async () => {
+    await act('ransom/scan', { targets: targets.value.trim(), user: user.value.trim(), password: password.value, thorough: thorough.checked ? 1 : 0 });
+    password.value = '';
+    await load();
+  }).then(() => { go.disabled = !data || data.running; }) }, t('Truy vết', 'Trace'));
+  const halt = h('button', { hidden: true, onclick: () => doing(halt, () => act('ransom/stop')) }, t('Dừng', 'Stop'));
+  const known = h('input', { placeholder: '192.168.1.5', inputmode: 'decimal' }), remark = h('input', { maxlength: 300, placeholder: t('ví dụ: server SQL, đã rút mạng', 'for example: SQL server, unplugged') });
+  const mark = h('button', { onclick: () => doing(mark, async () => { await act('ransom/mark', { address: known.value.trim(), note: remark.value.trim() }); known.value = remark.value = ''; await load(); }) }, t('Đánh dấu bị nhiễm', 'Mark as infected'));
+  const clear = x => { const b = h('button', { onclick: () => confirmThen(t(`Bỏ ${x.address} khỏi kết quả? Chỉ làm sau khi đã cài lại máy sạch.`, `Remove ${x.address} from the result? Only after it was reinstalled.`), () => doing(b, async () => { await act('ransom/clear', { address: x.address }); await load(); }), t('Bỏ đánh dấu', 'Remove the mark')) }, t('Đã cài lại', 'Reinstalled')); return b; };
+  const details = x => h('details', { 'data-id': x.address }, h('summary', words(x)), h('div.inside', table([t('Dấu hiệu', 'Sign'), t('Ở đâu', 'Where'), t('Lúc', 'Time')], x.finds.map(f => [words(f), h('span.small.wrap', f.where || '–'), at(f.time)])),
+    x.complete ? null : h('p.note', t('Chưa đọc hết trong thời gian cho phép; số liệu là tối thiểu.', 'Time was up before everything was read; the numbers are minimums.'))));
+  function paint() {
+    if (!data) return;
+    const open = new Set([...result.querySelectorAll('details[open]')].map(d => d.dataset.id));
+    go.disabled = data.running; halt.hidden = !data.running;
+    login.hidden = !data.login;
+    notes.replaceChildren(...[data.tool ? null : h('p.note', t('Máy này chưa cài smbclient nên không đọc được thư mục chia sẻ. Trên Kali: ', 'smbclient is not installed, so no share can be read. On Kali: '), copyLine('sudo apt install smbclient')),
+      data.login ? null : h('p.note', t('Trên Windows, Eye Horus dùng tài khoản đang đăng nhập. Muốn dùng tài khoản khác, chạy trước: ', 'On Windows, Eye Horus uses the account that is signed in. For another one, first run: '), copyLine('net use \\\\<IP>\\IPC$ /user:DOMAIN\\name *'))].filter(Boolean));
+    status.textContent = data.running ? t(`Đang truy vết ${data.targets}: ${data.done}/${data.total} địa chỉ…`, `Tracing ${data.targets}: ${data.done} of ${data.total} addresses…`) : data.error ? t('Lỗi: ', 'Failed: ') + data.error : data.stopped ? t('Đã dừng giữa chừng.', 'Stopped before the end.') : data.total ? t(`Xong ${data.targets}.`, `Finished ${data.targets}.`) : '';
+    const marked = data.hosts.filter(x => x.verdict === 'hit' || x.verdict === 'suspect'), others = data.hosts.filter(x => !marked.includes(x));
+    result.replaceChildren(marked.length ? table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Sớm nhất', 'Earliest'), t('Tài khoản tạo ghi chú', 'Note written by'), t('Chi tiết', 'Details'), ''],
+      marked.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), at(x.first), x.owner || '–', details(x), clear(x)])) : empty(data.hosts.length ? t('Chưa thấy máy nào có dấu vết trong những gì đọc được.', 'No computer shows traces in what could be read.') : t('Chưa truy vết lần nào.', 'Nothing was traced yet.')),
+      ...(others.length ? [h('details', { 'data-id': 'others' }, h('summary', t(`${others.filter(x => x.verdict === 'unchecked').length} máy chưa kiểm tra được, ${others.filter(x => x.verdict === 'notseen').length} máy không thấy dấu hiệu`, `${others.filter(x => x.verdict === 'unchecked').length} not checked, ${others.filter(x => x.verdict === 'notseen').length} without a sign`)), h('div.inside', table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Chi tiết', 'Details'), t('Kiểm tra lúc', 'Checked')], others.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), h('span.small.wrap', words(x)), at(x.checked)]))))] : []));
+    for (const d of result.querySelectorAll('details')) d.open = open.has(d.dataset.id);
+    guide.replaceChildren(h('ol.steps', data.steps.map(x => h('li', words(x)))));
+  }
+  async function load() {
+    clearTimeout(timer);
+    data = await read('ransom');
+    if (!alive) return;
+    if (!suggested) {
+      suggested = true;
+      const own = network.interfaces.map(i => i.ip).find(ip => !publicIp(ip) && !/^(127|169)\./.test(ip));
+      if (own && !targets.value) targets.value = own.replace(/\d+$/, '0/24');
+    }
+    paint();
+    if (data.running) timer = setTimeout(() => load().catch(() => {}), 1000);
+  }
+  root.append(h('h1', t('Truy vết ransomware', 'Ransomware trace')),
+    panel(t('Tìm trong mạng nội bộ', 'Search the local network'), null,
+      h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết của LockBit cùng các loại khác trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã.', 'Looks for ransom notes, encrypted files and traces of LockBit and others on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing.')),
+      notes, h('div.pair', h('label.field', t('Mạng hoặc IP', 'Network or addresses'), targets)), login,
+      h('label.tick', thorough, t('Đọc kỹ: tối đa 15 phút mỗi máy thay vì 1 phút', 'Thorough: up to 15 minutes for each computer instead of 1')), h('div.actions', go, halt), status),
+    panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
+    panel(t('Việc cần làm khi bị nhiễm', 'What to do after an infection'), null, guide),
+    panel(t('Máy đã biết bị nhiễm', 'A computer you know is infected'), null, h('div.pair', h('label.field', 'IPv4', known), h('label.field', t('Ghi chú', 'Note'), remark)), h('div.actions', mark)));
+  login.append(h('label.field', t('Tài khoản đọc thư mục chia sẻ (có thể bỏ trống)', 'Account that may read the shares (optional)'), user), h('label.field', t('Mật khẩu (không được lưu)', 'Password (not stored)'), password),
+    h('p.soft.small', t('Đừng dùng tài khoản quản trị miền khi mạng đang bị tấn công. Hãy tạo tài khoản tạm và khóa nó khi xong.', 'Do not use a domain administrator while the network is under attack. Make a temporary account and disable it afterwards.')));
+  load().catch(e => toast(say(e.message), true));
+  return { leave: () => { alive = false; clearTimeout(timer); } };
+};
 
 pages.map = root => {
   let linked = null, links = [], nodes = [], moved = JSON.parse(store.get('map', '{}')), snmp = false;

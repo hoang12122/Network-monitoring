@@ -105,6 +105,8 @@ std::vector<FlowPart> Workflow::parts(FlowStage stage) const {
             add("Cảnh báo của Eye Horus", "Alerts of Eye Horus", "alerts", true);
             add("Nhật ký bảo mật (SIEM), dấu hiệu tấn công tự động",
                 "Security log (SIEM), signs of automated attacks", "siem", state_.siem);
+            add("Truy vết ransomware trong mạng", "Ransomware trace in the network", "ransom",
+                true);
             for (const char* id : {"elastic", "aisoc"})
                 system(id);
             break;

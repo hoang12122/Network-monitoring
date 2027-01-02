@@ -38,7 +38,7 @@ if(TARGET netmonitor_core)
         VERBATIM)
     add_library(eye_horus_web STATIC
         src/eye_horus/HttpServer.cpp src/eye_horus/TrafficRecorder.cpp
-        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp src/eye_horus/WebEvidence.cpp
+        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp src/eye_horus/WebEvidence.cpp src/eye_horus/WebRansom.cpp
         src/eye_horus/LocalPrograms.cpp src/eye_horus/OnlineShare.cpp
         src/eye_horus/HubClients.cpp src/eye_horus/AssetGraph.cpp src/eye_horus/MonitorHub.cpp
         src/eye_horus/SecurityEvents.cpp src/eye_horus/OutboundLog.cpp src/eye_horus/SiemCenter.cpp
@@ -233,7 +233,7 @@ if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_executable(eye_horus_web_checks tests/eye_horus/WebCases.cpp)
     target_link_libraries(eye_horus_web_checks PRIVATE eye_horus_web)
     netmon_apply_warnings(eye_horus_web_checks)
-    foreach(case json requests access devices traffic journal capture server share child asm scope zerotrust evidence)
+    foreach(case json requests access devices traffic journal capture server share child asm scope zerotrust evidence ransom)
         add_test(NAME web_${case} COMMAND eye_horus_web_checks ${case})
         set_tests_properties(web_${case} PROPERTIES TIMEOUT 30)
     endforeach()

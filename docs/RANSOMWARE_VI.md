@@ -34,6 +34,8 @@ Mỗi lượt truy vết được ghi vào [nhật ký audit](AUTHORIZATION_VI.m
 
 Trên Windows, Eye Horus dùng tài khoản đang đăng nhập. Muốn dùng tài khoản khác, hãy chạy trước `net use \\192.168.12.105\IPC$ /user:CONGTY\kiemtra *`.
 
+Trong giao diện đồ họa: trang **Ransomware**, mục Phát hiện.
+
 ## Đọc kết quả
 
 | Kết quả | Nghĩa là |
