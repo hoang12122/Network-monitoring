@@ -5,7 +5,9 @@ Eye Horus giúp hai việc:
 - **Quy trình ứng cứu** (`--ransom plan`): cô lập, thu chứng cứ, xác định dòng mã độc, rồi mới xử lý. Mỗi bước có lệnh gợi ý để bạn tự chạy, và file thu được được niêm phong vào [gói bằng chứng](EVIDENCE_VI.md).
 - **Truy vết trong mạng** (`--ransom scan`): từ một máy sạch, tìm xem máy nào khác cũng có dấu vết.
 
-Truy vết không thay cho điều tra số. Eye Horus không tự chạy lệnh thu thập, không chặn máy nào và **không giải mã được**.
+- **Can thiệp từ xa** (`--ransom isolate`, `collect`, `release`): cô lập và thu chứng cứ trên một máy Windows khi không có ai tại chỗ.
+
+Truy vết không thay cho điều tra số. Eye Horus không bao giờ tự can thiệp: mỗi việc đều do bạn ra lệnh cho từng máy. Nó **không giải mã được**.
 
 > **Đừng chạy Eye Horus hay công cụ quét nào trên máy bị nhiễm.** Mỗi thao tác ghi đè RAM, nhật ký và thời gian truy cập file, tức là làm mất dấu vết.
 
@@ -32,6 +34,32 @@ Lưu ý khi thu thập:
 - Để công cụ trên USB khóa ghi và chỉ cắm ổ ngoài trong lúc ghi: mã độc còn chạy có thể mã hóa cả ổ đó.
 - `seal` tính SHA-256, chép file vào gói và ghi tên người làm. File từ 8 GB trở lên không được chép: gói chỉ ghi mã băm và đường dẫn, bạn tự giữ file gốc. Hãy ghi dấu vân tay in ra ở nơi khác.
 - Thứ tự này theo [RFC 3227](https://www.rfc-editor.org/rfc/rfc3227) và [hướng dẫn StopRansomware của CISA](https://www.cisa.gov/stopransomware/ransomware-guide). Công cụ gợi ý: [WinPmem](https://github.com/Velocidex/WinPmem), FTK Imager. Các lệnh Windows trong quy trình chưa được chạy thử trên máy thật; hãy thử trước trên một máy sạch.
+
+## Can thiệp từ xa
+
+Rút dây mạng, tắt cổng switch hoặc snapshot máy ảo kèm bộ nhớ luôn tốt hơn. Chỉ dùng cách dưới đây khi không làm được những việc đó. Chạy từ một máy sạch:
+
+```bash
+sudo apt install smbclient samba-common-bin                          # Kali, một lần
+
+eye_horus --ransom isolate 192.168.12.105 --user Administrator       # 1. cô lập
+eye_horus --ransom collect 192.168.12.105 --user Administrator       # 2. thu chứng cứ và niêm phong
+eye_horus --ransom release 192.168.12.105 --user Administrator       # khi đã xử lý xong
+```
+
+Trong giao diện đồ họa: trang **Ransomware**, khung **Can thiệp từ xa**.
+
+- **isolate** lưu lại tường lửa hiện có của máy đó, rồi chỉ cho máy đang chạy Eye Horus kết nối tới. Ổ mạng, Internet và mọi máy khác bị ngắt. Dùng `--allow IP,IP` để chọn những máy khác được phép.
+- **collect** lấy kết nối, tiến trình, người đăng nhập, registry, Event Log, Prefetch, Scheduled Tasks, CryptoGuard, nhật ký SQL Server và IIS, rồi niêm phong vào [gói bằng chứng](EVIDENCE_VI.md).
+- Chụp RAM trước khi lấy các thứ khác: thêm `--memory winpmem_mini_x64.exe --memory-drive D`. File RAM được ghi tạm vào ổ D của máy đó, nên cần đủ chỗ trống và sẽ ghi đè phần trống của ổ. Hãy chọn ổ không cần khôi phục file đã xóa.
+- **release** trả lại đúng tường lửa cũ.
+
+Cần biết trước khi dùng:
+
+- **Tài khoản:** dùng `Administrator` có sẵn của chính máy đó. Windows mặc định không cho tài khoản quản trị nội bộ khác vào từ xa. Đừng dùng tài khoản quản trị miền: sau khi cô lập, máy không hỏi được máy chủ miền nên bạn cũng mất đường vào.
+- **Cổng:** cổng 445 của máy đó phải mở cho máy bạn.
+- **Dấu vết để lại:** một lần đăng nhập, một dịch vụ tạm tên `EyeHorus…` và hai thư mục `C:\Windows\EyeHorus-isolation`, `C:\Windows\EyeHorus-evidence`. Chỉ quản trị viên đọc được hai thư mục này. Phần mềm diệt virus có thể cảnh báo hoặc chặn.
+- **Giới hạn:** mã độc có quyền quản trị có thể gỡ tường lửa. Chính sách tường lửa từ máy chủ miền (GPO) có thể vẫn cho qua một số kết nối. Hãy rút mạng ngay khi có người tới.
 
 ## Truy vết cả mạng
 
