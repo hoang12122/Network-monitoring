@@ -111,6 +111,27 @@ Trong giao diện đồ họa, bấm **Gửi cảnh báo sang OASM** để xem �
 
 Danh mục của trợ lý cũng có nuclei, httpx, naabu, rustscan, gitleaks và trivy để bạn tự chạy trên hệ thống của mình. Kali có sẵn gói cho năm công cụ đầu. Với trivy, và với bốn công cụ đầu trên bản Linux khác, trợ lý dẫn tới trang chính thức. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm tra.
 
+## Tự quét bằng C++ ngay trong Eye Horus — `eye_horus --asm`
+
+Eye Horus có sẵn một module quét bề mặt tấn công viết bằng C++, không cần Docker hay OASM riêng. Nó điều khiển các bộ quét thật đã cài trên máy Kali của bạn (nmap, naabu, nuclei), đọc kết quả và lưu vào SQLite nội bộ.
+
+```bash
+eye_horus --asm tools                 # xem bộ quét nào đã/chưa cài
+eye_horus --asm scan 192.168.1.66     # quét một mục tiêu bạn được phép
+eye_horus --asm scan 192.168.1.0/24   # quét cả dải mạng
+eye_horus --asm list                  # xem kết quả đã lưu
+eye_horus --advisor investigate       # advisor dùng kết quả để gợi ý công cụ + cách tấn công
+```
+
+Kết quả (cổng mở, lỗ hổng, CVE) được lưu vào `data/asm.db` (SQLite) và advisor cùng giao diện đồ họa tự đọc lên: mỗi lỗ hổng sẽ kèm gợi ý công cụ và cách kiểm thử tấn công như phần trên.
+
+Quan trọng về an toàn:
+- Mục tiêu chỉ nhận tên máy, IPv4 và IPv4/CIDR; mọi ký tự lạ bị từ chối nên không thể chèn lệnh shell.
+- Bạn phải tự nhập mục tiêu — việc nhập mục tiêu là sự cho phép quét nó. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử.
+- Eye Horus chỉ chạy **bộ quét** (nmap/naabu/nuclei). Nó **không bao giờ tự chạy exploit** và **không tự khai thác CVE**; các lệnh tấn công gợi ý vẫn giữ placeholder `<host>` để bạn tự quyết định.
+
+Trước khi quét, lệnh in ra đúng những dòng lệnh sẽ chạy để không giấu gì.
+
 ## Tự cài và chạy OASM thật (Docker, trên Kali/Linux)
 
 Nếu bạn muốn có một OASM thật để quét thật, Eye Horus tự lo phần hạ tầng cho bạn. Trên máy Kali/Linux có Docker và Git:

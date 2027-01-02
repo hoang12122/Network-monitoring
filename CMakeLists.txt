@@ -239,6 +239,7 @@ add_library(netmonitor_core STATIC
     src/eye_horus/Investigation.cpp
     src/eye_horus/Json.cpp
     src/eye_horus/OasmClient.cpp
+    src/eye_horus/LocalAsm.cpp
 )
 
 target_include_directories(netmonitor_core PUBLIC
@@ -257,6 +258,11 @@ if(WIN32)
 endif()
 
 netmon_apply_warnings(netmonitor_core)
+# Native attack-surface module stores its scans in SQLite when it is available.
+if(SQLite3_FOUND)
+    target_link_libraries(netmonitor_core PRIVATE SQLite::SQLite3)
+    target_compile_definitions(netmonitor_core PRIVATE NETMON_HAVE_SQLITE=1)
+endif()
 if(NETMON_ENABLE_NETSNMP)
     find_path(NETMON_SNMP_INCLUDE NAMES net-snmp/net-snmp-includes.h REQUIRED)
     find_library(NETMON_SNMP_LIBRARY NAMES netsnmp REQUIRED)

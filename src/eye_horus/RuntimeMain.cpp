@@ -23,6 +23,7 @@
 #ifdef EYE_HORUS_EMBEDDED_OPS
 int eyeHorusOperationsMain(int argc, char** argv);
 int eyeHorusAdvisorMain(int argc, char** argv);
+int eyeHorusAsmMain(int argc, char** argv);
 int eyeHorusWebMain(int argc, char** argv);
 #endif
 #ifdef EYE_HORUS_EMBEDDED_DASHBOARD
@@ -205,6 +206,8 @@ int main(int argc, char** argv) {
 #ifdef EYE_HORUS_EMBEDDED_OPS
         if (argc >= 2 && std::string(argv[1]) == "--advisor")
             return runEmbedded(eyeHorusAdvisorMain);
+        if (argc >= 2 && std::string(argv[1]) == "--asm")
+            return runEmbedded(eyeHorusAsmMain);
         if (argc >= 2 && std::string(argv[1]) == "--gui")
             return runEmbedded(eyeHorusWebMain);
 #endif
@@ -411,6 +414,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef EYE_HORUS_EMBEDDED_OPS
         std::cout << "  --gui [--help] (graphical interface in the browser)\n";
+        std::cout << "  --asm --help (native attack-surface scanning with real scanners)\n";
         std::cout << "  --ops --help (Core operations)\n  --advisor --help (security tool "
                      "assistant)\n";
 #endif

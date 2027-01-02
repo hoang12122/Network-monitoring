@@ -9,6 +9,7 @@
 #include "TcpPortMonitor.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/LocalAsm.h"
 #include "eye_horus/Topology.h"
 
 #include <algorithm>
@@ -599,6 +600,8 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
         const std::lock_guard<std::mutex> lock(oasmMutex_);
         oasm = oasm_;
     }
+    // Findings from a local scan (eye_horus --asm scan) stored on disk.
+    LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
     const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
     if (request.values.count("trace")) {
         json.key("case");

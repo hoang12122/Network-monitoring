@@ -1,6 +1,7 @@
 #include "AiAssistant.h"
 #include "StorageService.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/LocalAsm.h"
 
 #include <iostream>
 
@@ -63,15 +64,30 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         }
         return result;
     };
+    // Findings from a local scan (eye_horus --asm scan) stored on disk, merged
+    // in so the advice covers what this machine found itself, not only OASM.
+    const auto withLocal = [&](const std::string& dataDir) {
+        OasmResult result = findings();
+        const OasmResult local = LocalAsm::load(LocalAsm::defaultPath(dataDir));
+        if (!local.findings.empty() || !local.services.empty()) {
+            LocalAsm::merge(result, local);
+            std::cerr << (vi ? "Quét nội bộ: " : "Local scan: ") << local.findings.size()
+                      << (vi ? " lỗ hổng, " : " vulnerabilities, ") << local.services.size()
+                      << (vi ? " cổng mở\n" : " open ports\n");
+        }
+        return result;
+    };
     if (mode == "investigate" && count <= 2) {
         const ToolAdvisor advisor;
-        const Investigation work(advisor, observed(1), ThisComputer::look(), findings());
+        const Investigation work(advisor, observed(1), ThisComputer::look(),
+                                 withLocal(count > 1 ? args[1] : "data"));
         printLines(std::cout, investigationLines(advisor, work.cases(), vi));
         return 0;
     }
     if (mode == "trace" && (count == 2 || count == 3)) {
         const ToolAdvisor advisor;
-        const Investigation work(advisor, observed(2), ThisComputer::look(), findings());
+        const Investigation work(advisor, observed(2), ThisComputer::look(),
+                                 withLocal(count > 2 ? args[2] : "data"));
         printLines(std::cout, investigationLines(advisor, {work.trace(args[1])}, vi));
         return 0;
     }

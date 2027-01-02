@@ -18,7 +18,8 @@ endif()
 target_sources(eye_horus PRIVATE src/eye_horus/CheckMain.cpp src/eye_horus/AdminMain.cpp src/eye_horus/FieldMain.cpp)
 target_compile_definitions(eye_horus PRIVATE EYE_HORUS_EMBEDDED_ENTRY=1)
 if(TARGET netmonitor_core)
-    target_sources(eye_horus PRIVATE src/operations_main.cpp src/eye_horus/AdvisorMain.cpp)
+    target_sources(eye_horus PRIVATE src/operations_main.cpp src/eye_horus/AdvisorMain.cpp
+                                      src/eye_horus/AsmMain.cpp)
     target_link_libraries(eye_horus PRIVATE netmonitor_core)
     target_compile_definitions(eye_horus PRIVATE EYE_HORUS_EMBEDDED_OPS=1)
 endif()
@@ -176,6 +177,17 @@ if(TARGET netmonitor_core AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     endforeach()
     add_test(NAME advisor_tools COMMAND eye_horus --advisor tools --en)
     set_tests_properties(advisor_tools PROPERTIES PASS_REGULAR_EXPRESSION "suricata" TIMEOUT 15)
+
+    # Native attack-surface scanning.
+    add_executable(eye_horus_asm_checks tests/eye_horus/AsmCases.cpp)
+    target_link_libraries(eye_horus_asm_checks PRIVATE netmonitor_core)
+    netmon_apply_warnings(eye_horus_asm_checks)
+    foreach(case parsers target scan store json)
+        add_test(NAME asm_${case} COMMAND eye_horus_asm_checks ${case})
+        set_tests_properties(asm_${case} PROPERTIES TIMEOUT 20)
+    endforeach()
+    add_test(NAME asm_tools COMMAND eye_horus --asm tools --en)
+    set_tests_properties(asm_tools PROPERTIES PASS_REGULAR_EXPRESSION "nmap" TIMEOUT 15)
 endif()
 
 # Graphical interface.
