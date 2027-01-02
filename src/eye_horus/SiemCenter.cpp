@@ -212,8 +212,8 @@ void SiemCenter::load() {
                 incident.repeats = static_cast<unsigned>(whole(*known, "repeats"));
                 incident.quiet = whole(*known, "quiet");
                 if (const auto* lines = known->field("lines"))
-                    for (const auto& line : lines->items)
-                        incident.lines.push_back({whole(line, "time"), line.string("text")});
+                    for (const auto& one : lines->items)
+                        incident.lines.push_back({whole(one, "time"), one.string("text")});
                 correlator_.restore(incident);
             } else if (const auto allowed = root.string("allow"); !allowed.empty()) {
                 correlator_.allow(allowed, true);
