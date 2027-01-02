@@ -10,8 +10,10 @@
 #include "TcpPortMonitor.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/AuditLog.h"
 #include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
+#include "eye_horus/ScanScope.h"
 #include "eye_horus/Topology.h"
 
 #include <algorithm>
@@ -238,6 +240,16 @@ HttpResponse WebConsole::download(const HttpRequest& request) {
     std::string name = request.value("name");
     if (request.path == "/api/export") {
         const bool assets = name == "assets";
+        if (name == "audit" || name == "audit-log") {
+            const AuditLog log(controller_.getDataDir());
+            record("audit-export", name == "audit" ? "audit.csv" : "audit.jsonl");
+            response.type = name == "audit" ? "text/csv; charset=utf-8" : "application/jsonl";
+            response.body = name == "audit" ? log.csv() : log.raw();
+            response.headers.emplace_back("Content-Disposition",
+                                          std::string("attachment; filename=\"") +
+                                              (name == "audit" ? "audit.csv\"" : "audit.jsonl\""));
+            return response;
+        }
         if (name != "devices" && name != "probes" && name != "events" && !assets)
             throw std::invalid_argument("Unknown table");
         save();
@@ -333,6 +345,7 @@ void WebConsole::registerReads() {
         LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
         const Investigation work(advisor, evidence(), ThisComputer::look(), std::move(oasm));
         const IncidentReport dossier(work.trace(target));
+        record("incident", dossier.subject());
         json.field("subject", dossier.subject());
         json.field("markdownVi", dossier.markdown(true));
         json.field("markdownEn", dossier.markdown(false));
@@ -371,7 +384,7 @@ void WebConsole::registerReads() {
                 json.field("install", tool ? advisor.installCommand(*tool) : std::string())
                     .close('}');
             }
-            json.close(']').close('}');
+            json.close(']').field("outsideScope", finding.outsideScope).close('}');
         }
         json.close(']').key("pathsVi").open('[');
         for (const auto& path : report.pathsVi)
@@ -381,6 +394,8 @@ void WebConsole::registerReads() {
             json.value(path);
         json.close(']');
     };
+    reads_["scope"] = [this](const HttpRequest& r, Json& json) { writeScope(r, json); };
+    reads_["audit"] = [this](const HttpRequest& r, Json& json) { writeAudit(r, json); };
     reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
     reads_["snmp"] = [this](const HttpRequest& r, Json& json) {
         hub_.writeSnmp(json);
@@ -395,6 +410,7 @@ void WebConsole::registerReads() {
     reads_["soc"] = [this](const HttpRequest&, Json& json) { hub_.writeCases(json, weaknesses()); };
     reads_["soc/report"] = [this](const HttpRequest& r, Json& json) {
         const auto item = hub_.desk().find(r.value("id"));
+        record("case-file", item.id + " " + item.asset);
         json.field("vi", SocDesk::report(item, true)).field("en", SocDesk::report(item, false));
     };
     reads_["hub"] = [this](const HttpRequest&, Json& json) { hub_.write(json, weaknesses()); };
@@ -621,7 +637,9 @@ OasmResult WebConsole::weaknesses() const {
 }
 AdvisorContext WebConsole::observed() const {
     const auto snapshot = controller_.getSnapshot();
-    return advisorContext(snapshot.getRecentProbes(), snapshot.getAlerts());
+    auto context = advisorContext(snapshot.getRecentProbes(), snapshot.getAlerts());
+    context.authorised = ScanScope::checker(controller_.getDataDir());
+    return context;
 }
 AdvisorContext WebConsole::evidence() const {
     auto context = observed();
@@ -707,7 +725,7 @@ void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const Investi
         json.field("installed", attack.installed);
         json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
     }
-    json.close(']').close('}');
+    json.close(']').field("outsideScope", item.outsideScope).close('}');
 }
 void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     const ToolAdvisor advisor;
@@ -720,8 +738,10 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
     const Investigation work(advisor, evidence(), ThisComputer::look(), std::move(oasm));
     if (request.values.count("trace")) {
+        const auto item = work.trace(request.value("trace"));
+        record("trace", item.subject);
         json.key("case");
-        writeCase(json, advisor, work.trace(request.value("trace")));
+        writeCase(json, advisor, item);
         return;
     }
     json.key("cases").open('[');
@@ -786,11 +806,27 @@ void WebConsole::scanAsm(const HttpRequest& request, Json& json) const {
     const auto target = request.value("target");
     if (!LocalAsm::validTarget(target))
         throw std::invalid_argument("Target: a host name, IPv4 or IPv4/CIDR only");
+    const auto& folder = controller_.getDataDir();
     const auto planned = LocalAsm::commandsFor(target);
-    if (planned.empty())
+    if (planned.empty() && ScanScope::load(folder).allows(target))
         throw std::runtime_error("No scanner is installed (nmap, naabu or nuclei)");
-    OasmResult result = LocalAsm::scan(target);
-    LocalAsm::save(LocalAsm::defaultPath(controller_.getDataDir()), target, result);
+    std::string tools;
+    for (const auto& tool : LocalAsm::tools())
+        if (tool.installed)
+            tools += (tools.empty() ? "" : ", ") + tool.name;
+    ScanScope::authorise(folder, "scan", target, tools);
+    const AuditLog log(folder);
+    OasmResult result;
+    try {
+        result = LocalAsm::scan(target);
+        LocalAsm::save(LocalAsm::defaultPath(folder), target, result);
+    } catch (const std::exception& e) {
+        log.write("scan", target, "failed", e.what());
+        throw;
+    }
+    log.write("scan", target, "done",
+              std::to_string(result.services.size()) + " open ports, " +
+                  std::to_string(result.findings.size()) + " weaknesses");
     json.field("target", target);
     json.field("findings", result.findings.size()).field("services", result.services.size());
     json.key("commands").open('[');
@@ -798,6 +834,51 @@ void WebConsole::scanAsm(const HttpRequest& request, Json& json) const {
         json.value(command);
     json.close(']');
     writeScanners(json);
+}
+void WebConsole::writeScope(const HttpRequest& request, Json& json) const {
+    const auto scope = ScanScope::load(controller_.getDataDir());
+    json.field("damaged", scope.damaged());
+    if (request.values.count("check"))
+        json.field("allowed", scope.allows(request.value("check")));
+    json.key("entries").open('[');
+    for (const auto& entry : scope.entries())
+        json.open('{')
+            .field("target", entry.target)
+            .field("note", entry.note)
+            .field("by", entry.by)
+            .field("added", entry.added)
+            .close('}');
+    json.close(']').key("networks").open('[');
+    std::set<std::string> shown;
+    const auto env = netops::NetworkEnvironment::collect();
+    for (const auto& item : env.interfaces()) {
+        const auto network = item.cidr().text();
+        if (network.rfind("127.", 0) != 0 && !scope.allows(network) && shown.insert(network).second)
+            json.value(network);
+    }
+    json.close(']');
+}
+void WebConsole::writeAudit(const HttpRequest& request, Json& json) const {
+    const bool vi = request.value("lang") != "en";
+    const AuditLog log(controller_.getDataDir());
+    const auto check = log.check();
+    json.field("intact", check.intact).field("count", check.count).field("seal", check.seal);
+    json.field("problem", vi ? check.problemVi : check.problemEn);
+    const auto entries = log.entries();
+    const auto most = std::size_t{number(request, "most", 200, 1, 5000)};
+    json.key("entries").open('[');
+    for (std::size_t i = entries.size(); i-- > 0 && entries.size() - i <= most;) {
+        const auto& e = entries[i];
+        json.open('{').field("serial", e.serial).field("time", e.time);
+        json.field("user", e.user).field("host", e.host).field("via", e.via);
+        json.field("action", AuditLog::actionName(e.action, vi)).field("target", e.target);
+        json.field("state", e.result).field("result", AuditLog::resultName(e.result, vi));
+        json.field("detail", e.detail).close('}');
+    }
+    json.close(']');
+}
+void WebConsole::record(const std::string& action, const std::string& target) const {
+    AuditLog(controller_.getDataDir()).write(action, target, "done");
 }
 void WebConsole::writeCaptures(const HttpRequest& request, Json& json) const {
     json.key("job");
@@ -848,6 +929,9 @@ void WebConsole::registerActions() {
         if (!cidr || !netops::NetworkEnvironment::collect().allowedDiscovery(*cidr))
             throw std::invalid_argument(
                 "Choose a network this computer is connected to, of at most 1024 addresses");
+        // The controller checks as well and logs the start; here the page gets the reason.
+        if (!ScanScope::load(controller_.getDataDir()).allows(cidr->text()))
+            ScanScope::authorise(controller_.getDataDir(), "discover", cidr->text());
         ok(json, controller_.startLanDiscovery(cidr->text()));
     };
     actions_["device"] = [this](const HttpRequest& r, Json& json) { saveDevice(r, json); };
@@ -889,6 +973,15 @@ void WebConsole::registerActions() {
             .field("links", links.front().remote.id.empty() ? 0U : links.size());
     };
     actions_["tool"] = [this](const HttpRequest& r, Json& json) { runTool(r, json); };
+    actions_["scope/add"] = [this](const HttpRequest& r, Json& json) {
+        json.field(
+            "target",
+            ScanScope::add(controller_.getDataDir(), r.value("target"), r.value("note")).target);
+    };
+    actions_["scope/remove"] = [this, ok](const HttpRequest& r, Json& json) {
+        ScanScope::remove(controller_.getDataDir(), r.value("target"));
+        ok(json, true);
+    };
     actions_["asm/scan"] = [this](const HttpRequest& r, Json& json) { scanAsm(r, json); };
     actions_["advisor/oasm"] = [this](const HttpRequest&, Json& json) { readOasm(json); };
     actions_["advisor/oasm/preview"] = [this](const HttpRequest& r, Json& json) {
@@ -923,17 +1016,23 @@ void WebConsole::registerActions() {
                    netops::AiAssistant::ask(
                        question, aiContext(ToolAdvisor(), observed(), findings), history));
     };
-    actions_["advisor/ask"] = [askAssistant](const HttpRequest& r, Json& json) {
+    actions_["advisor/ask"] = [this, askAssistant](const HttpRequest& r, Json& json) {
         const auto question = r.value("question");
         if (question.empty() || question.size() > 4000)
             throw std::invalid_argument("Write a question of at most 4000 characters");
+        // Questions are not refused, but targets they name go on record.
+        std::string named;
+        for (const auto& target : ScanScope::targetsIn(question))
+            named += (named.empty() ? "" : ", ") + target;
+        record("ask", named);
         askAssistant(question, r, json);
     };
-    actions_["advisor/plan"] = [askAssistant](const HttpRequest& r, Json& json) {
+    actions_["advisor/plan"] = [this, askAssistant](const HttpRequest& r, Json& json) {
         // A target described in words becomes a step-by-step plan; the operator runs each step.
         const auto scope = r.value("scope");
         if (scope.empty() || scope.size() > 2000)
             throw std::invalid_argument("Write a target of at most 2000 characters");
+        ScanScope::authoriseText(controller_.getDataDir(), "plan", scope);
         askAssistant(netops::AiAssistant::planQuestion(scope), r, json);
     };
     actions_["hub/connect"] = [this, ok](const HttpRequest& r, Json& json) {
@@ -996,6 +1095,7 @@ void WebConsole::registerActions() {
         ok(json, true);
     };
     actions_["map/discover"] = [this, ok, snmpVersion](const HttpRequest& r, Json& json) {
+        record("map", "SNMP");
         hub_.discover(snmpVersion(r));
         ok(json, true);
     };
@@ -1108,6 +1208,7 @@ void WebConsole::runTool(const HttpRequest& request, Json& json) const {
         const auto list = ports(request.value("ports"));
         if (list.empty())
             throw std::invalid_argument("Ports are numbers from 1 to 65535, for example 22, 80");
+        ScanScope::authorise(controller_.getDataDir(), "ports", ip, request.value("ports"));
         TcpPortMonitor monitor;
         PortScanner scanner(monitor);
         json.key("ports").open('[');

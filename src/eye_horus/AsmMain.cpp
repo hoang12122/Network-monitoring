@@ -1,4 +1,6 @@
+#include "eye_horus/AuditLog.h"
 #include "eye_horus/LocalAsm.h"
+#include "eye_horus/ScanScope.h"
 #include "eye_horus/ToolAdvisor.h"
 #include <cstddef>
 #include <iostream>
@@ -67,6 +69,21 @@ int runScan(const std::string& target, const std::string& dataDir, bool vi) {
                          : "Invalid target (host names, IPv4, IPv4/CIDR only).\n");
         return 2;
     }
+    // Before anything else: nobody may scan what was not declared. Throws without an audit log.
+    const AuditLog log(dataDir);
+    if (!ScanScope::load(dataDir).allows(target)) {
+        try {
+            ScanScope::authorise(dataDir, "scan", target);
+        } catch (const OutsideScope& e) {
+            std::cerr << (vi ? e.vi() : e.what())
+                      << (vi ? "\nNếu bạn được phép quét, khai báo rồi chạy lại:\n"
+                             : "\nIf you may scan it, declare it and run this again:\n")
+                      << "  eye_horus --scope add " << target
+                      << (vi ? " \"ai cho phép\"" : " \"who gave permission\"") << " --data-dir "
+                      << dataDir << '\n';
+            return 4;
+        }
+    }
     std::vector<std::string> missing;
     for (const auto& tool : LocalAsm::tools())
         if (!tool.installed)
@@ -89,10 +106,19 @@ int runScan(const std::string& target, const std::string& dataDir, bool vi) {
             std::cout << (i ? ", " : "") << missing[i];
         std::cout << '\n';
     }
+    std::string tools;
+    for (const auto& tool : LocalAsm::tools())
+        if (tool.installed)
+            tools += (tools.empty() ? "" : ", ") + tool.name;
+    ScanScope::authorise(dataDir, "scan", target, tools);
     OasmResult result;
     try {
         result = LocalAsm::scan(target);
+        log.write("scan", target, "done",
+                  std::to_string(result.services.size()) + " open ports, " +
+                      std::to_string(result.findings.size()) + " weaknesses");
     } catch (const std::exception& e) {
+        log.write("scan", target, "failed", e.what());
         std::cerr << (vi ? "Quét lỗi: " : "Scan failed: ") << e.what() << '\n';
         return 1;
     }

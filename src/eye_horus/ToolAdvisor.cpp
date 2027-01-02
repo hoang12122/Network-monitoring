@@ -585,8 +585,14 @@ std::vector<Suggestion> ToolAdvisor::suggest(const AdvisorContext& context) cons
         }
         const auto where = service.address + ":" + std::to_string(service.port) + " - ";
         const auto& advice = adviceFor(service.port);
-        add(where + advice.reasonVi, where + advice.reasonEn, advice.actionVi, advice.actionEn,
-            advice.tool, advice.commandFor(service.address, service.port));
+        if (context.allows(service.address))
+            add(where + advice.reasonVi, where + advice.reasonEn, advice.actionVi, advice.actionEn,
+                advice.tool, advice.commandFor(service.address, service.port));
+        else
+            add(where + advice.reasonVi, where + advice.reasonEn,
+                advice.actionVi + ". Lệnh quét bị ẩn: địa chỉ này ngoài phạm vi được phép",
+                advice.actionEn + ". The scan command is hidden: outside the authorised scope", "",
+                "");
     }
     if (!outside.empty())
         out.push_back(

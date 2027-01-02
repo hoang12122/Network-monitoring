@@ -130,6 +130,9 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
                           (install.empty() ? "" : ": " + install));
         }
     }
+    if (item.outsideScope)
+        out.push_back(vi ? "  Ngoài phạm vi được phép: cách tấn công thử bị ẩn."
+                         : "  Outside the authorised scope: test attacks are hidden.");
     if (!item.attacks.empty()) {
         out.push_back(vi ? "  Kiểm thử tấn công (chỉ trên hệ thống bạn được phép kiểm thử; "
                            "Eye Horus không tự chạy; thay <...> bằng giá trị của bạn):"
@@ -169,6 +172,9 @@ std::vector<std::string> zeroTrustLines(const ToolAdvisor& advisor, const ZeroTr
         out.push_back("  ! " + (vi ? finding.reasonVi : finding.reasonEn));
         out.push_back((vi ? "  Khắc phục (Zero Trust): " : "  Fix (Zero Trust): ") +
                       (vi ? finding.fixVi : finding.fixEn));
+        if (finding.outsideScope)
+            out.push_back(vi ? "  Ngoài phạm vi được phép: cách tấn công thử bị ẩn."
+                             : "  Outside the authorised scope: test attacks are hidden.");
         if (!finding.attacks.empty()) {
             out.push_back(vi ? "  Kiểm thử tấn công (chỉ trên hệ thống bạn được phép; Eye Horus "
                                "không tự chạy; thay <...> bằng giá trị của bạn):"

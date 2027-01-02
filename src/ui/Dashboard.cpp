@@ -7,6 +7,7 @@
 #include "Types.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/ScanScope.h"
 #include "eye_horus/Topology.h"
 
 #include <algorithm>
@@ -2082,9 +2083,16 @@ private:
             if (controller_.startLanDiscovery(scope.text())) {
                 showNetworkScreen_ = false;
             } else {
+                const auto why = controller_.getSnapshot().getStatusMessage();
                 networkFeedback_ =
-                    tr(vietnameseUi_, "Cannot start discovery; check active operation",
-                       "Khong bat dau duoc; co the dang co tac vu khac chay");
+                    why.rfind("Outside the authorised scope", 0) == 0
+                        ? std::string(tr(vietnameseUi_,
+                                         "Outside the authorised scope. Declare it: ",
+                                         "Ngoai pham vi duoc phep. Khai bao bang: ")) +
+                              "eye_horus --scope add " + scope.text() + " --data-dir " +
+                              controller_.getDataDir()
+                        : tr(vietnameseUi_, "Cannot start discovery; check active operation",
+                             "Khong bat dau duoc; co the dang co tac vu khac chay");
             }
         }
         return true;
@@ -2097,7 +2105,8 @@ private:
         for (const auto& item : snap.getLatestProbes()) {
             probes.push_back(item.second);
         }
-        const auto context = eyehorus::advisorContext(probes, snap.getAlerts());
+        auto context = eyehorus::advisorContext(probes, snap.getAlerts());
+        context.authorised = eyehorus::ScanScope::checker(controller_.getDataDir());
         if (view == 2) {
             toolLines_ = eyehorus::toolLines(advisor, vietnameseUi_);
         } else if (view == 3) {

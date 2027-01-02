@@ -68,6 +68,9 @@ void addresses() {
 void suggestions() {
     const auto kali = advisorOn(kKali, {"nmap", "suricata"});
     AdvisorContext context;
+    context.authorised = [](const std::string& target) {
+        return target.rfind("192.168.1.", 0) == 0;
+    };
     context.services = {{"192.168.1.5", 23}, {"192.168.1.5", 9999}, {"8.8.8.8", 443}};
     context.activeAlerts = 2;
     const auto found = kali.suggest(context);
@@ -144,6 +147,9 @@ bool blocks(const InvestigationCase& item) {
 void investigation() {
     const auto kali = advisorOn(kKali, {"nmap", "tcpdump", "nft"});
     AdvisorContext context;
+    context.authorised = [](const std::string& target) {
+        return target.rfind("192.168.1.", 0) == 0;
+    };
     context.services = {{"192.168.1.5", 23},   {"192.168.1.5", 22},   {"192.168.1.1", 21},
                         {"192.168.1.20", 443}, {"192.168.1.66", 445}, {"192.168.1.10", 3306}};
     context.alerts = {{"192.168.1.7", "TIMEOUT", "2027-01-01T00:00:00Z"},
@@ -223,6 +229,18 @@ void investigation() {
             "smb attack");
     require(of("203.0.113.9").attacks.empty(), "no attack aimed at an outside address");
     require(has(attacks(work.trace("192.168.1.5")), "hydra"), "a traced local host gets attacks");
+
+    // Outside the declared scope neither a scan nor an attack is suggested; the rest stays.
+    auto undeclared = context;
+    undeclared.authorised = nullptr;
+    const auto shut = Investigation(kali, undeclared, computer(), found).trace("192.168.1.5");
+    require(shut.outsideScope && shut.attacks.empty() && blocks(shut), "attacks hidden");
+    for (const auto& item : shut.steps)
+        require(item.phase != CasePhase::Check || item.command.empty(), "scan hidden");
+    require(contains(investigationLines(kali, {shut}, false), "Outside the authorised scope"),
+            "says why");
+    require(!contains(suggestionLines(kali, undeclared, false), "nmap -sV"),
+            "no scan suggested outside the scope");
     require(!blocks(of("192.168.1.1")) && !blocks(of("192.168.1.10")),
             "never blocks the gateway or this computer");
     require(!blocks(of("192.168.1.7")) && !blocks(of("192.168.1.8")), "no block for an outage");
@@ -308,6 +326,9 @@ void zerotrust() {
     // nmap installed, hydra/metasploit not, so the "not installed" hint is exercised.
     const auto kali = advisorOn(kKali, {"nmap", "tcpdump"});
     AdvisorContext context;
+    context.authorised = [](const std::string& target) {
+        return target.rfind("192.168.1.", 0) == 0;
+    };
     context.services = {{"192.168.1.66", 445},  // SMB: least privilege, lateral
                         {"192.168.1.66", 2375}, // Docker API: no login at all, critical
                         {"192.168.1.66", 443},  // HTTPS: not trust-relevant, must be skipped
@@ -347,6 +368,9 @@ void zerotrust() {
     require(!has(attackCommands, "192.168.1") && !has(attackCommands, "rm -rf") &&
                 !has(attackCommands, "8.8.8.8"),
             "no real or injected address in an attack command");
+    context.authorised = nullptr;
+    for (const auto& finding : ZeroTrust(kali, context, computer()).assess().findings)
+        require(finding.outsideScope && finding.attacks.empty(), "no test outside the scope");
     // An attack path names a reachable service across the flat segment.
     std::string paths;
     for (const auto& line : report.pathsEn)

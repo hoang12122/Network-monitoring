@@ -149,6 +149,7 @@ Eye Horus có sẵn một module quét bề mặt tấn công viết bằng C++,
 
 ```bash
 eye_horus --asm tools                 # xem bộ quét nào đã/chưa cài
+eye_horus --scope add 192.168.1.0/24 "mạng nhà tôi"   # khai báo phạm vi được phép, làm một lần
 eye_horus --asm scan 192.168.1.66     # quét một mục tiêu bạn được phép
 eye_horus --asm scan 192.168.1.0/24   # quét cả dải mạng
 eye_horus --asm list                  # xem kết quả đã lưu
@@ -159,14 +160,14 @@ Kết quả (cổng mở, lỗ hổng, CVE) được lưu vào `data/asm.db` (SQ
 
 Quan trọng về an toàn:
 - Mục tiêu chỉ nhận tên máy, IPv4 và IPv4/CIDR; mọi ký tự lạ bị từ chối nên không thể chèn lệnh shell.
-- Bạn phải tự nhập mục tiêu — việc nhập mục tiêu là sự cho phép quét nó. Chỉ quét hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử.
+- Mục tiêu phải nằm trong phạm vi được phép mà bạn đã khai báo, nếu không lượt quét bị chặn. Mỗi lượt quét và mỗi lần bị chặn đều vào nhật ký. Xem [AUTHORIZATION_VI.md](AUTHORIZATION_VI.md).
 - Eye Horus chỉ chạy **bộ quét** (nmap/naabu/nuclei). Nó **không bao giờ tự chạy exploit** và **không tự khai thác CVE**; các lệnh tấn công gợi ý vẫn giữ placeholder `<host>` để bạn tự quyết định.
 
 Trước khi quét, lệnh in ra đúng những dòng lệnh sẽ chạy để không giấu gì.
 
 ### Quét máy mục tiêu ngay trong giao diện đồ họa
 
-Mở `eye_horus --gui`, vào trang **Quét lỗ hổng**: nhập IP, tên máy hoặc dải (ví dụ `192.168.1.0/24`) của máy bạn được phép quét rồi bấm **Quét máy này**. Eye Horus chạy các bộ quét đã cài, hiện cổng mở và lỗ hổng của máy đó, kèm gợi ý công cụ và cách kiểm thử tấn công cho từng lỗ hổng. Phần này cũng cho biết bộ quét nào chưa cài. Kết quả lưu vào `data/asm.db` nên phần điều tra và "Nghi ngờ một địa chỉ khác?" cũng dùng lại được.
+Mở `eye_horus --gui`, vào trang **Quét lỗ hổng**: nhập IP, tên máy hoặc dải (ví dụ `192.168.1.0/24`) của máy bạn được phép quét rồi bấm **Quét máy này**. Nếu máy chưa có trong phạm vi, Eye Horus chặn lại và hỏi ai cho phép. Eye Horus chạy các bộ quét đã cài, hiện cổng mở và lỗ hổng của máy đó, kèm gợi ý công cụ và cách kiểm thử tấn công cho từng lỗ hổng. Phần này cũng cho biết bộ quét nào chưa cài. Kết quả lưu vào `data/asm.db` nên phần điều tra và "Nghi ngờ một địa chỉ khác?" cũng dùng lại được.
 
 ## Tự cài và chạy OASM thật (Docker, trên Kali/Linux)
 
