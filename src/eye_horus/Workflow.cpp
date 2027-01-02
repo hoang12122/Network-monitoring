@@ -109,6 +109,8 @@ std::vector<FlowPart> Workflow::parts(FlowStage stage) const {
                 system(id);
             break;
         case FlowStage::Assess:
+            add("Phạm vi được phép, nhật ký ai quét gì",
+                "Authorised scope, log of who scanned what", "scope", true);
             add("Quét bằng nmap, naabu, nuclei", "Scans with nmap, naabu, nuclei", "assess",
                 state_.scanner);
             add("OASM", "OASM", "investigate", state_.oasm);

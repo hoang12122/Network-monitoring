@@ -367,7 +367,15 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
     // --- 4. Check, only on the local network ---
     std::sort(ports.begin(), ports.end());
     ports.erase(std::unique(ports.begin(), ports.end()), ports.end());
-    if (local && security) {
+    const bool authorised = context_.allows(subject);
+    out.outsideScope = security && !authorised;
+    if (local && security && !authorised) {
+        step.add(Phase::Check,
+                 "Lệnh quét và cách tấn công thử bị ẩn vì địa chỉ này ngoài phạm vi được phép. "
+                 "Khai báo ở trang Phạm vi, nhật ký nếu bạn được phép kiểm thử",
+                 "Scan commands and test attacks are hidden because this address is outside the "
+                 "authorised scope. Declare it on the Scope and log page if you may test it");
+    } else if (local && security) {
         for (const auto port : ports) {
             const auto& advice = ToolAdvisor::adviceFor(port);
             step.add(Phase::Check,
@@ -449,10 +457,10 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         "did and the hash of the evidence");
 
     // --- Authorized testing: which tools and methods probe each weakness ---
-    // Only as advice, and only where traffic to the subject is already in scope: the user's own
+    // Only as advice, and only for a target inside the declared scope that is the user's own
     // device, a local address, or an address they asked to trace. Commands keep their <host>
     // placeholder, so nothing here is aimed at a real address and nothing is run.
-    if (security && (local || own || asked)) {
+    if (security && authorised && (local || own || asked)) {
         std::set<std::string> seen;
         const auto attack = [&](const std::string& vi, const std::string& en,
                                 const std::string& tool, const std::string& command) {

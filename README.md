@@ -165,6 +165,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 ### Chẩn đoán MAC, Wi-Fi và RF (C++17)
 
 - `Enter` rồi `M`: tra cứu MAC thiết bị cùng Layer 2 qua ARP/Neighbor.
+- **Phạm vi được phép quét và nhật ký ai quét gì, khi nào** (phải khai báo trước lần quét đầu tiên): xem [docs/AUTHORIZATION_VI.md](docs/AUTHORIZATION_VI.md).
 - **Trợ lý công cụ bảo mật** cho Kali và các bản Linux khác: xem [docs/TOOL_ASSISTANT_VI.md](docs/TOOL_ASSISTANT_VI.md).
 - **Kiến trúc và quy trình chung: thu thập, phát hiện, đánh giá, điều tra, trợ lý**: xem [docs/SYSTEM_DESIGN_VI.md](docs/SYSTEM_DESIGN_VI.md).
 - **Liên kết với Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic và OASM, kèm SIEM nhỏ**: xem [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md).
@@ -311,6 +312,8 @@ Pick a file from the [releases page](https://github.com/hoang12122/Network-monit
 A graphical interface opens in a window of its own (or in the browser with `--browser`). It can be shown to invited people online through a Cloudflare Tunnel, view only. Details: [docs/GUI_VI.md](docs/GUI_VI.md) (Vietnamese).
 
 Everything goes through one workflow: collect, detect, assess, respond, advise. Alerts of all sources about one device become one case, judged by fixed evidence rules. Design: [docs/SYSTEM_DESIGN_VI.md](docs/SYSTEM_DESIGN_VI.md) (Vietnamese).
+
+Scans, pentest plans and attack suggestions work only for targets declared in the authorised scope (`eye_horus --scope add <target> "<permission>"`); everything else is blocked. Who did what and when goes to a hash-chained audit log (`eye_horus --audit list`). Details: [docs/AUTHORIZATION_VI.md](docs/AUTHORIZATION_VI.md) (Vietnamese).
 
 It reads Zabbix, Prometheus, Checkmk, OpManager, Wazuh and Elastic Security and joins them with its own data and OASM into one asset inventory ranked by risk. It also has a small SIEM for syslog, and can export its own metrics to Prometheus. Details: [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md) (Vietnamese).
 

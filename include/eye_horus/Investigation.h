@@ -35,6 +35,7 @@ public:
     std::vector<std::uint16_t> riskyPorts;
     std::vector<CaseAttack> attacks; // authorized testing; placeholders, never run
     bool weakness = false;           // more than a lost or slow connection
+    bool outsideScope = false;       // scans and attacks are left out: nobody allowed them
 
     // For OASM: what was seen and how to fix it, without any command.
     OasmReport report(bool vi) const;

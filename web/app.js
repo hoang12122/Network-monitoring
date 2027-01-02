@@ -15,6 +15,7 @@ const beat = guest ? 3000 : 1000;
 // Texts of the program itself are English; these are the ones a person meets here.
 const phrases = [
   [/^Ready\. Press D.*/, () => 'Sẵn sàng.'],
+  [/^(\d+) open ports, (\d+) weaknesses$/, m => `${m[1]} cổng mở, ${m[2]} lỗ hổng`],
   [/^Loaded (\d+) device\(s\).*/, m => `Đã nạp ${m[1]} thiết bị.`],
   [/^Probing (\d+) enabled.*/, m => `Đang kiểm tra ${m[1]} thiết bị…`],
   [/^Probe cycle complete: (\d+).*/, m => `Đã kiểm tra ${m[1]} thiết bị.`],
@@ -77,6 +78,17 @@ const phrases = [
   [/^Ports are numbers.*/, () => 'Cổng là số từ 1 đến 65535, ví dụ 22, 80.'],
   [/^At most (\d+) ports/, m => `Tối đa ${m[1]} cổng mỗi lần.`],
   [/^Ports are checked on local.*/, () => 'Chỉ kiểm tra cổng trên địa chỉ nội bộ và thiết bị trong danh sách của bạn.'],
+  [/^Outside the authorised scope: (.*)\. Blocked and logged\.$/, m => `Ngoài phạm vi được phép: ${m[1]}. Đã chặn và ghi vào nhật ký.`],
+  [/^scope\.json cannot be read.*/, () => 'Không đọc được scope.json trong thư mục dữ liệu, nên mọi lượt quét đều bị chặn. Hãy sửa hoặc xóa file đó.'],
+  [/^Cannot write scope\.json.*/, () => 'Không ghi được scope.json trong thư mục dữ liệu.'],
+  [/^Cannot write audit\.jsonl.*/, () => 'Không ghi được nhật ký audit.jsonl nên đã dừng, chưa làm gì.'],
+  [/^Scope: an IPv4 address, a network.*/, () => 'Nhập một IPv4, một dải như 192.168.1.0/24, hoặc một tên máy.'],
+  [/^This range is too wide.*/, () => 'Dải này quá rộng. Ngoài mạng nội bộ, mỗi lần khai báo tối đa một dải /24.'],
+  [/^Scope: at most 300 characters.*/, () => 'Phần người cho phép dài tối đa 300 ký tự.'],
+  [/^Scope: at most 200 entries.*/, () => 'Khai báo được tối đa 200 mục tiêu.'],
+  [/^Outside the local network, write who.*/, () => 'Mục tiêu ngoài mạng nội bộ: hãy ghi ai cho phép hoặc văn bản nào.'],
+  [/^This target is not in the scope$/, () => 'Mục tiêu này không có trong phạm vi.'],
+  [/^No scanner is installed.*/, () => 'Máy này chưa cài bộ quét nào (nmap, naabu hoặc nuclei).'],
   [/^A device needs a name.*/, () => 'Thiết bị cần có tên, tối đa 100 ký tự.'],
   [/^The device no longer exists.*/, () => 'Thiết bị không còn tồn tại.'],
   [/^Choose a network this computer.*/, () => 'Chọn một mạng mà máy này đang nối vào, tối đa 1024 địa chỉ.'],
@@ -143,10 +155,10 @@ function s(tag, attributes, ...children) {
   return node;
 }
 
-class Refused extends Error {}
+class Refused extends Error { constructor(text, raw) { super(text); this.raw = raw || ''; } }
 async function answer(response) {
   const data = await response.json();
-  if (!response.ok || data.error) throw new Refused(say(data.error) || 'HTTP ' + response.status);
+  if (!response.ok || data.error) throw new Refused(say(data.error) || 'HTTP ' + response.status, data.error);
   return data;
 }
 const query = values => new URLSearchParams(values || {}).toString();
@@ -243,6 +255,23 @@ function confirmThen(text, action, label) {
     h('button.main', { onclick: () => { dialog.close(); action(); } }, label))));
 }
 
+// Every scan is refused outside the scope the user declared. Then the page asks for the
+// permission and, once it is written down, does the work again.
+async function inScope(work) {
+  try { return await work(); } catch (error) {
+    const outside = /^Outside the authorised scope: (.*)\. Blocked/.exec(error.raw || '');
+    if (!outside) throw error;
+    const target = h('input', { value: outside[1].split(', ')[0], autocapitalize: 'none', spellcheck: 'false' }), note = h('input', { maxlength: '300', placeholder: t('Ví dụ: mạng nhà tôi; hợp đồng số 12 với công ty A', 'e.g. my home network; contract 12 with company A') });
+    const go = h('button.main', { onclick: () => doing(go, async () => { await act('scope/add', { target: target.value.trim(), note: note.value.trim() }); dialog.close(); await inScope(work); }) }, t('Tôi được phép, thêm và làm tiếp', 'I am allowed: add it and go on'));
+    openDialog(h('div.stack', h('h2', t('Ngoài phạm vi được phép', 'Outside the authorised scope')),
+      h('p', t(`Eye Horus đã chặn việc này vì chưa ai khai báo là được phép quét ${outside[1]}. Lần chặn đã ghi vào nhật ký.`, `Eye Horus blocked this because nobody declared a permission to scan ${outside[1]}. The refusal is in the log.`)),
+      h('p.soft', t('Chỉ khai báo máy của bạn, hoặc máy mà chủ sở hữu đã cho phép bằng văn bản. Quét máy của người khác khi chưa được phép có thể là phạm pháp.', 'Declare only what is yours, or what its owner allowed in writing. Scanning what belongs to others without permission can be a crime.')),
+      h('label.field', t('Mục tiêu được phép', 'Authorised target'), target), h('label.field', t('Ai cho phép, văn bản nào', 'Who gave permission, which document'), note),
+      h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Không quét', 'Do not scan')), go)));
+    return null;
+  }
+}
+
 // --- State from the program -------------------------------------------------------
 
 let state = { revision: 0, devices: [], alerts: [], monitoring: false, interval: 15, message: '' };
@@ -291,19 +320,20 @@ const icons = {
   map: 'M10 3v4M4 13v-3h12v3M8 3h4v4H8zM2 13h4v4H2zM14 13h4v4h-4z', tools: 'M4 4l12 12M12 4l4 4-3 1-2-2zM4 16l5-5',
   hub: 'M5 5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8 15m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M7.5 5.5l5 1M5.7 7.4l1.5 5.2M13.3 8.8l-3.6 4.4',
   flow: 'M3 5h5v4H3zM12 5h5v4h-5zM12 13h5v4h-5zM8 7h4M14.5 9v4M12 15H5.5V9', soc: 'M3 6h14v10H3zM7 6V4h6v2M3 10h14', assess: 'M9 3a6 6 0 1 0 0 12a6 6 0 1 0 0-12M13.5 13.5L17 17M9 6v3h3', investigate: 'M4 5h8M4 10h6M4 15h4M12 12l2 2 4-4',
+  scope: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM10 7v4M10 13.5h.01',
   siem: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h3',
   advisor: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM7 10l2 2 4-4',
   online: 'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M3 10h14M10 3c-5 5-5 9 0 14c5-5 5-9 0-14', alerts: 'M10 3a5 5 0 0 1 5 5v4l2 2H3l2-2V8a5 5 0 0 1 5-5zM8 17h4',
 };
 const pages = {};
 const names = () => ({
-  overview: t('Tổng quan', 'Overview'), flow: t('Quy trình', 'Workflow'), soc: t('Vụ việc', 'Cases'), assess: t('Quét lỗ hổng', 'Weakness scan'), investigate: t('Điều tra từng bước', 'Investigation steps'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
+  overview: t('Tổng quan', 'Overview'), flow: t('Quy trình', 'Workflow'), soc: t('Vụ việc', 'Cases'), assess: t('Quét lỗ hổng', 'Weakness scan'), scope: t('Phạm vi, nhật ký', 'Scope and log'), investigate: t('Điều tra từng bước', 'Investigation steps'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
   hub: t('Liên kết', 'Linked view'), siem: t('Nhật ký bảo mật', 'Security log'), map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
 });
 // Pages by function, in the order of the work.
 const groups = () => [['', ['overview', 'flow']], [t('Thu thập', 'Collect'), ['devices', 'traffic', 'map', 'wifi', 'capture', 'tools', 'hub']], [t('Phát hiện', 'Detect'), ['alerts', 'siem']],
-  [t('Đánh giá lỗ hổng', 'Assess'), ['assess']], [t('Điều tra, phản ứng', 'Respond'), ['soc', 'investigate']], [t('Trợ lý, tư vấn', 'Advise'), ['advisor']], [t('Chia sẻ', 'Share'), ['online']]];
-const ownPages = ['flow', 'soc', 'assess', 'investigate', 'hub', 'siem', 'capture', 'tools', 'advisor', 'online'];
+  [t('Đánh giá lỗ hổng', 'Assess'), ['scope', 'assess']], [t('Điều tra, phản ứng', 'Respond'), ['soc', 'investigate']], [t('Trợ lý, tư vấn', 'Advise'), ['advisor']], [t('Chia sẻ', 'Share'), ['online']]];
+const ownPages = ['flow', 'soc', 'scope', 'assess', 'investigate', 'hub', 'siem', 'capture', 'tools', 'advisor', 'online'];
 const frame = {};
 function buildFrame() {
   document.documentElement.lang = lang;
@@ -604,7 +634,7 @@ async function scanDialog() {
   const scopes = network.interfaces.filter(i => i.scan);
   const pick = h('select', scopes.map(i => h('option', { value: i.cidr }, `${i.cidr} (${state.platform === 'windows' ? i.ip : i.name}, ${i.hosts} ${t('địa chỉ', 'addresses')})`)));
   if (network.scope) pick.value = network.scope;
-  const go = h('button.main', { onclick: () => doing(go, async () => { await act('discover', { cidr: pick.value }); dialog.close(); toast(t('Đang quét. Máy trả lời sẽ được thêm vào danh sách.', 'Scanning. Computers that answer are added to the list.')); refreshState(); }) }, t('Quét mạng', 'Scan network'));
+  const go = h('button.main', { onclick: () => doing(go, () => inScope(async () => { await act('discover', { cidr: pick.value }); dialog.close(); toast(t('Đang quét. Máy trả lời sẽ được thêm vào danh sách.', 'Scanning. Computers that answer are added to the list.')); refreshState(); })) }, t('Quét mạng', 'Scan network'));
   openDialog(h('div.stack', h('h2', t('Quét mạng nội bộ', 'Scan the local network')), scopes.length ? [h('p.soft', t('Gửi một ping tới từng địa chỉ trong mạng. Chỉ quét mạng của bạn hoặc mạng bạn được phép kiểm tra.', 'Sends one ping to each address. Scan only your own network or one you may examine.')), h('label.field', t('Mạng', 'Network'), pick)]
     : h('p', t('Không thấy mạng nội bộ nào có thể quét (tối đa 1024 địa chỉ).', 'No local network that can be scanned (at most 1024 addresses).')),
   h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Bỏ qua', 'Cancel')), scopes.length ? go : null)));
@@ -1278,7 +1308,9 @@ pages.tools = root => {
     const box = panel(title, h('span.soft.small', Charts.full(Date.now())), h('p.soft', t('Đang chạy…', 'Running…')));
     results.prepend(box);
     while (results.children.length > 10) results.lastChild.remove();
-    try { box.lastChild.replaceWith(h('div.stack', result(await act('tool', asked)))); } catch (x) { box.lastChild.replaceWith(h('p.error', x.message)); }
+    await inScope(async () => {
+      try { box.lastChild.replaceWith(h('div.stack', result(await act('tool', asked)))); } catch (x) { box.lastChild.replaceWith(h('p.error', x.message)); if (/^Outside/.test(x.raw || '')) throw x; }
+    });
   });
   root.append(h('div.head', h('h1', t('Chẩn đoán', 'Diagnose'))), h('section.panel', segments(Object.entries(kinds), kind, choose, t('Công cụ', 'Tool')), explain,
     h('form.form', { onsubmit: e => { e.preventDefault(); run(); } }, h('label.field.grow', targetLabel, target), known, nameField, portField, go)), results, info);
@@ -1319,6 +1351,7 @@ pages.advisor = (root, shown = 'advisor') => {
     const levels = { critical: ['bad', t('Nghiêm trọng', 'Critical')], high: ['bad', t('Cao', 'High')], medium: ['warn', t('Trung bình', 'Medium')], low: ['idle', t('Thấp', 'Low')], info: ['idle', t('Thấp', 'Low')] };
     const downloadText = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
     const dossierButton = (subject) => { const b = h('button', {}, t('Tải hồ sơ sự cố (.md + .json)', 'Download incident dossier (.md + .json)')); b.onclick = () => doing(b, async () => { const r = await read('advisor/incident', { address: subject }); downloadText(`incident-${subject}.md`, lang === 'vi' ? r.markdownVi : r.markdownEn, 'text/markdown'); downloadText(`incident-${subject}.json`, r.dossierJson, 'application/json'); }); return b; };
+    const hiddenNote = () => h('p.note', t('Máy này ngoài phạm vi được phép, nên lệnh quét và cách tấn công thử bị ẩn. ', 'This is outside the authorised scope, so scan commands and test attacks are hidden. '), h('a', { href: '#scope' }, t('Khai báo phạm vi', 'Declare the scope')));
     // Evidence packages: hashed files and a custody log that anybody can check later.
     const evidenceList = h('div.stack'), evidenceWho = h('input', { maxlength: 120, 'aria-label': t('Người thực hiện', 'Person') });
     let captures = [];
@@ -1370,6 +1403,7 @@ pages.advisor = (root, shown = 'advisor') => {
           s.undo ? [h('span.soft.small', t('Lệnh trên thay đổi máy này. Hoàn tác:', 'The command above changes this computer. Undo:')), copyLine(s.undo)] : null,
           s.tool && !s.installed ? [h('span.soft.small', t(`${s.tool} chưa cài.`, `${s.tool} is not installed.`)), s.install ? copyLine(s.install) : null] : null))))),
         h('div.row.dossier', dossierButton(item.subject), /^[\d.]+$/.test(item.subject) ? sealButton(item.subject) : null, h('span.soft.small', t('Gom bằng chứng, lệnh cô lập + hoàn tác, cách vá và giám sát egress thành một hồ sơ để lưu.', 'Bundles evidence, isolation commands + undo, patching and egress watch into one saved dossier.'))),
+        item.outsideScope ? hiddenNote() : null,
         (item.attacks && item.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
           h('ul.reasons', item.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
             a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null));
@@ -1402,7 +1436,7 @@ pages.advisor = (root, shown = 'advisor') => {
     }) }, t('Gửi', 'Send'));
     const chatClear = h('button', { onclick: () => { chatHistory.length = 0; chatLog.replaceChildren(); } }, t('Xóa hội thoại', 'Clear chat'));
     const planTarget = h('input', { autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('Mục tiêu cần lập kế hoạch', 'Target to plan for'), placeholder: t('Ví dụ: 192.168.1.66 (máy bạn được phép kiểm thử)', 'e.g. 192.168.1.66 (a host you are allowed to test)') });
-    const planButton = h('button.main', { onclick: () => doing(planButton, async () => {
+    const planButton = h('button.main', { onclick: () => doing(planButton, () => inScope(async () => {
       const scope = planTarget.value.trim();
       if (!scope) return;
       addTurn('user', t(`Lập kế hoạch pentest cho: ${scope}`, `Plan a pentest for: ${scope}`));
@@ -1411,8 +1445,8 @@ pages.advisor = (root, shown = 'advisor') => {
         const r = await act('advisor/plan', { scope, history: JSON.stringify(chatHistory.slice(-12)) });
         thinking.remove(); addTurn('assistant', r.answer);
         chatHistory.push({ role: 'user', text: t(`Lập kế hoạch pentest cho: ${scope}`, `Plan a pentest for: ${scope}`) }, { role: 'assistant', text: r.answer });
-      } catch (e) { thinking.remove(); chatLog.append(h('p.error', e.message)); }
-    }) }, t('Lập kế hoạch', 'Plan'));
+      } catch (e) { thinking.remove(); chatLog.append(h('p.error', e.message)); if (/^Outside/.test(e.raw || '')) throw e; }
+    })) }, t('Lập kế hoạch', 'Plan'));
     const asmTarget = h('input', { placeholder: '192.168.1.66', autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('Máy hoặc dải cần quét', 'Target host or range') });
     const asmResult = h('div');
     const asmScanners = asm.scanners || [];
@@ -1422,18 +1456,19 @@ pages.advisor = (root, shown = 'advisor') => {
       ? h('div.soft.small', t(`Bộ quét đã cài: ${asmHave.length ? asmHave.join(', ') : 'chưa có'}.`, `Scanners installed: ${asmHave.length ? asmHave.join(', ') : 'none'}.`),
           asmMiss.length ? ' ' + t(`Chưa cài: ${asmMiss.map(x => x.name).join(', ')} (sudo apt install ${asmMiss.map(x => x.package).join(' ')}).`, `Not installed: ${asmMiss.map(x => x.name).join(', ')} (sudo apt install ${asmMiss.map(x => x.package).join(' ')}).`) : '')
       : h('div.soft.small', t('Bản build này không có phần quét.', 'This build has no scanning part.'));
-    const asmButton = h('button.main', { onclick: () => doing(asmButton, async () => {
+    const asmButton = h('button.main', { onclick: () => doing(asmButton, () => inScope(async () => {
       const target = asmTarget.value.trim();
       if (!target) { asmResult.replaceChildren(h('p.error', t('Nhập một máy hoặc dải để quét.', 'Enter a host or range to scan.'))); return; }
       asmResult.replaceChildren(h('p.soft', t('Đang quét… có thể mất một lúc tùy mạng.', 'Scanning… this can take a while depending on the network.')));
       try {
         const r = await act('asm/scan', { target });
         const head = h('p.soft', t(`Đã quét ${r.target}: ${r.services} cổng mở, ${r.findings} lỗ hổng. Chi tiết và gợi ý tấn công bên dưới.`, `Scanned ${r.target}: ${r.services} open ports, ${r.findings} vulnerabilities. Detail and attack advice below.`));
-        const adv = await read('advisor', { trace: target });
-        asmResult.replaceChildren(head, caseView(adv.case, true));
-        paintCases((await read('advisor')).cases);
-      } catch (e) { asmResult.replaceChildren(h('p.error', e.message)); }
-    }) }, t('Quét máy này', 'Scan this target'));
+        // Steps exist for one address; for a network each machine found has its own case.
+        const all = (await read('advisor')).cases;
+        asmResult.replaceChildren(head, ...(/^\d+(\.\d+){3}$/.test(target) ? [caseView((await read('advisor', { trace: target })).case, true)] : all.map(x => caseView(x))));
+        paintCases(all);
+      } catch (e) { asmResult.replaceChildren(h('p.error', e.message)); if (/^Outside/.test(e.raw || '')) throw e; }
+    })) }, t('Quét máy này', 'Scan this target'));
     const ztResult = h('div');
     const renderZt = rep => {
       if (!rep.findings.length) { ztResult.replaceChildren(h('p.soft', t(`Tư thế Zero Trust: ${rep.score}/100. Chưa thấy vi phạm nào trong những gì Eye Horus quan sát. Quét thêm ở trên để đánh giá đầy đủ hơn.`, `Zero Trust posture: ${rep.score}/100. No violations in what Eye Horus has observed. Scan more above for a fuller picture.`))); return; }
@@ -1445,6 +1480,7 @@ pages.advisor = (root, shown = 'advisor') => {
           h('summary', h('b', f.subject), ' ', h(`span.chip.${k}`, mark(k), level), ' ', h('span.soft.small', pickText(f, 'principle'))),
           h('div.inside', h('ul.reasons', h('li', pickText(f, 'reason'))),
             h('div.soft.small', t('Khắc phục (Zero Trust)', 'Fix (Zero Trust)')), h('p', pickText(f, 'fix')),
+            f.outsideScope ? hiddenNote() : null,
             (f.attacks && f.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
               h('ul.reasons', f.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
                 a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null)); }),
@@ -1483,6 +1519,41 @@ pages.advisor = (root, shown = 'advisor') => {
     for (const view of [...body.children]) if ((view.dataset.part || 'advisor') !== shown) view.remove();
     paint();
   });
+  return {};
+};
+
+// --- What may be scanned, and who did what ---------------------------------------------
+
+pages.scope = root => {
+  const own = h('div'), log = h('div'), seal = h('div');
+  const target = h('input', { placeholder: '192.168.1.0/24', autocapitalize: 'none', spellcheck: 'false' }), note = h('input', { maxlength: '300', placeholder: t('Ví dụ: mạng nhà tôi; hợp đồng số 12 với công ty A', 'e.g. my home network; contract 12 with company A') });
+  let only = 'all', entries = [];
+  const load = async () => {
+    const [scope, audit] = await Promise.all([read('scope'), read('audit', { lang })]);
+    own.replaceChildren(scope.damaged ? h('p.error', say('scope.json cannot be read')) : scope.entries.length
+      ? table([t('Mục tiêu', 'Target'), t('Ai cho phép', 'Permission'), t('Người khai báo', 'Declared by'), t('Lúc', 'When'), ''], scope.entries.map(x => [h('b', x.target), x.note || h('span.soft', t('không ghi', 'not written')), x.by, when(x.added),
+          h('button', { onclick: () => confirmThen(t(`Xóa ${x.target} khỏi phạm vi? Từ đó mọi lượt quét tới đó bị chặn.`, `Remove ${x.target} from the scope? Scans of it are blocked from then on.`), () => doing(null, async () => { await act('scope/remove', { target: x.target }); await load(); }), t('Xóa', 'Remove')) }, t('Xóa', 'Remove'))]))
+      : empty(t('Chưa khai báo phạm vi nào, nên mọi lượt quét đang bị chặn.', 'Nothing is declared yet, so every scan is blocked.')),
+    scope.networks.length ? h('div.row', h('span.soft.small', t('Mạng máy này đang nối:', 'Networks of this computer:')), ' ', scope.networks.map(n => h('button', { onclick: () => { target.value = n; note.focus(); } }, n))) : null);
+    entries = audit.entries;
+    const kind = audit.intact ? 'good' : 'bad';
+    seal.replaceChildren(h('div.row', h(`span.state.${kind}`, mark(kind), audit.intact ? t(`Nhật ký nguyên vẹn, ${audit.count} dòng`, `The log is intact, ${audit.count} entries`) : t('Nhật ký đã bị thay đổi: ', 'The log was changed: ') + audit.problem)),
+      ...audit.seal ? [h('p.soft.small', t('Dấu niêm của dòng mới nhất. Chép ra nơi khác (email, sổ tay) để sau này chứng minh nhật ký không bị viết lại.', 'The seal of the newest entry. Keep it elsewhere (mail, notebook) to prove later that the log was not rewritten.')), copyLine(audit.seal)] : []);
+    paint();
+  };
+  const colors = { started: 'idle', done: 'good', failed: 'warn', blocked: 'bad' };
+  const sources = { cli: t('dòng lệnh', 'command line'), gui: t('giao diện', 'interface'), terminal: 'terminal' };
+  function paint() {
+    const rows = entries.filter(x => only === 'all' || x.state === 'blocked');
+    log.replaceChildren(rows.length ? table([t('Lúc', 'When'), t('Ai', 'Who'), t('Việc', 'Action'), t('Mục tiêu', 'Target'), t('Kết quả', 'Result'), t('Chi tiết', 'Detail')], rows.map(x => [when(x.time), h('span', { title: x.host }, `${x.user}, ${sources[x.via] || x.via}`), x.action, x.target, h(`span.chip.${colors[x.state] || 'idle'}`, mark(colors[x.state] || 'idle'), x.result), say(x.detail)])) : empty(t('Chưa có dòng nào.', 'No entries yet.')));
+  }
+  const add = h('button.main', t('Thêm vào phạm vi', 'Add to the scope'));
+  root.append(h('div.head', h('h1', names().scope), h('a.button', { href: '/api/export?name=audit' }, t('Tải nhật ký CSV', 'Download log as CSV')), h('a.button', { href: '/api/export?name=audit-log' }, t('Tải bản gốc có hash', 'Download original with hashes'))),
+    panel(t('Phạm vi được phép quét', 'Authorised scope'), null, h('p.soft', t('Eye Horus chỉ quét, lập kế hoạch pentest và gợi ý tấn công cho các mục tiêu trong bảng này. Mọi thứ khác bị chặn và ghi lại. Chỉ khai báo máy của bạn hoặc máy mà chủ sở hữu cho phép bằng văn bản.', 'Eye Horus scans, plans pentests and suggests attacks only for the targets in this table. Everything else is blocked and logged. Declare only what is yours or what its owner allowed in writing.')), own,
+      h('form.form', { onsubmit: e => { e.preventDefault(); doing(add, async () => { await act('scope/add', { target: target.value.trim(), note: note.value.trim() }); target.value = note.value = ''; await load(); }); } },
+        h('label.field', t('IP, dải hoặc tên máy', 'Address, network or host name'), target), h('div.grow', h('label.field', t('Ai cho phép, văn bản nào', 'Who gave permission, which document'), note)), add)),
+    panel(t('Nhật ký: ai làm gì, khi nào', 'Log: who did what, and when'), segments([['all', t('Tất cả', 'All')], ['blocked', t('Bị chặn', 'Blocked')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter')), seal, log));
+  doing(null, load);
   return {};
 };
 

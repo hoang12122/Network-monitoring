@@ -245,6 +245,10 @@ add_library(netmonitor_core STATIC
     src/eye_horus/Json.cpp
     src/eye_horus/OasmClient.cpp
     src/eye_horus/LocalAsm.cpp
+    src/eye_horus/Operator.cpp
+    src/eye_horus/PrivateFile.cpp
+    src/eye_horus/AuditLog.cpp
+    src/eye_horus/ScanScope.cpp
 )
 
 target_include_directories(netmonitor_core PUBLIC

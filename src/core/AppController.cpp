@@ -4,6 +4,8 @@
 #include "NetworkOperations.h"
 #include "PingMonitor.h"
 #include "TcpPortMonitor.h"
+#include "eye_horus/AuditLog.h"
+#include "eye_horus/ScanScope.h"
 
 #include <exception>
 #include <stdexcept>
@@ -18,6 +20,11 @@ constexpr std::size_t kPortMaxConcurrency = 16;
 constexpr int kPortTimeoutMs = 1000;
 constexpr int kPingTimeoutMs = 1000;
 constexpr const char* kDefaultSubnet = "192.168.1";
+
+// "192.168.1" is the older way to write 192.168.1.0/24.
+std::string discoveryScope(const std::string& subnet) {
+    return subnet.find('/') == std::string::npos ? subnet + ".0/24" : subnet;
+}
 } // namespace
 
 // --- Khoi tao va don dep luong nen ---
@@ -150,12 +157,22 @@ void AppController::runLanDiscoveryTask(const std::string& targetSubnet,
             (cancelRequested_.load() ? "Discovery cancelled: " : "Discovery complete: ") +
             std::to_string(activeHosts) + " active host(s) on " + targetSubnet +
             (targetSubnet.find('/') == std::string::npos ? ".0/24" : "");
+        // Written down first: a caller may end the program as soon as the scan is over.
+        eyehorus::AuditLog(storageService_.getDataDir())
+            .write("discover", discoveryScope(targetSubnet),
+                   cancelRequested_.load() ? "failed" : "done", summary);
         finishBackgroundTaskLocked(summary);
     } catch (const std::exception& ex) {
         std::lock_guard<std::mutex> lock(controllerMutex_);
         appState_.setActiveSubnet(previousSubnet.empty() ? kDefaultSubnet : previousSubnet);
         appState_.setScanning(false);
         appState_.setStatusMessage(std::string("Discovery error: ") + ex.what());
+        try {
+            eyehorus::AuditLog(storageService_.getDataDir())
+                .write("discover", discoveryScope(targetSubnet), "failed", ex.what());
+        } catch (const std::exception&) {
+            // The start is on record; the failure is shown on the screen.
+        }
     } catch (...) {
         std::lock_guard<std::mutex> lock(controllerMutex_);
         appState_.setActiveSubnet(previousSubnet.empty() ? kDefaultSubnet : previousSubnet);
@@ -483,6 +500,19 @@ bool AppController::startLanDiscovery(const std::string& subnetPrefix, int start
     }
     if (targetSubnet.empty()) {
         targetSubnet = kDefaultSubnet;
+    }
+
+    try {
+        eyehorus::ScanScope::authorise(storageService_.getDataDir(), "discover",
+                                       discoveryScope(targetSubnet));
+    } catch (const std::exception& ex) {
+        {
+            std::lock_guard<std::mutex> lock(controllerMutex_);
+            appState_.setStatusMessage(ex.what());
+        }
+        workerLock.unlock();
+        notifyUi();
+        return false;
     }
 
     {

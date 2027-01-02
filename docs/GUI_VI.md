@@ -37,6 +37,7 @@ Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chu
 
 **Đánh giá lỗ hổng**
 
+- **Phạm vi, nhật ký**: khai báo máy và dải được phép quét, xem ai đã quét gì, khi nào, tải nhật ký. Xem [AUTHORIZATION_VI.md](AUTHORIZATION_VI.md).
 - **Quét lỗ hổng**: quét một máy của bạn bằng nmap, naabu, nuclei; chấm điểm mạng theo Zero Trust.
 
 **Điều tra, phản ứng**

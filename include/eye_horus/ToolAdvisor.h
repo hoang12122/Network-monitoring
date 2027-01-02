@@ -47,6 +47,13 @@ public:
     unsigned activeAlerts = 0;
     std::vector<OpenAlert> alerts; // the active ones
     std::vector<SecuritySign> signs;
+    // Whether the user may scan and test this address or network (ScanScope::checker).
+    // Without it nothing is authorised, and no scan or attack is suggested.
+    std::function<bool(const std::string& target)> authorised;
+
+    bool allows(const std::string& target) const {
+        return authorised && authorised(target);
+    }
 };
 // What an open port means and which tool looks closer.
 class PortAdvice {

@@ -1,5 +1,6 @@
 // eye_horus --gui: the graphical interface, served to the browser of this computer.
 #include "DataDirectory.h"
+#include "eye_horus/AuditLog.h"
 #include "eye_horus/LocalPrograms.h"
 #include "eye_horus/WebConsole.h"
 
@@ -127,6 +128,7 @@ int eyeHorusWebMain(int argc, char** argv) {
         openPage(running, show, nullptr);
         return 0;
     }
+    AuditLog::setVia("gui");
     AppController controller(dataDir);
     if (!controller.loadInitialData())
         std::cerr << "Warning: " << controller.getSnapshot().getStatusMessage() << '\n';

@@ -40,6 +40,8 @@ flowchart TB
 
 Eye Horus không tự tấn công, không tự chặn và không tự sửa máy nào.
 
+Quét, lập kế hoạch pentest và gợi ý tấn công chỉ có cho mục tiêu trong **phạm vi được phép** đã khai báo, và đều vào nhật ký. Xem [AUTHORIZATION_VI.md](AUTHORIZATION_VI.md).
+
 Các phần gặp nhau ở **một danh mục thiết bị**. Cùng địa chỉ IP, MAC hoặc tên là một máy, nên cảnh báo của Wazuh, lỗ hổng của nuclei và lần mất kết nối của Zabbix nằm cạnh nhau. Cách ghép: [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
 
 ## Việc cần làm tiếp

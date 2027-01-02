@@ -1,4 +1,5 @@
 #pragma once
+#include "eye_horus/PrivateFile.h"
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -9,12 +10,6 @@
 #include <vector>
 
 namespace eyehorus {
-// A file with secrets: only its owner may read it, also while it is being written.
-class PrivateFile {
-public:
-    static bool write(const std::filesystem::path& path, const std::string& text);
-};
-
 // A program started by Eye Horus that ends with it.
 class ChildProcess {
 public:

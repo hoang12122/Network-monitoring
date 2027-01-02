@@ -2,9 +2,11 @@
 #include "JsonReader.h"
 #include "StorageService.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/AuditLog.h"
 #include "eye_horus/EvidencePackage.h"
 #include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
+#include "eye_horus/ScanScope.h"
 
 #include <filesystem>
 #include <iostream>
@@ -111,6 +113,22 @@ int printCheck(const EvidenceCheck& check, const std::string& fingerprint, bool 
               << '\n';
     return 0;
 }
+// The step is already in the custody log of the package, so a full audit log is a warning only.
+void record(const std::string& dataDir, const std::string& target, const std::string& detail,
+            bool vi) {
+    try {
+        AuditLog(dataDir).write("evidence", target, "done", detail);
+    } catch (const std::exception& e) {
+        std::cerr << (vi ? "Không ghi được nhật ký: " : "The audit log was not written: ")
+                  << safe(e.what()) << '\n';
+    }
+}
+// A package in <data>/evidence belongs to that data folder, any other one to the usual folder.
+std::string dataOf(const EvidencePackage& package) {
+    std::error_code ec;
+    const auto parent = std::filesystem::absolute(package.folder(), ec).parent_path();
+    return !ec && parent.filename() == "evidence" ? parent.parent_path().string() : "data";
+}
 IncidentReport reportOn(const std::string& address, const std::string& dataDir, bool vi) {
     const StorageService storage(dataDir);
     OasmResult found;
@@ -123,8 +141,9 @@ IncidentReport reportOn(const std::string& address, const std::string& dataDir, 
     }
     LocalAsm::merge(found, LocalAsm::load(LocalAsm::defaultPath(dataDir)));
     const ToolAdvisor advisor;
-    const Investigation work(advisor, advisorContext(storage.loadProbes(), storage.loadEvents()),
-                             ThisComputer::look(), std::move(found));
+    auto context = advisorContext(storage.loadProbes(), storage.loadEvents());
+    context.authorised = ScanScope::checker(dataDir);
+    const Investigation work(advisor, context, ThisComputer::look(), std::move(found));
     return IncidentReport(work.trace(address));
 }
 } // namespace
@@ -159,6 +178,7 @@ int eyeHorusEvidenceMain(int argc, char** argv) {
                 EvidencePackage::root(dataDir), args[1], person,
                 {{"ho-so.md", report.markdown(true)}, {"ho-so.json", report.json()}},
                 EvidencePackage::records(dataDir));
+            record(dataDir, args[1], "new " + package.id(), vi);
             const auto check = package.verify();
             printSteps(check, vi);
             std::cout << (vi ? "Gói bằng chứng: " : "Evidence package: ")
@@ -189,6 +209,7 @@ int eyeHorusEvidenceMain(int argc, char** argv) {
         if (mode == "export" && (count == 2 || count == 3)) {
             EvidencePackage package(packageFolder(args[1]));
             const auto file = package.exportTo(count == 3 ? args[2] : ".", person);
+            record(dataOf(package), package.id(), mode, vi);
             std::cout << file.file.u8string() << "\nSHA-256 (.tar): " << file.sha256 << '\n';
             printFingerprint(file.fingerprint, vi);
             return 0;
@@ -202,6 +223,7 @@ int eyeHorusEvidenceMain(int argc, char** argv) {
                               : text ? package.note(person, args[2])
                               : give ? package.handOver(person, options["--to"], note)
                                      : package.receive(person, note);
+            record(dataOf(package), package.id(), mode, vi);
             EvidenceCheck shown;
             shown.steps.push_back(step);
             printSteps(shown, vi);
