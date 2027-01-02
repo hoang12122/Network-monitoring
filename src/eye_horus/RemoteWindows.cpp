@@ -104,10 +104,11 @@ public:
     }
     std::size_t download(const std::string& folder, const std::string& pattern, bool deep,
                          const fs::path& to) override {
-        // Single files that cannot be read must not stop the others.
+        // Single files that cannot be read must not stop the others. With -D a missing folder ends
+        // it; a "cd" in the commands would go on with "mget" in the folder above, the whole drive.
         smb("lcd \"" + plain(to) + "\";prompt OFF;recurse " + (deep ? "ON" : "OFF") + ";mask \"" +
-                pattern + "\";cd \"" + folder + "\";mget *",
-            4 * 3600, false);
+                pattern + "\";mget *",
+            4 * 3600, false, 'C', folder);
         std::size_t count = 0;
         std::error_code ec;
         for (fs::recursive_directory_iterator it(to, ec), end; !ec && it != end; it.increment(ec))
@@ -132,9 +133,13 @@ private:
         return text;
     }
     void smb(const std::string& commands, unsigned seconds = 120, bool strict = true,
-             char drive = 'C') const {
-        call({LocalPrograms::find("smbclient"), "//" + host_ + "/" + drive + "$", "-c", commands},
-             seconds, strict);
+             char drive = 'C', const std::string& folder = {}) const {
+        std::vector<std::string> command{LocalPrograms::find("smbclient"),
+                                         "//" + host_ + "/" + drive + "$"};
+        if (!folder.empty())
+            command.insert(command.end(), {"-D", folder});
+        command.insert(command.end(), {"-c", commands});
+        call(std::move(command), seconds, strict);
     }
     void net(std::vector<std::string> words, bool strict) const {
         words.insert(words.begin(), {LocalPrograms::find("net"), "rpc", "service"});
