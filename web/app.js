@@ -691,7 +691,7 @@ const levels = { info: ['good', 'Bình thường', 'Normal'], low: ['idle', 'Th�
 const levelBadge = id => h(`span.state.${levels[id][0]}`, mark(levels[id][0]), t(levels[id][1], levels[id][2]));
 const assetStates = { up: ['good', 'Đang chạy', 'Up'], down: ['bad', 'Không trả lời', 'Down'], unknown: ['idle', 'Chưa rõ', 'Unknown'] };
 const assetState = id => h(`span.state.${assetStates[id][0]}`, mark(assetStates[id][0]), t(assetStates[id][1], assetStates[id][2]));
-const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', aisoc: 'AiSOC', siem: 'SIEM', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
+const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', aisoc: 'AiSOC', siem: 'SIEM', ransomware: 'Ransomware', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
 const sourceName = id => sourceNames[id] || (id === 'scan' ? t('Quét lỗ hổng', 'Weakness scan') : id === 'alert' ? t('Cảnh báo', 'Alert') : id);
 const assetName = a => a.name && a.name !== a.address ? a.name : a.address || a.id;
 
@@ -1128,7 +1128,7 @@ pages.map = root => {
       sub.textContent = cut(n.sub, 17);
       full.textContent = `${n.name} ${n.sub}` + (n.asset ? `, ${t(...assetStates[n.asset.state].slice(1))}, ${t('rủi ro', 'risk')} ${n.asset.risk}` + (n.asset.reasons.length ? '\n' + n.asset.reasons.map(r => lang === 'vi' ? r.vi : r.en).join('\n') : '') : n.device ? ', ' + healthText(n.device.health) : '');
       const dot = s('path', { class: n.kind, d: marks[n.kind], transform: 'translate(10 18)' });
-      n.g = s('g', { class: 'node' + (n.self ? ' self' : '') + (n.asset && n.asset.risk >= 45 ? ' hot' : n.asset && n.asset.risk >= 20 ? ' warm' : ''), tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
+      n.g = s('g', { class: 'node' + (n.self ? ' self' : '') + (n.asset && n.asset.ransom ? ` ransom ${n.asset.ransom}` : n.asset && n.asset.risk >= 45 ? ' hot' : n.asset && n.asset.risk >= 20 ? ' warm' : ''), tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
       let start = null;
       n.g.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY, n.x, n.y, false]; n.g.setPointerCapture(e.pointerId); });
       n.g.addEventListener('pointermove', e => {
@@ -1164,7 +1164,7 @@ pages.map = root => {
     }
   }
   root.append(h('div.head', h('h1', t('Sơ đồ mạng', 'Network map')), h('button', { onclick: () => { moved = {}; store.set('map', '{}'); draw(); } }, t('Sắp xếp lại', 'Reset layout'))),
-    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)')), canvas),
+    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Có dấu vết ransomware', 'Ransomware traces'), '#d63cff'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)')), canvas),
     panel(t('Tự vẽ sơ đồ', 'Automatic map'), h('button.own', { onclick: () => doing(null, () => snmpAccount()) }, t('Tài khoản SNMP', 'SNMP account')), h('p.soft', t('Hỏi switch và router xem cổng nào nối với máy nào, rồi vẽ lại sơ đồ.', 'Asks switches and routers which port leads to which device, then draws the map again.')), h('div.form.own', drawVersion, auto), progress),
     panel(t('Dây mạng vật lý', 'Physical cables'), null, h('div.form.own', h('label.field', t('Card mạng dây', 'Wired interface'), listenTo), listen, h('label.field', t('Hoặc địa chỉ switch', 'Or switch address'), switchIp), version, ask), job,
       cables));

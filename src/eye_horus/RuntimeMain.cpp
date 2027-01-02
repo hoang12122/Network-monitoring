@@ -27,6 +27,7 @@ int eyeHorusAsmMain(int argc, char** argv);
 int eyeHorusEvidenceMain(int argc, char** argv);
 int eyeHorusWebMain(int argc, char** argv);
 int eyeHorusHubMain(int argc, char** argv);
+int eyeHorusRansomMain(int argc, char** argv);
 int eyeHorusScopeMain(int argc, char** argv);
 int eyeHorusAuditMain(int argc, char** argv);
 #endif
@@ -218,6 +219,8 @@ int main(int argc, char** argv) {
             return runEmbedded(eyeHorusWebMain);
         if (argc >= 2 && std::string(argv[1]) == "--hub")
             return runEmbedded(eyeHorusHubMain);
+        if (argc >= 2 && std::string(argv[1]) == "--ransom")
+            return runEmbedded(eyeHorusRansomMain);
         if (argc >= 2 && std::string(argv[1]) == "--scope")
             return runEmbedded(eyeHorusScopeMain);
         if (argc >= 2 && std::string(argv[1]) == "--audit")
@@ -430,6 +433,7 @@ int main(int argc, char** argv) {
         std::cout << "  --asm --help (native attack-surface scanning with real scanners)\n";
         std::cout << "  --scope --help (what may be scanned)\n  --audit --help (who scanned "
                      "what, and when)\n";
+        std::cout << "  --ransom --help (trace ransomware such as LockBit in the local network)\n";
         std::cout << "  --evidence --help (incident evidence that can be checked later)\n";
         std::cout << "  --ops --help (Core operations)\n  --advisor --help (security tool "
                      "assistant)\n";

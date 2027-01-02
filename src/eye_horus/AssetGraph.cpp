@@ -25,6 +25,8 @@ std::string title(const std::string& system) {
         return "Eye Horus";
     if (system == "siem")
         return "SIEM";
+    if (system == "ransomware")
+        return "Ransomware";
     if (system == "snmp")
         return "SNMP";
     const auto* known = HubClients::find(system);
@@ -392,6 +394,9 @@ void AssetGraph::score(LinkedAsset& asset) const {
     for (const auto& problem : asset.problems) {
         loudest = std::max(loudest, problem.severity);
         who.insert(title(problem.source));
+        if (problem.source == "ransomware" && problem.severity == Severity::Critical)
+            add(60, "Có dấu vết ransomware: cô lập máy này trước",
+                "Traces of ransomware: isolate this device first");
     }
     static constexpr unsigned noise[] = {0, 3, 8, 14, 20};
     if (const auto points = noise[static_cast<std::size_t>(loudest)];

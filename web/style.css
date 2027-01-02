@@ -171,6 +171,9 @@ details .inside { display: grid; gap: 10px; padding: 2px 0 16px; max-width: 76ch
 .map .node.self rect { stroke: var(--accent); }
 .map .node.warm rect { stroke: var(--warn); stroke-width: 2.5; }
 .map .node.hot rect { stroke: var(--bad); stroke-width: 3; }
+.map .node.ransom rect { stroke: #d63cff; stroke-width: 4; stroke-dasharray: 7 4; }
+.map .node.ransom.hit rect { fill: #8a12b0; stroke-dasharray: none; }
+.map .node.ransom.hit text { fill: #fff; }
 .map .edge.parent { stroke: var(--s3); stroke-dasharray: 6 4; opacity: 1; }
 .map text { fill: var(--ink); font: 600 13px var(--font); }
 .map text.sub { fill: var(--ink2); font-weight: 400; font-size: 12px; }
