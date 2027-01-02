@@ -14,7 +14,7 @@ void help() {
                  "  --advisor trace <IPv4> [data]  Các bước điều tra cho một địa chỉ bạn nghi ngờ\n"
                  "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
                  "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
-                 "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (tắt cho đến khi bạn đặt khóa)\n"
+                 "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (miễn phí qua Ollama cục bộ)\n"
                  "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
                  "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
                  "  Thêm --en để đọc tiếng Anh / add --en for English.\n"

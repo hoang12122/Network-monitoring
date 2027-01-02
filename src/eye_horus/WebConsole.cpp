@@ -625,11 +625,18 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     json.field("oasmBuilt", OasmClient::supported());
     json.field("oasmReports", OasmClient::supported() && OasmClient::reportsConfigured());
     json.field("system", advisor.system()).field("security", advisor.securitySystem());
-    json.field("ai", netops::AiAssistant::supported() && netops::AiAssistant::configured());
-    json.field("aiBuilt", netops::AiAssistant::supported());
+    // AI status. The free default is a local Ollama model; detect it once here.
+    const bool aiBuilt = netops::AiAssistant::supported();
+    const bool aiLocal = netops::AiAssistant::usesLocal();
+    const std::string aiActiveModel = aiBuilt ? netops::AiAssistant::activeModel() : std::string();
+    const bool aiReady =
+        aiBuilt && (aiLocal ? !aiActiveModel.empty() : netops::AiAssistant::configured());
+    json.field("ai", aiReady);
+    json.field("aiBuilt", aiBuilt);
     json.field("aiProvider", netops::AiAssistant::provider());
-    json.field("aiModel", netops::AiAssistant::model());
+    json.field("aiModel", aiActiveModel);
     json.field("aiKeyName", netops::AiAssistant::keyName());
+    json.field("aiLocal", aiLocal);
     json.key("suggestions").open('[');
     for (const auto& item : advisor.suggest(observed())) {
         const auto* tool = ToolAdvisor::find(item.tool);
