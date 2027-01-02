@@ -227,10 +227,8 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 .incident .head .acts { margin-left: auto; display: flex; gap: 8px; }
 .feeds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .incident p { margin: 4px 0 0; }
-.stages { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.stages .panel { margin: 0; }
-.stages .stage { display: flex; gap: 8px; align-items: baseline; }
-.stages ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.stages { list-style: none; margin: 0; padding: 4px 0 0; display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.stages ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 5px; font-size: 14px; }
 .stages ul .state { margin-right: 6px; }
 .history { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
 .history li { display: grid; grid-template-columns: 120px 90px 1fr; gap: 10px; align-items: baseline; }
@@ -242,3 +240,27 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 .hash { overflow-wrap: anywhere; }
 .response .tick { align-items: flex-start; }
 .response .tick input { margin-top: 4px; flex: none; }
+
+/* evidence under a finding, and settings that wait folded */
+.proof { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 4px 0 2px; padding-left: 10px; border-left: 2px solid var(--line); font-size: 13px; color: var(--ink2); max-width: 86ch; }
+.proof b { font-weight: 600; }
+.proof code { font: 12.5px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.guess { color: var(--ink); font-weight: 600; }
+td .proof { min-width: 220px; }
+details.fold > summary { font-weight: 600; }
+details.fold > .stack { padding: 2px 0 14px; }
+details.fold details.fold > summary, .inside details.fold > summary { font-weight: 500; }
+.panel > details.fold > summary { padding: 0; }
+.panel > details.fold[open] > summary { padding-bottom: 10px; }
+.linked { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(150px, 2fr) minmax(0, 3fr) auto; gap: 6px 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.linked + .linked { margin-top: -16px; }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 0 28px; align-items: start; }
+.tools details { border-top: 1px solid var(--line); min-width: 0; }
+@media (max-width: 760px) { .linked { grid-template-columns: minmax(0, 1fr); } }
+.risk { white-space: nowrap; }
+td .chip { white-space: nowrap; }
+.wide { align-items: start; }
+.panel > div:empty, .panel .stack > div:empty, #page > div:empty { display: none; }
+.form > * { min-width: 0; max-width: 100%; }
+.reasons { display: grid; gap: 8px; }
+.panel > details.fold + details.fold > summary { padding-top: 10px; }

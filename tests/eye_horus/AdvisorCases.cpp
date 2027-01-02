@@ -175,6 +175,7 @@ void investigation() {
     remote.host = "db.example.com";
     remote.address = "203.0.113.20";
     remote.port = 3306;
+    remote.server = true;
     OasmResult found;
     found.findings = {web, minor, named};
     found.services = {remote};
@@ -257,7 +258,9 @@ void investigation() {
 
     const auto database = of("203.0.113.20");
     require(database.severity == Severity::High && !has(commands(database), "nmap") &&
-                !blocks(database) && contains(database.reasonsEn, "OASM, TCP 3306"),
+                !blocks(database) && contains(database.reasonsEn, "TCP 3306") &&
+                database.proofs.size() == database.reasonsEn.size() &&
+                database.proofs.front().source == "OASM",
             "port seen from outside");
 
     const auto traced = work.trace("198.51.100.7");
@@ -291,7 +294,7 @@ void investigation() {
 void incident() {
     const auto kali = advisorOn(kKali, {"nmap", "tcpdump", "nft"});
     AdvisorContext context;
-    context.services = {{"192.168.1.66", 445}};
+    context.services = {{"192.168.1.66", 445, 1798853400}};
     const Investigation work(kali, context, computer());
     const IncidentReport dossier(work.trace("192.168.1.66"), "2027-01-02T03:40:00Z");
     require(dossier.subject() == "192.168.1.66", "dossier subject");
@@ -299,6 +302,11 @@ void incident() {
     const auto mdEn = dossier.markdown(false);
     require(has(md, "192.168.1.66") && has(md, "2027-01-02T03:40:00Z"),
             "markdown has subject and time");
+    // The reader sees first what, where and how bad, then who saw it and when.
+    require(has(mdEn, "- **Severity:** ") && mdEn.find("## Summary") < mdEn.find("## Evidence") &&
+                has(mdEn,
+                    "Source: Eye Horus, 2027-01-02 01:30 UTC: TCP 445. The conclusion is a guess"),
+            "markdown has a summary and evidence: " + mdEn);
     require(has(mdEn, "Contain / block the source") && has(mdEn, "Watch egress (read-only)"),
             "markdown has contain and egress stages");
     require(has(mdEn, "never hacks back") && has(md, "tấn công ngược"),
@@ -353,7 +361,7 @@ void zerotrust() {
         if (finding.principle == ZeroTrustPrinciple::Segmentation &&
             finding.subject == "192.168.1.0/24")
             segment = true;
-        if (has(finding.subject, "2375") && has(finding.reasonEn, "no login"))
+        if (has(finding.subject, "2375") && has(finding.reasonEn, "has not been tested"))
             dockerNoLogin = true;
         for (const auto& attack : finding.attacks) {
             attackCommands += attack.command + "\n";
@@ -362,7 +370,7 @@ void zerotrust() {
         }
     }
     require(segment, "flat /24 raised as a microsegmentation weak point");
-    require(dockerNoLogin, "unauthenticated Docker called out as implicit trust");
+    require(dockerNoLogin, "a port alone does not prove that there is no login");
     require(metasploitUninstalled, "an uninstalled attack tool is marked");
     require(!has(subjects, "8.8.8.8") && !has(subjects, "192.168.1.10"),
             "public and this computer are not weak points");
@@ -372,6 +380,25 @@ void zerotrust() {
     require(!has(attackCommands, "192.168.1") && !has(attackCommands, "rm -rf") &&
                 !has(attackCommands, "8.8.8.8"),
             "no real or injected address in an attack command");
+    for (const auto& finding : report.findings)
+        require(!finding.proof.source.empty() && finding.proof.guess, "says that it is a guess");
+    require(report.hosts == 2 && report.ports == 5, "what the score rests on");
+    // A scanner that got in is a proof, and its finding is named.
+    OasmResult scanned;
+    OasmFinding entered;
+    entered.name = "Docker API - Unauthenticated Access";
+    entered.address = "192.168.1.66";
+    entered.ports = {2375};
+    entered.scanner = "nuclei";
+    entered.evidence = "http://192.168.1.66:2375/version";
+    entered.severity = Severity::Critical;
+    entered.seen = 1798853400;
+    scanned.findings = {entered};
+    const auto proved = ZeroTrust(kali, context, computer(), scanned).assess().findings.front();
+    require(proved.subject == "192.168.1.66:2375" && !proved.proof.guess &&
+                has(proved.reasonEn, "with no login") && has(proved.reasonEn, entered.name) &&
+                has(proved.proof.text(false), "nuclei, 2027-01-02 01:30 UTC: http://192.168.1.66"),
+            proved.proof.text(false));
     context.authorised = nullptr;
     for (const auto& finding : ZeroTrust(kali, context, computer()).assess().findings)
         require(finding.outsideScope && finding.attacks.empty(), "no test outside the scope");

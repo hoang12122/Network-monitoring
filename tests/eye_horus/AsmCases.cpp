@@ -42,6 +42,10 @@ void parsers() {
     require(findings[0].ports.size() == 1 && findings[0].ports[0] == 443, "nuclei port from match");
     require(findings[0].scanner == "nuclei", "nuclei scanner name");
     require(findings[0].solution == "Upgrade Apache", "nuclei remediation");
+    require(findings[0].evidence == "192.168.1.6:443/x [CVE-2021-41773]", findings[0].evidence);
+    require(services[0].proof().source == "nmap" && !services[0].proof().detail.empty(),
+            "who saw the port");
+    require(naabu[0].proof().guess, "without an answer the service is a guess");
 }
 
 void target() {
@@ -74,6 +78,8 @@ void scanMerge() {
     require(result.findings.size() == 2, "scan collects nuclei findings");
     require(result.findings[0].severity == Severity::High, "scan sorts most severe first");
     require(result.services.size() >= 3, "scan collects nmap and naabu ports");
+    require(result.findings[0].seen > 1700000000 && result.services[0].seen > 1700000000,
+            "scan notes the time");
 
     // merge drops exact duplicates.
     OasmResult again = result;
@@ -93,6 +99,8 @@ void store() {
     f.ports = {445};
     f.cves = {"CVE-2020-0796"};
     f.severity = Severity::Critical;
+    f.evidence = "192.168.1.5:445";
+    f.seen = 1798853400;
     result.findings.push_back(f);
 
     const std::string path =
@@ -105,8 +113,12 @@ void store() {
     require(back.services.size() == result.services.size(), "store round-trips services");
     bool hasCve = false;
     for (const auto& finding : back.findings)
-        if (!finding.cves.empty() && finding.cves[0] == "CVE-2020-0796")
+        if (!finding.cves.empty() && finding.cves[0] == "CVE-2020-0796") {
             hasCve = true;
+            require(finding.evidence == f.evidence && finding.seen == f.seen, "evidence, time");
+        }
+    require(back.services[0].seen == result.services[0].seen && back.services[0].scanner == "nmap",
+            "store keeps source and time of a port");
     require(hasCve, "store keeps CVE ids");
 
     // Saving the same target again replaces, it does not append.
@@ -127,12 +139,16 @@ void json() {
     f.ports = {80, 443};
     f.cves = {"CVE-1", "CVE-2"};
     f.severity = Severity::Medium;
+    f.evidence = "http://10.0.0.1/x";
+    f.seen = 1798853400;
     OasmResult result;
     result.findings.push_back(f);
     const OasmResult back = LocalAsm::fromJson(LocalAsm::toJson("10.0.0.1", result));
     require(back.findings.size() == 1, "json round-trips one finding");
     require(back.findings[0].ports.size() == 2 && back.findings[0].ports[1] == 443, "json ports");
     require(back.findings[0].cves.size() == 2, "json cves");
+    require(back.findings[0].evidence == f.evidence && back.findings[0].seen == f.seen,
+            "json evidence and time");
     require(back.findings[0].severity == Severity::Medium, "json severity");
 }
 } // namespace

@@ -6,8 +6,8 @@ Eye Horus chỉ báo. Nó không tự chặn và không tấn công lại.
 
 ## Bật học nền
 
-1. Mở **Nhật ký bảo mật**, bật **Nhận nhật ký bảo mật**. Kiểm tra mục **Nhật ký đang có**: loại nào chưa gửi tới thì Eye Horus không học được về loại đó.
-2. Ở mục **Học nền**, chọn số ngày (nên là 7, để có đủ việc hằng tuần; tối đa 30) rồi bấm **Bắt đầu học**.
+1. Mở **Nhật ký bảo mật**, bật **Nhận nhật ký**. Mở **Nguồn nhật ký** trong phần Cài đặt để kiểm tra: loại nào chưa gửi tới thì Eye Horus không học được về loại đó.
+2. Ở **Cài đặt**, mục **Học nền**, chọn số ngày (nên là 7, để có đủ việc hằng tuần; tối đa 30) rồi bấm **Bắt đầu học**.
 3. Để giao diện chạy như thường ngày. Chỉ những ngày có nhật ký mới được tính. Tắt máy giữa chừng thì lần sau học tiếp.
 4. Khi đủ ngày, nền tự được dùng. Muốn dùng sớm thì bấm **Dùng ngay phần đã học**.
 5. Mở **Xem những gì đã học**. Thấy điều lạ thì bấm **Xóa**.

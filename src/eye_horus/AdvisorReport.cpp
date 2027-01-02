@@ -47,7 +47,8 @@ AdvisorContext advisorContext(const std::vector<ProbeResult>& probes,
     AdvisorContext context;
     for (const auto& item : latest)
         if (item.second->isResponding())
-            context.services.push_back({item.first.first, item.first.second});
+            context.services.push_back(
+                {item.first.first, item.first.second, Proof::seconds(item.second->getTimestamp())});
     for (const auto& event : events)
         if (event.isActive())
             context.alerts.push_back(
@@ -110,8 +111,14 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
                                    bool vi) {
     std::vector<std::string> out{"=== " + item.subject + " [" + severityName(item.severity, vi) +
                                  "]"};
-    for (const auto& reason : vi ? item.reasonsVi : item.reasonsEn)
-        out.push_back("  ! " + reason);
+    const auto& reasons = vi ? item.reasonsVi : item.reasonsEn;
+    for (std::size_t i = 0; i < reasons.size(); ++i) {
+        out.push_back("  ! " + reasons[i]);
+        if (i < item.proofs.size() && !item.proofs[i].empty())
+            out.push_back((vi ? "      Dẫn chứng: " : "      Evidence: ") +
+                          item.proofs[i].text(vi));
+    }
+    std::set<std::string> told; // tools whose installation was explained
     int number = 0;
     const CaseStep* last = nullptr;
     for (const auto& step : item.steps) {
@@ -124,7 +131,7 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
         if (!step.undo.empty())
             out.push_back((vi ? "         Hoàn tác: " : "         Undo: ") + step.undo);
         const auto* tool = ToolAdvisor::find(step.tool);
-        if (tool && !step.installed) {
+        if (tool && !step.installed && told.insert(step.tool).second) {
             const auto install = advisor.installCommand(*tool);
             out.push_back("         " + step.tool + (vi ? " chưa cài" : " is not installed") +
                           (install.empty() ? "" : ": " + install));
@@ -134,16 +141,14 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
         out.push_back(vi ? "  Ngoài phạm vi được phép: cách tấn công thử bị ẩn."
                          : "  Outside the authorised scope: test attacks are hidden.");
     if (!item.attacks.empty()) {
-        out.push_back(vi ? "  Kiểm thử tấn công (chỉ trên hệ thống bạn được phép kiểm thử; "
-                           "Eye Horus không tự chạy; thay <...> bằng giá trị của bạn):"
-                         : "  Offensive testing (only on systems you are allowed to test; Eye "
-                           "Horus runs nothing; replace <...> with your own values):");
+        out.push_back(vi ? "  Tấn công thử để xác minh (thay <...> bằng giá trị của bạn):"
+                         : "  Attacks that prove it (replace <...> with your own values):");
         for (const auto& attack : item.attacks) {
             out.push_back("     - " + (vi ? attack.methodVi : attack.methodEn));
             if (!attack.command.empty())
                 out.push_back("         " + attack.command);
             const auto* tool = ToolAdvisor::find(attack.tool);
-            if (tool && !attack.installed) {
+            if (tool && !attack.installed && told.insert(attack.tool).second) {
                 const auto install = advisor.installCommand(*tool);
                 out.push_back("         " + attack.tool + (vi ? " chưa cài" : " is not installed") +
                               (install.empty() ? "" : ": " + install));
@@ -154,38 +159,52 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
 }
 std::vector<std::string> zeroTrustLines(const ToolAdvisor& advisor, const ZeroTrustReport& report,
                                         bool vi) {
+    const auto seen = std::to_string(report.ports) + (vi ? " cổng mở trên " : " open ports on ") +
+                      std::to_string(report.hosts) + (vi ? " máy" : " devices");
     std::vector<std::string> out{(vi ? "=== Tư thế Zero Trust: " : "=== Zero Trust posture: ") +
                                  std::to_string(report.score) + "/100"};
     if (report.empty()) {
-        out.push_back(vi ? "  Không thấy vi phạm Zero Trust nào trong những gì Eye Horus đã quan "
-                           "sát. Hãy quét thêm bằng --asm scan để đánh giá đầy đủ hơn."
-                         : "  No Zero Trust violations in what Eye Horus has observed. Scan more "
-                           "with --asm scan for a fuller picture.");
+        out.push_back(vi ? "  Chưa thấy vi phạm Zero Trust nào trong " + seen +
+                               " mà Eye Horus đã thấy. Chưa quét thì chưa kết luận được; quét "
+                               "thêm bằng --asm scan."
+                         : "  No Zero Trust violations in the " + seen +
+                               " Eye Horus has seen. What was not scanned is not known; scan more "
+                               "with --asm scan.");
         return out;
     }
+    std::size_t guesses = 0;
+    for (const auto& finding : report.findings)
+        guesses += finding.proof.guess ? 1U : 0U;
+    out.push_back((vi ? "  Đã xem: " : "  Looked at: ") + seen);
+    if (guesses != 0)
+        out.push_back(
+            "  " + std::to_string(guesses) + "/" + std::to_string(report.findings.size()) +
+            (vi ? " điểm yếu là suy đoán từ số cổng hoặc địa chỉ, cần kiểm tra lại"
+                : " weak points are guesses from a port number or an address; check them"));
+    out.push_back("  " + permission(vi));
     out.push_back(vi ? "Kiến trúc lỗ hổng (điểm yếu, nặng nhất trước):"
                      : "Vulnerability architecture (weak points, most severe first):");
+    std::set<std::string> told;
     for (const auto& finding : report.findings) {
         out.push_back("");
         out.push_back("=== " + finding.subject + " [" + severityName(finding.severity, vi) + "] " +
                       principleName(finding.principle, vi));
         out.push_back("  ! " + (vi ? finding.reasonVi : finding.reasonEn));
+        out.push_back((vi ? "      Dẫn chứng: " : "      Evidence: ") + finding.proof.text(vi));
         out.push_back((vi ? "  Khắc phục (Zero Trust): " : "  Fix (Zero Trust): ") +
                       (vi ? finding.fixVi : finding.fixEn));
         if (finding.outsideScope)
             out.push_back(vi ? "  Ngoài phạm vi được phép: cách tấn công thử bị ẩn."
                              : "  Outside the authorised scope: test attacks are hidden.");
         if (!finding.attacks.empty()) {
-            out.push_back(vi ? "  Kiểm thử tấn công (chỉ trên hệ thống bạn được phép; Eye Horus "
-                               "không tự chạy; thay <...> bằng giá trị của bạn):"
-                             : "  Offensive testing (only on systems you are allowed to test; Eye "
-                               "Horus runs nothing; replace <...> with your own values):");
+            out.push_back(vi ? "  Tấn công thử để xác minh (thay <...> bằng giá trị của bạn):"
+                             : "  Attacks that prove it (replace <...> with your own values):");
             for (const auto& attack : finding.attacks) {
                 out.push_back("     - " + (vi ? attack.methodVi : attack.methodEn));
                 if (!attack.command.empty())
                     out.push_back("         " + attack.command);
                 const auto* tool = ToolAdvisor::find(attack.tool);
-                if (tool && !attack.installed) {
+                if (tool && !attack.installed && told.insert(attack.tool).second) {
                     const auto install = advisor.installCommand(*tool);
                     out.push_back("         " + attack.tool +
                                   (vi ? " chưa cài" : " is not installed") +
@@ -197,7 +216,8 @@ std::vector<std::string> zeroTrustLines(const ToolAdvisor& advisor, const ZeroTr
     const auto& paths = vi ? report.pathsVi : report.pathsEn;
     if (!paths.empty()) {
         out.push_back("");
-        out.push_back(vi ? "Đường tấn công khả dĩ:" : "Possible attack paths:");
+        out.push_back(vi ? "Đường tấn công khả dĩ (suy luận từ cổng đang mở, chưa thử):"
+                         : "Possible attack paths (concluded from the open ports, not tried):");
         for (const auto& path : paths)
             out.push_back("  -> " + path);
     }

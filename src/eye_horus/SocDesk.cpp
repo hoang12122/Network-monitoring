@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
-#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -56,18 +55,6 @@ std::string sourceTitle(const std::string& source) {
         return "SNMP";
     const auto* system = HubClients::find(source);
     return system ? system->title : source;
-}
-std::string clock(std::uint64_t seconds) {
-    const auto time = static_cast<std::time_t>(seconds);
-    std::tm parts{};
-#ifdef _WIN32
-    gmtime_s(&parts, &time);
-#else
-    gmtime_r(&time, &parts);
-#endif
-    char text[32];
-    std::strftime(text, sizeof text, "%Y-%m-%d %H:%M UTC", &parts);
-    return text;
 }
 std::uint64_t number(const JsonValue& item, const std::string& name) {
     std::uint64_t value = 0;
@@ -199,17 +186,26 @@ bool SocDesk::worthy(const LinkedAsset& asset) {
 // Fixed weights, each with its reason: the same evidence always gives the same verdict.
 void SocDesk::weigh(SocCase& item, const LinkedAsset* asset) {
     item.receipts.clear();
-    const auto add = [&](unsigned points, const std::string& vi, const std::string& en) {
-        item.receipts.push_back({points, vi, en});
+    const auto add = [&](unsigned points, const std::string& vi, const std::string& en,
+                         const Proof& proof = {}) {
+        item.receipts.push_back({points, vi, en, proof});
+    };
+    const auto proofOf = [](const HubProblem& problem) {
+        const auto& text = problem.textVi.empty() ? problem.text : problem.textVi;
+        return Proof{sourceTitle(problem.source), problem.since,
+                     problem.evidence.empty() ? text : problem.evidence, false};
     };
     std::set<std::string> sources;
     Severity worst = Severity::Info, any = Severity::Info;
+    const CaseAlert* first = nullptr;
     for (const auto& alert : item.alerts) {
         any = std::max(any, alert.second.severity);
         // What AiSOC found harmless is Info: shown, but no evidence.
         if (!alert.second.security || alert.second.severity == Severity::Info)
             continue;
         sources.insert(sourceTitle(alert.second.source));
+        if (!first || alert.second.severity > worst)
+            first = &alert.second;
         worst = std::max(worst, alert.second.severity);
     }
     item.severity = std::max(any, Severity::Low);
@@ -231,25 +227,34 @@ void SocDesk::weigh(SocCase& item, const LinkedAsset* asset) {
     add(weight[level],
         "Cảnh báo an ninh nặng nhất ở mức " + std::string(kLevelsVi[level]) + ", từ " +
             joined(sources),
-        "The worst security alert is " + std::string(kLevels[level]) + ", from " + joined(sources));
+        "The worst security alert is " + std::string(kLevels[level]) + ", from " + joined(sources),
+        {sourceTitle(first->source), first->since,
+         first->evidence.empty() ? first->textVi : first->evidence, false});
     if (sources.size() > 1)
         add(20, std::to_string(sources.size()) + " nguồn an ninh độc lập cùng báo về máy này",
             std::to_string(sources.size()) + " independent security sources report this device");
     if (asset) {
         const auto has = [&](bool HubProblem::*what) {
-            return std::any_of(asset->problems.begin(), asset->problems.end(),
-                               [&](const auto& problem) { return problem.*what; });
+            const auto found = std::find_if(asset->problems.begin(), asset->problems.end(),
+                                            [&](const auto& problem) { return problem.*what; });
+            return found == asset->problems.end() ? nullptr : &*found;
         };
-        if (has(&HubProblem::breach))
-            add(40, "Có dấu hiệu đã vào được bên trong", "Signs that somebody already got in");
-        if (has(&HubProblem::confirmed))
-            add(30, "AiSOC đã kết luận là tấn công thật", "AiSOC judged it a real attack");
-        if (has(&HubProblem::outgoing))
+        if (const auto* one = has(&HubProblem::breach))
+            add(40, "Có dấu hiệu đã vào được bên trong", "Signs that somebody already got in",
+                proofOf(*one));
+        if (const auto* one = has(&HubProblem::confirmed))
+            add(30, "AiSOC đã kết luận là tấn công thật", "AiSOC judged it a real attack",
+                proofOf(*one));
+        if (const auto* one = has(&HubProblem::outgoing))
             add(20, "Chính máy này đang đi tấn công máy khác, có thể đã bị nhiễm",
-                "This device attacks others, so it may be infected");
+                "This device attacks others, so it may be infected", proofOf(*one));
         Severity weakness = Severity::Info;
+        const OasmFinding* top = nullptr;
         bool exploited = false;
         for (const auto& finding : asset->findings) {
+            if (!top || std::make_pair(finding.knownExploited, finding.severity) >
+                            std::make_pair(top->knownExploited, top->severity))
+                top = &finding;
             weakness = std::max(weakness, finding.severity);
             exploited = exploited || finding.knownExploited;
             item.cves.insert(finding.cves.begin(), finding.cves.end());
@@ -259,7 +264,12 @@ void SocDesk::weigh(SocCase& item, const LinkedAsset* asset) {
                 exploited ? "Máy có lỗ hổng đang bị khai thác ngoài thực tế"
                           : "Máy có lỗ hổng mức cao trở lên",
                 exploited ? "The device has a weakness that is exploited in the wild"
-                          : "The device has a weakness of high severity or worse");
+                          : "The device has a weakness of high severity or worse",
+                {top->proof().source, top->seen,
+                 Proof::clean(top->name, 120) +
+                     (top->cves.empty() ? "" : " (" + top->cves.front() + ")") +
+                     (top->evidence.empty() ? "" : ": " + top->evidence),
+                 false});
     }
     std::set<std::string> vi, en;
     for (const auto& item2 : item.techniques())
@@ -377,6 +387,7 @@ bool SocDesk::update(const std::vector<LinkedAsset>& assets, std::uint64_t now) 
             alert.severity = problem.severity;
             alert.security = securitySource(problem.source);
             alert.techniques = problem.techniques;
+            alert.evidence = problem.evidence;
             alert.since = problem.since ? problem.since : alert.since ? alert.since : now;
             alert.seen = now;
             alert.active = true;
@@ -597,16 +608,20 @@ std::string SocDesk::report(const SocCase& item, bool vi) {
     row(say("Mức", "Severity"), vi ? kLevelsVi[severity] : kLevels[severity]);
     row(say("Nhận định", "Verdict"), std::string(vi ? kVerdictsVi[verdict] : kVerdictsEn[verdict]) +
                                          " (" + std::to_string(item.confidence) + "/100)");
-    row(say("Mở lúc", "Opened"), clock(item.opened));
+    row(say("Mở lúc", "Opened"), Proof::clock(item.opened));
     out += "\n## " + say("Bằng chứng", "Evidence") + "\n\n";
     for (const auto& receipt : item.receipts)
         out += "- " + (vi ? receipt.vi : receipt.en) +
-               (receipt.points ? " (+" + std::to_string(receipt.points) + ")" : "") + "\n";
+               (receipt.points ? " (+" + std::to_string(receipt.points) + ")" : "") + "\n" +
+               (receipt.proof.empty() ? "" : "  - " + receipt.proof.text(vi) + "\n");
     out += "\n## " + say("Cảnh báo", "Alerts") + "\n\n";
     for (const auto& alert : item.alerts)
-        out += "- " + clock(alert.second.since) + ", " + sourceTitle(alert.second.source) + ": " +
-               (vi ? alert.second.textVi : alert.second.textEn) +
-               (alert.second.active ? "" : say(" (đã hết)", " (ended)")) + "\n";
+        out +=
+            "- " + Proof::clock(alert.second.since) + ", " + sourceTitle(alert.second.source) +
+            ": " + (vi ? alert.second.textVi : alert.second.textEn) +
+            (alert.second.active ? "" : say(" (đã hết)", " (ended)")) + "\n" +
+            (alert.second.evidence.empty() ? ""
+                                           : "  - `" + Proof::clean(alert.second.evidence) + "`\n");
     if (const auto all = item.techniques(); !all.empty()) {
         out += "\n## MITRE ATT&CK\n\n";
         for (const auto& one : all)
@@ -622,8 +637,8 @@ std::string SocDesk::report(const SocCase& item, bool vi) {
     }
     out += "\n## " + say("Diễn biến", "History") + "\n\n";
     for (const auto& entry : item.history)
-        out +=
-            "- " + clock(entry.time) + ", " + entry.who + ": " + (vi ? entry.vi : entry.en) + "\n";
+        out += "- " + Proof::clock(entry.time) + ", " + entry.who + ": " +
+               (vi ? entry.vi : entry.en) + "\n";
     return out;
 }
 void SocDesk::write(Json& json, const SocCase& item) {
@@ -633,12 +648,11 @@ void SocDesk::write(Json& json, const SocCase& item) {
     json.field("severity", kLevels[static_cast<std::size_t>(item.severity)]);
     json.field("opened", item.opened).field("updated", item.updated).field("closed", item.closed);
     json.field("opinion", item.opinion).key("receipts").open('[');
-    for (const auto& one : item.receipts)
-        json.open('{')
-            .field("points", one.points)
-            .field("vi", one.vi)
-            .field("en", one.en)
-            .close('}');
+    for (const auto& one : item.receipts) {
+        json.open('{').field("points", one.points).field("vi", one.vi).field("en", one.en);
+        one.proof.write(json.key("proof"));
+        json.close('}');
+    }
     json.close(']').key("alerts").open('[');
     for (const auto& one : item.alerts) {
         const auto& alert = one.second;
@@ -646,6 +660,7 @@ void SocDesk::write(Json& json, const SocCase& item) {
         json.field("vi", alert.textVi).field("en", alert.textEn);
         json.field("severity", kLevels[static_cast<std::size_t>(alert.severity)]);
         json.field("since", alert.since).field("seen", alert.seen).field("active", alert.active);
+        json.field("evidence", alert.evidence);
         json.field("security", alert.security).key("techniques").open('[');
         for (const auto& id : alert.techniques)
             json.value(id);
@@ -738,14 +753,20 @@ void SocDesk::load() {
         item.opened = number(from, "opened");
         item.updated = number(from, "updated");
         item.closed = number(from, "closed");
-        for (const auto& one : list(from, "receipts"))
-            item.receipts.push_back(
-                {static_cast<unsigned>(number(one, "points")), one.string("vi"), one.string("en")});
+        for (const auto& one : list(from, "receipts")) {
+            CaseReceipt receipt{static_cast<unsigned>(number(one, "points")), one.string("vi"),
+                                one.string("en")};
+            if (const auto* proof = one.field("proof"))
+                receipt.proof = {proof->string("source"), number(*proof, "at"),
+                                 proof->string("detail"), flag(*proof, "guess")};
+            item.receipts.push_back(receipt);
+        }
         for (const auto& one : list(from, "alerts")) {
             CaseAlert alert;
             alert.source = one.string("source");
             alert.textVi = one.string("vi");
             alert.textEn = one.string("en");
+            alert.evidence = one.string("evidence");
             const auto level = indexOf(kLevels, one.string("severity"));
             alert.severity =
                 level < std::size(kLevels) ? static_cast<Severity>(level) : Severity::Medium;

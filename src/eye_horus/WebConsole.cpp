@@ -374,6 +374,7 @@ void WebConsole::registerReads() {
         const ZeroTrust model(advisor, observed(), ThisComputer::look(), std::move(oasm));
         const ZeroTrustReport report = model.assess();
         json.field("score", report.score);
+        json.field("hosts", report.hosts).field("ports", report.ports);
         json.key("findings").open('[');
         for (const auto& finding : report.findings) {
             json.open('{').field("subject", finding.subject);
@@ -381,6 +382,7 @@ void WebConsole::registerReads() {
             json.field("principleVi", principleName(finding.principle, true));
             json.field("principleEn", principleName(finding.principle, false));
             json.field("reasonVi", finding.reasonVi).field("reasonEn", finding.reasonEn);
+            finding.proof.write(json.key("proof"));
             json.field("fixVi", finding.fixVi).field("fixEn", finding.fixEn);
             json.key("attacks").open('[');
             for (const auto& attack : finding.attacks) {
@@ -716,6 +718,9 @@ void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const Investi
     json.close(']').key("reasonsEn").open('[');
     for (const auto& text : item.reasonsEn)
         json.value(text);
+    json.close(']').key("proofs").open('[');
+    for (const auto& proof : item.proofs)
+        proof.write(json);
     json.close(']').key("steps").open('[');
     for (const auto& step : item.steps) {
         const auto* tool = ToolAdvisor::find(step.tool);
