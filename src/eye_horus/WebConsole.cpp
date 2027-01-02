@@ -122,6 +122,7 @@ WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std:
     registerActions();
     registerEvidence();
     registerRansom();
+    registerReport();
     controller_.setOnStateChanged([this] {
         ++revision_;
         changed_ = true;
@@ -221,6 +222,8 @@ HttpResponse WebConsole::handle(const HttpRequest& request) {
     const auto name = request.path.substr(5);
     if (get && (name == "export" || name == "captures/file" || name == "evidence/file"))
         return download(request);
+    if (get && name == "report")
+        return report(request);
     if (!get) {
         // Other sites cannot add this header without permission, which is never given.
         const auto origin = request.header("origin");

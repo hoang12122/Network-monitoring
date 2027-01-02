@@ -302,6 +302,7 @@ std::string AuditLog::actionName(const std::string& action, bool vi) {
         {"evidence", "Gói bằng chứng", "Evidence package"},
         {"scope-add", "Thêm phạm vi", "Scope added"},
         {"scope-remove", "Xóa phạm vi", "Scope removed"},
+        {"report", "Xuất báo cáo", "Report exported"},
         {"audit-export", "Xuất nhật ký", "Log exported"},
     };
     for (const auto& name : names)

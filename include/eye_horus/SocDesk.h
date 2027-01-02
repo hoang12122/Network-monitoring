@@ -90,6 +90,9 @@ public:
     static std::vector<CaseStatus> next(CaseStatus status);
     static const char* statusName(CaseStatus status);
     static const char* verdictName(CaseVerdict verdict);
+    static const char* statusText(CaseStatus status, bool vi); // for people
+    static const char* verdictText(CaseVerdict verdict, bool vi);
+    static std::string sourceName(const std::string& source); // "siem" -> "SIEM"
     static bool securitySource(const std::string& source);
     static AttackTechnique technique(const std::string& id);
     // The question for the AI: evidence only, without addresses or device names.

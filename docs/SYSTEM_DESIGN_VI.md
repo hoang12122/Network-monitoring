@@ -75,7 +75,7 @@ Trang **Vụ việc** làm việc như trung tâm an ninh [AiSOC](https://github
    Từ 60 điểm: nhiều khả năng là tấn công. Từ 25: cần người xem. Thấp hơn: dấu hiệu yếu. Không có cảnh báo an ninh: sự cố vận hành. Các mức này do nhóm phát triển chọn, chưa đo trên dữ liệu tấn công lớn.
 3. **Xử lý.** Các bước xác nhận, giữ bằng chứng, phân tích, ngăn chặn (kèm lệnh hoàn tác) và khắc phục. Bạn chạy lệnh rồi bấm **Đã làm** hoặc **Bỏ qua**.
 4. **Trạng thái.** Mới, đang điều tra, đã cô lập, đã xử lý, đã đóng. Mở lại thì phải ghi lý do. Sự cố vận hành mà chưa ai nhận sẽ tự đóng sau khi hết 10 phút.
-5. **Hồ sơ.** Diễn biến ghi ai làm gì, lúc nào. **Tải hồ sơ vụ** cho file `.md`.
+5. **Hồ sơ.** Diễn biến ghi ai làm gì, lúc nào. **Xuất hồ sơ vụ** cho PDF, HTML, JSON, CSV hoặc `.md`.
 
 Cảnh báo đã đóng cùng vụ không mở vụ mới khi nó vẫn còn đó. Nếu nó hết rồi quay lại, Eye Horus mở vụ mới.
 

@@ -448,11 +448,12 @@ void AssetGraph::score(LinkedAsset& asset) const {
         loudest = std::max(loudest, problem.severity);
         if (!first || problem.severity > first->severity)
             first = &problem;
-        if (problem.breach && !breach)
+        // Ransomware has its own reason below: a trace of it does not prove a login.
+        if (problem.breach && !breach && problem.source != "ransomware")
             breach = &problem;
         who.insert(title(problem.source));
         if (problem.source == "ransomware" && problem.severity == Severity::Critical)
-            add(60, "Có dấu vết ransomware: cô lập máy này trước",
+            add(100, "Có dấu vết ransomware: cô lập máy này trước",
                 "Traces of ransomware: isolate this device first", proofOf(problem));
     }
     static constexpr unsigned noise[] = {0, 3, 8, 14, 20};

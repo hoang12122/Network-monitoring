@@ -168,6 +168,16 @@ const char* SocDesk::statusName(CaseStatus status) {
 const char* SocDesk::verdictName(CaseVerdict verdict) {
     return kVerdicts[static_cast<std::size_t>(verdict)];
 }
+const char* SocDesk::statusText(CaseStatus status, bool vi) {
+    return vi ? kStatusVi[static_cast<std::size_t>(status)] : statusName(status);
+}
+const char* SocDesk::verdictText(CaseVerdict verdict, bool vi) {
+    const auto index = static_cast<std::size_t>(verdict);
+    return vi ? kVerdictsVi[index] : kVerdictsEn[index];
+}
+std::string SocDesk::sourceName(const std::string& source) {
+    return sourceTitle(source);
+}
 bool SocDesk::securitySource(const std::string& source) {
     return source == "siem" || source == "ransomware" || source == "elastic" || source == "aisoc";
 }
