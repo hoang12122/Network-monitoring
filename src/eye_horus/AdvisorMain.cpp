@@ -15,6 +15,7 @@ void help() {
                  "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
                  "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
                  "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (miễn phí qua Ollama cục bộ)\n"
+                 "  --advisor plan \"<mục tiêu>\" [data] Trợ lý lập kế hoạch pentest từng bước\n"
                  "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
                  "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
                  "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
@@ -120,6 +121,15 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
     }
     if (mode == "ask" && (count == 2 || count == 3)) {
         std::cout << netops::AiAssistant::ask(args[1],
+                                              aiContext(ToolAdvisor(), observed(2),
+                                                        withLocal(count > 2 ? args[2] : "data")))
+                  << '\n';
+        return 0;
+    }
+    if (mode == "plan" && (count == 2 || count == 3)) {
+        // A step-by-step pentest plan for a target given in words. The operator runs each
+        // command; Eye Horus only plans and suggests, using what it has already scanned.
+        std::cout << netops::AiAssistant::ask(netops::AiAssistant::planQuestion(args[1]),
                                               aiContext(ToolAdvisor(), observed(2),
                                                         withLocal(count > 2 ? args[2] : "data")))
                   << '\n';

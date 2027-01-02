@@ -975,6 +975,18 @@ pages.advisor = root => {
       } catch (e) { thinking.remove(); chatLog.append(h('p.error', e.message)); }
     }) }, t('Gửi', 'Send'));
     const chatClear = h('button', { onclick: () => { chatHistory.length = 0; chatLog.replaceChildren(); } }, t('Xóa hội thoại', 'Clear chat'));
+    const planTarget = h('input', { autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('Mục tiêu cần lập kế hoạch', 'Target to plan for'), placeholder: t('Ví dụ: 192.168.1.66 (máy bạn được phép kiểm thử)', 'e.g. 192.168.1.66 (a host you are allowed to test)') });
+    const planButton = h('button.main', { onclick: () => doing(planButton, async () => {
+      const scope = planTarget.value.trim();
+      if (!scope) return;
+      addTurn('user', t(`Lập kế hoạch pentest cho: ${scope}`, `Plan a pentest for: ${scope}`));
+      const thinking = h('p.soft', t('Đang lập kế hoạch…', 'Planning…')); chatLog.append(thinking);
+      try {
+        const r = await act('advisor/plan', { scope, history: JSON.stringify(chatHistory.slice(-12)) });
+        thinking.remove(); addTurn('assistant', r.answer);
+        chatHistory.push({ role: 'user', text: t(`Lập kế hoạch pentest cho: ${scope}`, `Plan a pentest for: ${scope}`) }, { role: 'assistant', text: r.answer });
+      } catch (e) { thinking.remove(); chatLog.append(h('p.error', e.message)); }
+    }) }, t('Lập kế hoạch', 'Plan'));
     const asmTarget = h('input', { placeholder: '192.168.1.66', autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('Máy hoặc dải cần quét', 'Target host or range') });
     const asmResult = h('div');
     const asmScanners = asm.scanners || [];
@@ -1011,7 +1023,9 @@ pages.advisor = root => {
           h('p.soft', data.aiLocal
             ? t(`Trợ lý đọc những gì Eye Horus thấy (công cụ đã cài, cổng mở, lỗ hổng, CVE, cảnh báo, kết quả quét) để tư vấn theo từng tình huống. Chạy miễn phí bằng model cục bộ ${data.aiModel} qua Ollama — dữ liệu không rời khỏi máy này, không cần khóa. Không tự chạy công cụ.`, `The assistant reads what Eye Horus found (installed tools, open ports, vulnerabilities, CVEs, alerts, scan results) to advise per situation. Running free on the local model ${data.aiModel} via Ollama — data never leaves this machine, no key needed. It runs no tool.`)
             : t(`Trợ lý đọc những gì Eye Horus thấy (công cụ đã cài, cổng mở, lỗ hổng, CVE, cảnh báo, kết quả quét) để tư vấn theo từng tình huống. Qua ${data.aiProvider}, model ${data.aiModel}. Không kèm địa chỉ hay tên thiết bị; không tự chạy công cụ.`, `The assistant reads what Eye Horus found (installed tools, open ports, vulnerabilities, CVEs, alerts, scan results) to advise per situation. Via ${data.aiProvider}, model ${data.aiModel}. No addresses or device names are sent; it runs no tool.`)),
-          chatLog, question, h('div.row', ask, chatClear)]
+          chatLog, question, h('div.row', ask, chatClear),
+          h('p.soft.small', t('Hoặc để trợ lý lập kế hoạch pentest từng bước cho một mục tiêu bạn được phép kiểm thử. Mỗi bước có lệnh cụ thể, nhưng bạn là người bấm chạy — phần mềm không tự chạy.', 'Or let the assistant plan a step-by-step pentest for a target you are allowed to test. Each step has a command, but you run it — the software never does.')),
+          h('div.form', h('div.grow', h('label', t('Mục tiêu cần lập kế hoạch', 'Target to plan for'), planTarget)), planButton)]
         : !data.aiBuilt ? h('p.soft', t('Bản build này không có phần hỏi AI. Các gói cài sẵn có phần này.', 'This build has no AI part. The ready-made packages include it.'))
         : data.aiLocal ? [
             h('p.soft', t('Trợ lý AI miễn phí, chạy ngay trên máy bạn — chưa thấy model cục bộ. Cài Ollama rồi tải một model mở (một lần, không cần khóa, không tốn tiền, dữ liệu không rời máy). Eye Horus tự phát hiện sau đó.', 'A free AI assistant that runs on your own machine — no local model found yet. Install Ollama and pull one open model (once, no key, no cost, data stays on your machine). Eye Horus then finds it automatically.')),

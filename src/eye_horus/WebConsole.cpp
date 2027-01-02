@@ -787,11 +787,12 @@ void WebConsole::registerActions() {
         previewReports(r, json);
     };
     actions_["advisor/oasm/send"] = [this](const HttpRequest&, Json& json) { sendReports(json); };
-    actions_["advisor/ask"] = [this](const HttpRequest& r, Json& json) {
-        const auto question = r.value("question");
-        if (question.empty() || question.size() > 4000)
-            throw std::invalid_argument("Write a question of at most 4000 characters");
-        // The findings the assistant reasons over: OASM (if read) plus the local scan store.
+    // Ask the assistant one question, grounded in what Eye Horus has found. The question is
+    // either the user's own, or a planning request framed from a target they named.
+    const auto askAssistant = [this](const std::string& question, const HttpRequest& r,
+                                     Json& json) {
+        // The findings the assistant reasons over: OASM (if read) plus the local scan store, so
+        // a plan follows what was actually scanned.
         OasmResult findings;
         {
             const std::lock_guard<std::mutex> lock(oasmMutex_);
@@ -813,6 +814,19 @@ void WebConsole::registerActions() {
         json.field("answer",
                    netops::AiAssistant::ask(
                        question, aiContext(ToolAdvisor(), observed(), findings), history));
+    };
+    actions_["advisor/ask"] = [askAssistant](const HttpRequest& r, Json& json) {
+        const auto question = r.value("question");
+        if (question.empty() || question.size() > 4000)
+            throw std::invalid_argument("Write a question of at most 4000 characters");
+        askAssistant(question, r, json);
+    };
+    actions_["advisor/plan"] = [askAssistant](const HttpRequest& r, Json& json) {
+        // A target described in words becomes a step-by-step plan; the operator runs each step.
+        const auto scope = r.value("scope");
+        if (scope.empty() || scope.size() > 2000)
+            throw std::invalid_argument("Write a target of at most 2000 characters");
+        askAssistant(netops::AiAssistant::planQuestion(scope), r, json);
     };
     actions_["hub/connect"] = [this, ok](const HttpRequest& r, Json& json) {
         hub_.connect(r.value("system"), r.values);

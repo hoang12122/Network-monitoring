@@ -40,5 +40,9 @@ public:
     static std::string ask(const std::string& question, const std::string& context);
     static std::string ask(const std::string& question, const std::string& context,
                            const std::vector<ChatTurn>& history);
+    // Frame a target described in words as a request for a step-by-step pentest plan. The plan
+    // names a tool and a command for each step; the operator runs each command, Eye Horus never
+    // does, and the steps are not chained into automatic recon-scan-exploit.
+    static std::string planQuestion(const std::string& scope);
 };
 } // namespace netops

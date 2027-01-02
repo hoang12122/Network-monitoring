@@ -37,8 +37,12 @@ const char* const kInstructions =
     "traffic to another system. Show commands with placeholders such as <host>; never run "
     "anything yourself, and never claim to have run a tool. Explain testing tools with practice "
     "machines such as Metasploitable or DVWA on an isolated network. Do not give steps against "
-    "systems of other people, ways to avoid detection, or malware. Answer briefly, in the "
-    "language of the question, as plain text for a terminal.";
+    "systems of other people, ways to avoid detection, or malware. When asked for a plan, give "
+    "numbered steps from reconnaissance to careful manual verification; for each step give the "
+    "goal, the tool, one command to run, and what result to look for. The operator runs each "
+    "command by hand and decides whether to go on; you never run anything and never present the "
+    "steps as an automatic chain. Answer briefly, in the language of the question, as plain text "
+    "for a terminal.";
 
 std::string envOr(const char* name, const std::string& fallback = {}) {
     const char* value = std::getenv(name);
@@ -221,6 +225,16 @@ std::string AiAssistant::answerText(const std::string& json) {
     if (root.string("stop_reason") == "max_tokens")
         text += "\n[...]";
     return printableText(text);
+}
+std::string AiAssistant::planQuestion(const std::string& scope) {
+    const std::string trimmedScope = scope.empty() ? "the authorized target in scope" : scope;
+    return "Make a step-by-step penetration-testing plan for a target I am authorized to test: " +
+           trimmedScope +
+           ". Number each step from reconnaissance to careful manual verification. For every "
+           "step give the goal, the tool, one exact command, and what result to look for. I run "
+           "each command by hand and decide whether to continue; do not present the steps as an "
+           "automatic chain and do not attempt any exploitation on my behalf. Use only the "
+           "results Eye Horus already has, and keep commands to internal or authorized addresses.";
 }
 std::string AiAssistant::ask(const std::string& question, const std::string& context) {
     return ask(question, context, {});

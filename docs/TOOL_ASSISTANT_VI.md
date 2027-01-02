@@ -211,6 +211,18 @@ eye_horus --advisor ask "Lỗ hổng vừa tìm được nên xử lý theo th�
 
 Mở trang "Trợ lý bảo mật", kéo xuống khung **Hỏi AI (trợ lý bảo mật)**. Khi đã bật, khung này là một ô chat nhiều lượt: bạn hỏi tiếp dựa trên câu trả lời trước, và Eye Horus tự đính kèm ngữ cảnh mới nhất (cổng mở, lỗ hổng, CVE) vào mỗi câu hỏi. Khung hiển thị đang chạy miễn phí bằng model cục bộ nào (qua Ollama), hay qua nhà cung cấp trả phí nào. Khi chưa có model cục bộ, khung ghi sẵn đúng lệnh cài Ollama và tải model để bạn sao chép; nếu bạn chọn dịch vụ trả phí thì khung ghi rõ cần đặt biến nào.
 
+### Lập kế hoạch pentest từng bước
+
+Ngoài hỏi-đáp tự do, trợ lý có thể tự lập một kế hoạch kiểm thử xâm nhập cho một mục tiêu bạn được phép kiểm thử. Bạn đưa mục tiêu bằng lời, trợ lý trả về kế hoạch đánh số từ thu thập thông tin (recon) đến kiểm chứng thủ công, mỗi bước ghi rõ mục đích, công cụ, một lệnh cụ thể và kết quả cần để ý. Kế hoạch dựa trên đúng những gì Eye Horus đã quét được (`--asm`, nmap/naabu/nuclei, OASM).
+
+```bash
+eye_horus --advisor plan "192.168.1.66"      # máy bạn được phép kiểm thử
+```
+
+Trong giao diện đồ họa, khung Hỏi AI có ô **"Mục tiêu cần lập kế hoạch"** và nút **Lập kế hoạch**; kết quả hiện ngay trong ô chat để bạn hỏi tiếp.
+
+**Bạn là người bấm chạy từng lệnh.** Eye Horus không tự chạy lệnh nào, không tự nối các bước thành vòng recon → quét → khai thác tự động, và không có phần tự khai thác. Lệnh chỉ dành cho địa chỉ nội bộ hoặc mục tiêu bạn được ủy quyền; hãy đọc kỹ trước khi chạy.
+
 ### An toàn
 
 Với model cục bộ (Ollama), toàn bộ câu hỏi và câu trả lời ở lại trên máy bạn — không có gì gửi ra Internet, không cần khóa. Mỗi lần hỏi, Eye Horus gửi (cho model đang dùng) câu hỏi của bạn, các lượt chat gần đây, tên hệ điều hành, tên các công cụ đã cài, số cổng đang mở, danh sách lỗ hổng/CVE (theo tên, không kèm địa chỉ) và số cảnh báo. Địa chỉ IP, tên thiết bị và gói tin không được gửi, trừ khi bạn tự viết chúng vào câu hỏi. Nếu bạn chọn nhà cung cấp trả phí thì dữ liệu chỉ đi tới đúng nhà cung cấp đó, không đi đâu khác; khóa chỉ nằm ở máy bạn (biến môi trường). Trợ lý không tự chạy công cụ và không tự khai thác. Câu trả lời của AI có thể sai: hãy đọc kỹ trước khi chạy lệnh.

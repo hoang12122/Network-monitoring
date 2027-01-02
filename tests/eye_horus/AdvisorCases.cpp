@@ -396,6 +396,15 @@ void assistant() {
         openAiError = true;
     }
     require(openAiError, "rejected an OpenAI error");
+    // A planning request names the scope and keeps the human in control, never an auto chain.
+    const auto plan = AiAssistant::planQuestion("192.168.1.66");
+    require(plan.find("192.168.1.66") != std::string::npos &&
+                plan.find("step-by-step") != std::string::npos &&
+                plan.find("I run each command by hand") != std::string::npos &&
+                plan.find("do not present the steps as an automatic chain") != std::string::npos,
+            "plan question frames steps and keeps the operator in control");
+    require(AiAssistant::planQuestion("").find("authorized target in scope") != std::string::npos,
+            "empty scope falls back to a safe phrase");
 #ifndef _WIN32
     // Provider and key-name selection follows the environment.
     setenv("EYE_HORUS_AI_PROVIDER", "openai", 1);
