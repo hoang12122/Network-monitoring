@@ -3,6 +3,7 @@
 #include "ProbeResult.h"
 #include "eye_horus/Investigation.h"
 #include "eye_horus/ToolAdvisor.h"
+#include "eye_horus/ZeroTrust.h"
 #include <iosfwd>
 
 namespace eyehorus {
@@ -19,6 +20,10 @@ std::vector<std::string> investigationLines(const ToolAdvisor& advisor,
                                             const std::vector<InvestigationCase>& cases,
                                             bool vietnamese);
 std::vector<std::string> toolLines(const ToolAdvisor& advisor, bool vietnamese);
+// The Zero Trust posture: score, weak points (the "vulnerability architecture") and the
+// attack paths they open. Eye Horus runs none of the tests it lists.
+std::vector<std::string> zeroTrustLines(const ToolAdvisor& advisor, const ZeroTrustReport& report,
+                                        bool vietnamese);
 std::vector<std::string> explainLines(const ToolAdvisor& advisor, const SecurityTool& tool,
                                       bool vietnamese);
 // What an AI question carries: tool names, open port numbers and the vulnerabilities Eye Horus

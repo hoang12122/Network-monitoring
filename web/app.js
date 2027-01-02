@@ -1315,12 +1315,32 @@ pages.advisor = (root, shown = 'advisor') => {
         paintCases((await read('advisor')).cases);
       } catch (e) { asmResult.replaceChildren(h('p.error', e.message)); }
     }) }, t('Quét máy này', 'Scan this target'));
+    const ztResult = h('div');
+    const renderZt = rep => {
+      if (!rep.findings.length) { ztResult.replaceChildren(h('p.soft', t(`Tư thế Zero Trust: ${rep.score}/100. Chưa thấy vi phạm nào trong những gì Eye Horus quan sát. Quét thêm ở trên để đánh giá đầy đủ hơn.`, `Zero Trust posture: ${rep.score}/100. No violations in what Eye Horus has observed. Scan more above for a fuller picture.`))); return; }
+      const kind = rep.score >= 80 ? 'good' : rep.score >= 50 ? 'warn' : 'bad';
+      ztResult.replaceChildren(
+        h('div.row', h(`span.chip.${kind}`, mark(kind), t(`Điểm Zero Trust: ${rep.score}/100`, `Zero Trust score: ${rep.score}/100`))),
+        h('p.soft.small', t('Mỗi mục là một điểm yếu trong kiến trúc lỗ hổng — nơi mạng tin cậy ngầm. Khắc phục theo Zero Trust; cách kiểm thử chỉ dùng trên hệ thống bạn được phép.', 'Each item is a weak point in the vulnerability architecture — where the network trusts implicitly. Fix it the Zero Trust way; the test is only for systems you are allowed to test.')),
+        ...rep.findings.map((f, i) => { const [k, level] = levels[f.severity]; return h('details', i === 0 ? { open: '' } : null,
+          h('summary', h('b', f.subject), ' ', h(`span.chip.${k}`, mark(k), level), ' ', h('span.soft.small', pickText(f, 'principle'))),
+          h('div.inside', h('ul.reasons', h('li', pickText(f, 'reason'))),
+            h('div.soft.small', t('Khắc phục (Zero Trust)', 'Fix (Zero Trust)')), h('p', pickText(f, 'fix')),
+            (f.attacks && f.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
+              h('ul.reasons', f.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
+                a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null)); }),
+        (rep.pathsEn && rep.pathsEn.length) ? [h('div.soft.small', t('Đường tấn công khả dĩ', 'Possible attack paths')), h('ul.reasons', (lang === 'vi' ? rep.pathsVi : rep.pathsEn).map(p => h('li', p)))] : null);
+    };
+    const ztButton = h('button.main', { onclick: () => doing(ztButton, async () => { try { renderZt(await read('advisor/zerotrust')); } catch (e) { ztResult.replaceChildren(h('p.error', e.message)); } }) }, t('Đánh giá Zero Trust', 'Assess Zero Trust'));
     body.replaceChildren(
       part('assess', panel(t('Quét máy mục tiêu', 'Scan a target machine'), null,
         h('p.soft', t('Nhập IP, tên máy hoặc dải (ví dụ 192.168.1.0/24) của máy bạn được phép quét. Eye Horus chạy các bộ quét đã cài (nmap, naabu, nuclei), hiện cổng mở và lỗ hổng của máy đó, rồi gợi ý công cụ và cách kiểm thử cho từng lỗ hổng. Eye Horus chỉ quét, không tự khai thác.', 'Enter the IP, host name or range (e.g. 192.168.1.0/24) of a machine you are allowed to scan. Eye Horus runs the installed scanners (nmap, naabu, nuclei), shows that machine\u2019s open ports and vulnerabilities, then suggests a tool and a test method for each. Eye Horus only scans; it never exploits.')),
         asmStatus,
         h('div.form', h('div.grow', h('label', t('Máy hoặc dải cần quét', 'Target host or range'), asmTarget)), asmButton),
         asmResult)),
+      part('assess', panel(t('Zero Trust: kiến trúc lỗ hổng', 'Zero Trust: vulnerability architecture'), null,
+        h('p.soft', t('Chấm điểm những gì Eye Horus đã thấy theo Zero Trust (không tin theo vị trí): danh tính, đặc quyền tối thiểu, vi phân đoạn, xác minh liên tục. Mỗi vi phạm thành một điểm yếu kèm cách khắc phục theo Zero Trust và cách kiểm thử có ủy quyền. Quét mục tiêu ở trên trước để có nhiều dữ liệu hơn. Eye Horus chỉ đánh giá và gợi ý, không tự chạy, không tấn công ngược.', 'Scores what Eye Horus has seen against Zero Trust (never trust by location): identity, least privilege, microsegmentation, continuous verification. Each violation becomes a weak point with a Zero Trust fix and an authorized test. Scan a target above first for more data. Eye Horus only assesses and suggests; it runs nothing and never hacks back.')),
+        h('div.row', ztButton), ztResult)),
       part('investigate', panel(t('Điều tra từng bước', 'Step-by-step investigation'), data.oasm ? h('div.row', oasmButton, data.oasmReports ? sendButton : null) : null, h('p.soft', t('Làm theo thứ tự: giữ bằng chứng trước, chỉ chặn sau khi đã phân tích.', 'Follow the order: keep evidence first, and block only after the analysis.')), oasmNote, sendNote, cases,
         h('div.form', h('div.grow', h('label', t('Nghi ngờ một địa chỉ khác?', 'Suspicious of another address?'), suspect)), traceButton), traced,
         data.oasm ? null : h('p.soft.small', data.oasmBuilt ? t('Có máy chủ OASM? Đặt EYE_HORUS_OASM_URL và EYE_HORUS_OASM_KEY rồi mở lại Eye Horus để đưa lỗ hổng vào đây. Xem docs/TOOL_ASSISTANT_VI.md.', 'Have an OASM server? Set EYE_HORUS_OASM_URL and EYE_HORUS_OASM_KEY and start Eye Horus again to include its vulnerabilities. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không đọc được OASM. Các gói cài sẵn có phần này.', 'This build cannot read OASM. The ready-made packages can.')))),

@@ -111,11 +111,13 @@ std::vector<FlowPart> Workflow::parts(FlowStage stage) const {
         case FlowStage::Assess:
             add("Quét bằng nmap, naabu, nuclei", "Scans with nmap, naabu, nuclei", "assess",
                 state_.scanner);
-            add("OASM", "OASM", "assess", state_.oasm);
+            add("OASM", "OASM", "investigate", state_.oasm);
+            add("Zero Trust", "Zero Trust", "assess", true);
             break;
         case FlowStage::Respond:
             add("Vụ việc: gộp, phân loại, lịch sử", "Cases: joined, judged, recorded", "soc", true);
-            add("Các bước xử lý, hồ sơ sự cố", "Response steps, incident dossier", "soc", true);
+            add("Các bước xử lý, hồ sơ sự cố", "Response steps, incident dossier", "investigate",
+                true);
             break;
         case FlowStage::Advise:
             add("Gợi ý theo quy tắc, danh mục công cụ", "Advice by rules, tool catalogue",

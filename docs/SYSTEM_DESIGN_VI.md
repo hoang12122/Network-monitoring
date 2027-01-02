@@ -15,6 +15,7 @@ flowchart TB
   subgraph A["3. Đánh giá lỗ hổng"]
     A1["nmap, naabu, nuclei"]
     A2["OASM"]
+    A3["Zero Trust"]
   end
   G["Danh mục thiết bị chung, tính rủi ro"]
   C --> G
@@ -33,7 +34,7 @@ flowchart TB
 |---|---|---|
 | Thu thập | ping, đọc SNMP và các hệ đã nối | thêm máy vào giám sát |
 | Phát hiện | so nhật ký với luật, đọc cảnh báo nơi khác | bật nhận nhật ký |
-| Đánh giá lỗ hổng | gắn lỗ hổng vào đúng máy | quét |
+| Đánh giá lỗ hổng | gắn lỗ hổng vào đúng máy | quét, chấm điểm Zero Trust |
 | Điều tra, phản ứng | gộp cảnh báo thành vụ, chấm theo bằng chứng | đổi trạng thái, chạy lệnh, cô lập máy |
 | Trợ lý, tư vấn | gợi ý theo quy tắc | hỏi AI, chạy lệnh AI gợi ý |
 
@@ -86,6 +87,7 @@ Vụ việc chỉ được lập và cập nhật khi giao diện đang chạy, 
 |---|---|
 | `HubClients`, `SiemCenter`, `SnmpWatch`, `LocalAsm`, `OasmClient` | đọc từng nguồn |
 | `AssetGraph` | ghép thành một danh mục, tính rủi ro |
+| `ZeroTrust` | chấm mạng theo nguyên tắc Zero Trust |
 | `SocDesk` | vụ việc, nhận định, lịch sử |
 | `Workflow` | năm nhóm và việc cần làm tiếp |
 | `Investigation`, `ToolAdvisor`, `AiAssistant` | các bước, công cụ, AI |

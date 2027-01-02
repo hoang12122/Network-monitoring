@@ -37,7 +37,7 @@ Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chu
 
 **Đánh giá lỗ hổng**
 
-- **Quét lỗ hổng**: quét một máy của bạn bằng nmap, naabu, nuclei.
+- **Quét lỗ hổng**: quét một máy của bạn bằng nmap, naabu, nuclei; chấm điểm mạng theo Zero Trust.
 
 **Điều tra, phản ứng**
 

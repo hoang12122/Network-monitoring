@@ -77,6 +77,26 @@ Mỗi hồ sơ điều tra, ở cuối, có mục **Kiểm thử tấn công**: 
 - Mục này chỉ hiện cho địa chỉ nội bộ, máy của bạn, hoặc địa chỉ bạn tự yêu cầu truy vết. Địa chỉ ngoài mạng nội bộ không có mục này.
 - Với Metasploit, gợi ý là chạy action `check` để xác minh, không chạy exploit.
 
+## Đánh giá Zero Trust và kiến trúc lỗ hổng
+
+Zero Trust (không tin theo vị trí: luôn xác thực và xác minh, đặc quyền tối thiểu, vi phân đoạn, xác minh liên tục, giả định đã bị xâm nhập) là khung để Eye Horus chấm điểm mạng của bạn.
+
+```bash
+eye_horus --advisor zerotrust        # chấm điểm từ dữ liệu đã có
+eye_horus --advisor zerotrust data   # chỉ định thư mục dữ liệu
+```
+
+Trong giao diện đồ họa, trang **Quét lỗ hổng** có panel **Zero Trust: kiến trúc lỗ hổng** với nút **Đánh giá Zero Trust**. Hãy **quét mục tiêu ở panel trên trước** (`--asm scan`) để Eye Horus có nhiều dữ liệu hơn.
+
+Eye Horus đọc những gì nó đã thấy (thiết bị, cổng mở, luồng từ `--asm`, OASM và các lần kiểm tra gần nhất) và cho:
+
+- **Điểm Zero Trust 0–100**: càng cao, mạng càng chặt.
+- **Kiến trúc lỗ hổng**: mỗi điểm yếu là một chỗ mạng tin cậy ngầm — cổng quản trị lộ ra mạng chung, dịch vụ mở mà không cần đăng nhập (vd Docker API, Redis), phân đoạn phẳng không vi phân đoạn, kênh không mã hóa (Telnet, SNMP, VNC). Mỗi mục nêu: vi phạm nguyên tắc nào, vì sao, và **cách khắc phục theo Zero Trust** (đặt sau bastion/VPN có MFA, mặc định từ chối, chia VLAN, dùng giao thức mã hóa…).
+- **Đường tấn công khả dĩ**: từ một chỗ đứng trong phân đoạn phẳng, kẻ tấn công với tới dịch vụ nào và di chuyển ngang ra sao.
+- **Cách kiểm thử có ủy quyền** cho từng điểm yếu: công cụ + lệnh (dùng lại danh mục cổng), để tự chứng minh rủi ro trên hệ thống bạn được phép.
+
+Giới hạn an toàn giữ nguyên: Eye Horus **chỉ đánh giá và gợi ý**, không tự chạy công cụ, **không tự khai thác**, **không tấn công ngược**. Lệnh kiểm thử luôn để trống `<host>`/`<subnet>`/`<user>` để bạn tự điền, không nhắm sẵn vào địa chỉ thật.
+
 ## Lấy lỗ hổng và cổng mở từ OASM
 
 [OASM](https://github.com/oasm-platform/open-asm) (Open Attack Surface Management) là phần mềm nguồn mở tự cài, chuyên tìm và theo dõi lỗ hổng của các máy chủ bạn đưa ra Internet. Eye Horus đọc danh sách lỗ hổng đang mở từ OASM và đưa vào các bước điều tra ở trên.
