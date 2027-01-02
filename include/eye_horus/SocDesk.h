@@ -16,7 +16,8 @@ enum class CaseVerdict { Attack, Unsure, Weak, Outage };
 class CaseReceipt {
 public:
     unsigned points = 0;
-    std::string vi, en;
+    std::string vi, en; // the English text goes to the AI: no address, name or log line in it
+    Proof proof = {};   // never sent to the AI
 };
 class CaseAlert {
 public:
@@ -25,6 +26,7 @@ public:
     std::uint64_t since = 0, seen = 0; // UTC seconds
     bool active = true, security = false;
     std::vector<std::string> techniques;
+    std::string evidence; // the log line or file it rests on
 };
 class CaseEntry { // one line of the history
 public:

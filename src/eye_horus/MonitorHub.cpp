@@ -403,8 +403,11 @@ std::vector<SecuritySign> MonitorHub::signs(const OasmResult& more) const {
                               : problem.source == "ransomware" ? std::string("Ransomware")
                                                                : std::string("SIEM");
             const auto& vi = problem.textVi.empty() ? problem.text : problem.textVi;
-            out.push_back(
-                {asset.address, from + ": " + vi, from + ": " + problem.text, problem.severity});
+            out.push_back({asset.address,
+                           vi,
+                           problem.text,
+                           problem.severity,
+                           {from, problem.since, problem.evidence, false}});
         }
     return out;
 }
@@ -476,7 +479,11 @@ AssetGraph MonitorHub::graph(const OasmResult& more) const {
             HubProblem problem;
             problem.source = "eye-horus";
             problem.address = alert.getIpAddress();
-            problem.text = alert.getMessage();
+            const bool slow = alert.getMessage().rfind("High RTT", 0) == 0;
+            problem.text = slow ? "Answers slowly: " + alert.getMessage() : alert.getMessage();
+            problem.textVi =
+                (slow ? "Trả lời chậm: " : "Kiểm tra không đạt: ") + alert.getMessage();
+            problem.since = Proof::seconds(alert.getTimestamp());
             input.alerts.push_back(problem);
         }
     for (const auto& problem : siem_.problems(now()))
@@ -559,16 +566,23 @@ void MonitorHub::writeAsset(Json& json, const LinkedAsset& asset) {
          std::map<std::string, double>(asset.metrics.begin(), asset.metrics.end()))
         json.field(metric.first, metric.second);
     json.close('}').key("ports").open('[');
-    for (const auto port : asset.ports)
-        json.open('{')
-            .field("port", port)
-            .field("risky", ToolAdvisor::adviceFor(port).risky)
-            .close('}');
+    for (const auto port : asset.ports) {
+        json.open('{').field("port", port);
+        json.field("risky", ToolAdvisor::adviceFor(port).risky);
+        const auto seen = asset.seen.find(port);
+        (seen == asset.seen.end() ? Proof{} : seen->second).write(json.key("proof"));
+        json.close('}');
+    }
     json.close(']').key("findings").open('[');
     for (const auto& finding : asset.findings) {
         json.open('{').field("name", finding.name).field("scanner", finding.scanner);
         json.field("severity", kLevels[static_cast<std::size_t>(finding.severity)]);
-        json.field("solution", finding.solution).key("cves").open('[');
+        json.field("solution", finding.solution);
+        finding.proof().write(json.key("proof"));
+        json.key("ports").open('[');
+        for (const auto port : finding.ports)
+            json.value(port);
+        json.close(']').key("cves").open('[');
         for (const auto& cve : finding.cves)
             json.value(cve);
         json.close(']').close('}');
@@ -583,14 +597,14 @@ void MonitorHub::writeAsset(Json& json, const LinkedAsset& asset) {
             .field("detailVi", problem.detailVi)
             .field("severity", kLevels[static_cast<std::size_t>(problem.severity)])
             .field("since", problem.since)
+            .field("evidence", problem.evidence)
             .close('}');
     json.close(']').key("reasons").open('[');
-    for (const auto& reason : asset.reasons)
-        json.open('{')
-            .field("points", reason.points)
-            .field("vi", reason.vi)
-            .field("en", reason.en)
-            .close('}');
+    for (const auto& reason : asset.reasons) {
+        json.open('{').field("points", reason.points).field("vi", reason.vi);
+        reason.proof.write(json.field("en", reason.en).key("proof"));
+        json.close('}');
+    }
     json.close(']').close('}');
 }
 void MonitorHub::write(Json& json, const OasmResult& more) const {

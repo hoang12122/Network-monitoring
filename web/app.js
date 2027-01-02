@@ -237,6 +237,18 @@ const copyLine = text => h('div.command', h('code', text), h('button', {
   },
 }, t('Chép', 'Copy')));
 
+// What a statement rests on: where it was read, when, and what was seen. A guess says that it is one.
+const proofLine = p => p ? h('div.proof', h('span', h('b', t('Dẫn chứng: ', 'Evidence: ')), `${p.source || t('không rõ nguồn', 'unknown source')}, ${p.at ? Charts.full(p.at * 1000) : t('không rõ thời điểm', 'time not known')}`), p.detail ? p.detail.split(' | ').map(x => h('code', x)) : null, p.guess ? h('span.guess', t('Kết luận là suy đoán, chưa kiểm tra', 'The conclusion is a guess, not tested')) : null) : null;
+const logLines = lines => lines && lines.length ? h('div.proof', h('b', t('Dẫn chứng trong nhật ký', 'Evidence in the log')), lines.map(l => h('code', `${Charts.full(l.time * 1000)}  ${l.text}`))) : h('div.proof', t('Dòng nhật ký gốc không được lưu cho cảnh báo này.', 'The original log line was not kept for this alert.'));
+const reasonList = items => h('ul.reasons', items.map(x => h('li', lang === 'vi' ? x.vi : x.en, x.points ? h('span.soft.small', ` +${x.points}`) : null, proofLine(x.proof))));
+const fold = (title, ...content) => h('details.fold', h('summary', title), h('div.stack', ...content));
+// A page that refreshes by itself keeps open what the reader opened.
+function repaint(box, ...content) {
+  const name = d => d.dataset.id || d.firstChild.textContent.replace(/\d+/g, ''), open = new Set([...box.querySelectorAll('details[open]')].map(name));
+  box.replaceChildren(...content);
+  for (const d of box.querySelectorAll('details')) d.open = open.has(name(d));
+}
+
 const dialog = document.getElementById('dialog');
 let dialogClosed = null;
 function openDialog(content, closed) {
@@ -471,15 +483,38 @@ function latencySeries(devices) {
 // --- Overview ----------------------------------------------------------------------
 
 pages.overview = root => {
-  const live = trafficView(300);
+  const live = trafficView(220);
+  let cases = [], alive = true, timer = null;
   const summary = h('div.stack'), alerts = h('div'), host = h('div'), keys = h('div.keys'), list = h('div');
   const chart = new Charts.TimeChart(host, { height: 230, floor: 5, gap: 400000, format: ms, missing: t('mất gói', 'lost'), label: t('Độ trễ của từng thiết bị', 'Latency of each device') });
-  root.append(live, h('div.wide',
-    panel(t('Độ trễ ping', 'Ping latency'), null, keys, host),
+  root.append(h('div.wide', panel(t('Cần chú ý, gấp nhất trước', 'Needs attention, most urgent first'), null, list),
     panel(t('Tình trạng thiết bị', 'Device health'), h('a.button', { href: '#devices' }, t('Xem thiết bị', 'View devices')), summary)),
-  h('div.wide', panel(t('Cần chú ý', 'Needs attention'), null, list), panel(t('Cảnh báo gần đây', 'Recent alerts'), h('a.button', { href: '#alerts' }, t('Xem tất cả', 'View all')), alerts)));
+  live, h('div.wide', panel(t('Độ trễ ping', 'Ping latency'), null, keys, host),
+    panel(t('Cảnh báo gần đây', 'Recent alerts'), h('a.button', { href: '#alerts' }, t('Xem tất cả', 'View all')), alerts)));
+  // One list for both kinds of trouble: security cases, and devices that fail their checks.
+  function paintTrouble() {
+    const devices = state.devices.filter(d => d.enabled), failing = d => ['down', 'degraded', 'error'].includes(d.health) || d.services.some(v => v.status !== 'RESPONDING');
+    const troubled = devices.filter(failing), rank = id => Object.keys(levels).indexOf(id);
+    const rows = [...cases.filter(x => x.status !== 'closed' && x.status !== 'resolved' && !(x.verdict === 'outage' && troubled.some(d => d.ip === x.address))).map(x => {
+      const proven = x.receipts.filter(r => r.proof).sort((a, b) => b.points - a.points)[0];
+      return { level: x.severity, name: nameCell({ name: x.name, ip: x.address && x.address !== x.name ? x.address : '' }), what: caseTitle(x), proof: proven && proven.proof, next: t('Mở vụ', 'Open case'), open: () => { chosenCase = x.id; location.hash = 'soc'; } };
+    }), ...troubled.map(d => {
+      const alert = state.alerts.find(a => a.active && a.ip === d.ip), closed = d.services.filter(v => v.status !== 'RESPONDING');
+      return { level: d.health === 'down' ? 'high' : 'medium', name: nameCell(d), what: healthText(d.health) + (closed.length ? t(`, cổng ${closed.map(v => v.port).join(', ')} không mở`, `, port ${closed.map(v => v.port).join(', ')} not open`) : ''),
+        proof: { source: t('Eye Horus kiểm tra', 'Checked by Eye Horus'), at: Date.parse(alert ? alert.time : d.checked) / 1000 || 0, detail: [alert ? say(alert.message) : '', ...closed.map(v => t(`cổng ${v.port}: `, `port ${v.port}: `) + say(v.status).toLowerCase()), d.loss === null ? '' : t(`mất ${digits(d.loss, 0)}% gói`, `${digits(d.loss, 0)}% loss`)].filter(Boolean).join(', ') }, next: t('Xem máy', 'View device'), open: () => openDevice(d.id) };
+    })].sort((a, b) => rank(b.level) - rank(a.level));
+    list.replaceChildren(rows.length ? table([t('Mức', 'Level'), t('Máy', 'Device'), t('Vấn đề', 'Problem'), ''], rows.slice(0, 8).map(x => [levelBadge(x.level), x.name, h('div', h('div', x.what), proofLine(x.proof)), h('button', { onclick: x.open }, x.next)]))
+      : empty(devices.some(d => d.health === 'online') ? t('Chưa thấy vấn đề nào: mọi máy đang giám sát đều trả lời, và không có vụ việc đang mở.', 'No problem seen: every monitored device answers, and no case is open.') : t('Chưa có kết quả kiểm tra.', 'No check results yet.')),
+      rows.length > 8 ? h('p.soft', t(`Và ${rows.length - 8} mục khác ở trang `, `And ${rows.length - 8} more on the page `), h('a', { href: guest ? '#devices' : '#flow' }, guest ? names().devices : names().flow)) : '');
+  }
+  async function follow() {
+    clearTimeout(timer);
+    await read('soc').then(r => { cases = r.cases; if (alive) paintTrouble(); }).catch(() => {});
+    if (alive) timer = setTimeout(follow, 15000);
+  }
+  if (!guest) follow();
   return {
-    leave() { live.leave(); chart.destroy(); },
+    leave() { alive = false; clearTimeout(timer); live.leave(); chart.destroy(); },
     state() {
       const devices = state.devices.filter(d => d.enabled);
       const drawn = devices.slice(0, 6);
@@ -491,9 +526,7 @@ pages.overview = root => {
       const split = h('div.split', { role: 'img', 'aria-label': groups.map(g => `${healthText(g[0])}: ${g[1]}`).join(', ') }, groups.map(g => { const part = h('i', { color: colors[healths[g[0]][0]] }); part.style.flex = g[1]; return part; }));
       summary.replaceChildren(...(state.devices.length ? [split, h('ul.list', groups.map(g => h('li', healthBadge(g[0]), h('b', String(g[1])))),
         h('li', h('span.soft', t('Độ trễ trung bình', 'Mean latency')), h('b', ms(state.meanRtt))))] : [empty(t('Chưa có thiết bị nào. ', 'No devices yet. '), h('a', { href: '#devices' }, t('Thêm hoặc quét mạng', 'Add one or scan the network')))]));
-      const troubled = devices.filter(d => ['down', 'degraded', 'error'].includes(d.health) || d.services.some(v => v.status !== 'RESPONDING'));
-      list.replaceChildren(troubled.length ? table([t('Thiết bị', 'Device'), t('Trạng thái', 'State'), t('Cổng', 'Ports'), { num: t('Mất gói', 'Loss') }], troubled.slice(0, 8).map(d => [nameCell(d), healthBadge(d.health), h('div.chips', d.services.map(serviceChip)), d.loss === null ? '–' : digits(d.loss, 0) + '%']), i => ({ class: 'open', onclick: () => openDevice(troubled[i].id) }))
-        : empty(devices.some(d => d.health === 'online') ? t('Mọi thiết bị đang giám sát đều trả lời bình thường.', 'Every monitored device answers normally.') : t('Chưa có kết quả kiểm tra.', 'No check results yet.')));
+      paintTrouble();
       const recent = state.alerts.slice(0, 6);
       alerts.replaceChildren(recent.length ? h('ul.list', recent.map(a => h('li', h('span', h(`span.state.${a.active ? 'bad' : 'good'}`, mark(a.active ? 'bad' : 'good'), deviceName(a.ip)), h('div.soft.small', say(a.message))), h('span.soft.small', when(a.time))))) : empty(t('Không có cảnh báo.', 'No alerts.')));
     },
@@ -750,16 +783,16 @@ function openAsset(asset, assets, done) {
   const add = h('button', { onclick: () => doing(add, async () => { await act('device', { name: assetName(asset), ip: asset.address, ports: asset.ports.map(p => p.port).slice(0, 100).join(','), notes: '', enabled: 1 }); dialog.close(); toast(t('Đã thêm vào danh sách giám sát.', 'Now monitored by Eye Horus.')); done(); }) }, t('Đưa vào giám sát', 'Monitor it'));
   openDialog(h('div.stack',
     h('div.head', h('h2', assetName(asset)), assetState(asset.state), h('span', t('Rủi ro', 'Risk'), ' ', h('b', String(asset.risk)), ' ', levelBadge(asset.level))),
-    asset.reasons.length ? h('ul.reasons', asset.reasons.map(r => h('li', lang === 'vi' ? r.vi : r.en, r.points ? h('span.soft.small', ` +${r.points}`) : null))) : h('p.soft', t('Chưa có gì đáng lo.', 'Nothing to worry about.')),
+    asset.reasons.length ? reasonList(asset.reasons) : h('p.soft', t('Chưa thấy vấn đề nào trong những gì đã đọc được.', 'No problem in what was read.')),
     asset.cause ? h('p.note', t('Nguyên nhân gốc: ', 'Root cause: '), go(asset.cause)) : null,
     h('dl.facts.plain', fact('IPv4', asset.address), fact('MAC', asset.mac), fact(t('Hãng', 'Vendor'), asset.vendor), fact(t('Loại', 'Type'), asset.group),
       fact(t('Nối qua', 'Connected through'), asset.upstream ? go(asset.upstream) : ''),
       Object.entries(asset.metrics).map(([name, v]) => fact({ cpu: 'CPU', memory: 'RAM', disk: t('Ổ đĩa', 'Disk') }[name] || name, digits(v, 0) + '%'))),
     h('div.chips', Object.entries(asset.views).map(([id, v]) => h(`span.chip.${assetStates[v][0]}`, mark(assetStates[v][0]), sourceName(id))), asset.missing.map(id => h('span.chip', t('Chưa có trong ', 'Not in ') + sourceName(id)))),
     asset.affected.length ? h('p', t('Kéo theo: ', 'Cut off behind it: '), asset.affected.map((id, i) => [i ? ', ' : '', go(id)])) : null,
-    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), h('span', lang === 'vi' && p.textVi ? p.textVi : say(p.text), p.detail ? h('span.soft.small.more', lang === 'vi' ? p.detailVi || p.detail : p.detail) : null), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
-    asset.findings.length ? [h('h3', t('Lỗ hổng', 'Weaknesses')), table([t('Mức', 'Level'), t('Tên', 'Name'), 'CVE', t('Cách sửa', 'Fix')], asset.findings.slice(0, 50).map(f => [levelBadge(f.severity), f.name, f.cves.join(', ') || '–', f.solution || '–']))] : null,
-    asset.ports.length ? h('div.chips', h('span.soft', t('Cổng mở:', 'Open ports:')), asset.ports.map(p => h(`span.chip.${p.risky ? 'warn' : 'idle'}`, mark(p.risky ? 'warn' : 'idle'), String(p.port)))) : null,
+    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), h('span', lang === 'vi' && p.textVi ? p.textVi : say(p.text), p.detail ? h('span.soft.small.more', lang === 'vi' ? p.detailVi || p.detail : p.detail) : null, p.evidence ? h('div.proof', p.evidence.split(' | ').map(x => h('code', x))) : null), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
+    asset.findings.length ? [h('h3', t('Lỗ hổng và dịch vụ tìm thấy', 'Weaknesses and services found')), table([t('Mức', 'Level'), t('Lỗ hổng', 'Weakness'), t('Cổng', 'Port'), t('Cách sửa', 'Fix')], asset.findings.slice(0, 50).map(f => [levelBadge(f.severity), h('div', h('div', f.name, f.cves.length ? h('span.soft.small', ' ' + f.cves.join(', ')) : null), proofLine(f.proof)), f.ports.join(', ') || '–', f.solution || '–']))] : null,
+    asset.ports.length ? h('div.chips', h('span.soft', t('Cổng mở:', 'Open ports:')), asset.ports.map(p => h(`span.chip.${p.risky ? 'warn' : 'idle'}`, { title: p.proof ? [p.proof.source, p.proof.at ? Charts.full(p.proof.at * 1000) : '', p.proof.detail].filter(Boolean).join(', ') : '' }, mark(p.risky ? 'warn' : 'idle'), String(p.port)))) : null,
     h('details', h('summary', t('Thông tin tài sản', 'Asset details')), h('div.inside', h('div.pair', h('label.field', t('Người phụ trách', 'Owner'), owner), h('label.field', t('Vị trí', 'Location'), place), h('label.field', t('Vai trò', 'Role'), role), h('label.field', t('Mức quan trọng', 'Importance'), importance)), h('div.actions', keepNote))),
     steps,
     h('div.actions.end', asset.address && !asset.managed && !asset.self ? add : null, asset.address ? scan : null, asset.address ? investigate : null, h('button', { onclick: () => dialog.close() }, t('Đóng', 'Close')))));
@@ -774,7 +807,7 @@ const scanAsset = (button, address, done) => confirmThen(t(`Quét lỗ hổng c�
 
 pages.flow = root => {
   let data = null, only = 'all', alive = true, timer = null;
-  const stages = h('ol.stages'), filter = h('div'), list = h('div');
+  const stages = h('ol.stages'), filter = h('div'), list = h('div'), broken = h('div'), about = h('span');
   const marks = { on: ['good', t('đang dùng', 'in use')], off: ['idle', t('chưa bật', 'off')], failing: ['bad', t('đang lỗi', 'failing')] };
   const next = task => {
     const button = (text, run, main) => { const b = h('button' + (main ? '.main' : ''), { onclick: () => run(b) }, text); return b; };
@@ -784,19 +817,21 @@ pages.flow = root => {
     return button(t('Xem cách sửa', 'How to fix'), b => doing(b, async () => { const hub = await read('hub'), asset = hub.assets.find(a => a.id === task.asset); if (asset) openAsset(asset, hub.assets, load); }));
   };
   function paint() {
-    stages.replaceChildren(...data.stages.map((x, i) => h('li.panel', h('div.stage', h('span.soft.small', String(i + 1)), h('b', words(x))),
-      h('p.small', x.waiting ? h('b', t(`${x.waiting} việc đang chờ`, `${x.waiting} waiting`)) : h('span.soft', t('Không có việc chờ', 'Nothing waiting'))),
+    stages.replaceChildren(...data.stages.map((x, i) => h('li', h('b', `${i + 1}. ${words(x)}`), x.waiting ? t(`, ${x.waiting} việc chờ`, `, ${x.waiting} waiting`) : '',
       h('ul', x.parts.map(p => h('li', h(`span.state.${marks[p.state][0]}`, { title: marks[p.state][1] }, mark(marks[p.state][0])), h('a', { href: '#' + p.page }, words(p)), p.state === 'on' ? null : h('span.soft.small', ' ' + marks[p.state][1])))))));
+    const parts = data.stages.flatMap(x => x.parts), failing = parts.filter(p => p.state === 'failing');
+    about.textContent = t(`Phần nào đang chạy: ${parts.filter(p => p.state === 'on').length} trong ${parts.length}`, `What is running: ${parts.filter(p => p.state === 'on').length} of ${parts.length}`);
+    broken.replaceChildren(...(failing.length ? [h('p.note.bad', t('Đang lỗi, nên danh sách có thể thiếu: ', 'Failing, so the list may miss something: '), failing.map((p, i) => [i ? ', ' : '', h('a', { href: '#' + p.page }, words(p))]))] : []));
     const count = id => data.tasks.filter(x => x.stage === id).length;
     filter.replaceChildren(segments([['all', `${t('Tất cả', 'All')} ${data.tasks.length}`], ...data.stages.filter(x => count(x.id)).map(x => [x.id, `${words(x)} ${count(x.id)}`])], only, v => { only = v; paint(); }, t('Lọc', 'Filter')));
     const rows = data.tasks.filter(x => only === 'all' || x.stage === only), stage = id => data.stages.find(x => x.id === id);
-    list.replaceChildren(rows.length ? table([t('Mức', 'Level'), t('Thiết bị', 'Device'), t('Nhóm', 'Function'), t('Bước tiếp theo', 'Next step'), ''],
-      rows.slice(0, 200).map(x => [levelBadge(x.severity), h('span', h('span.name', x.name), x.address && x.address !== x.name ? h('span.soft.small', x.address) : null), words(stage(x.stage)), h('span.wrap', words(x)), next(x)])) : empty(t('Không có việc nào cần làm.', 'Nothing to do.')));
+    list.replaceChildren(rows.length ? table([t('Mức', 'Level'), t('Máy', 'Device'), t('Vấn đề và việc cần làm', 'Problem and what to do'), t('Nhóm', 'Function'), ''],
+      rows.slice(0, 200).map(x => [levelBadge(x.severity), h('span', h('span.name', x.name), x.address && x.address !== x.name ? h('span.soft.small', x.address) : null), h('div', h('div', words(x)), proofLine(x.proof)), words(stage(x.stage)), next(x)])) : empty(t('Không có việc nào cần làm.', 'Nothing to do.')));
   }
   async function load() { const r = await read('flow'); if (!alive) return; data = r; if (only !== 'all' && !data.tasks.some(x => x.stage === only)) only = 'all'; paint(); }
   async function follow() { clearTimeout(timer); if (!dialog.open) await load().catch(() => {}); if (alive) timer = setTimeout(follow, 15000); }
-  root.append(h('div.head', h('h1', t('Quy trình', 'Workflow'))), h('p.soft', t('Mọi nguồn được gộp vào một danh mục thiết bị, rồi đi qua năm nhóm theo thứ tự. Eye Horus tự đọc và phân loại; quét, chặn hay sửa là do bạn bấm.', 'Every source goes into one inventory of devices and then through five functions in order. Eye Horus reads and sorts by itself; scanning, blocking and fixing wait for you.')),
-    stages, panel(t('Việc cần làm tiếp, gấp nhất trước', 'What to do next, most urgent first'), null, filter, list));
+  root.append(h('div.head', h('h1', t('Quy trình', 'Workflow'))), broken, panel(t('Việc cần làm tiếp, gấp nhất trước', 'What to do next, most urgent first'), null, filter, list),
+    panel(null, null, h('details.fold', h('summary', about), stages)));
   doing(null, load).then(() => { timer = setTimeout(follow, 15000); });
   return { leave() { alive = false; clearTimeout(timer); } };
 };
@@ -807,11 +842,14 @@ const caseStates = { new: ['bad', 'Mới', 'New'], investigating: ['warn', 'Đan
 const caseVerdicts = { attack: ['bad', 'Nhiều khả năng là tấn công', 'Most likely an attack'], unsure: ['warn', 'Cần người xem', 'A person has to look'], weak: ['idle', 'Dấu hiệu yếu', 'Weak signs'], outage: ['idle', 'Sự cố vận hành', 'Outage'] };
 const stateBadge = ([kind, vi, en]) => h(`span.state.${kind}`, mark(kind), t(vi, en));
 const saveText = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+// What a case is about, in one line: its worst alert, security first.
+const caseTitle = x => { const first = x.alerts.slice().sort((a, b) => b.security - a.security || Object.keys(levels).indexOf(b.severity) - Object.keys(levels).indexOf(a.severity))[0]; return first ? words(first) : x.name; };
 pages.soc = root => {
   const at = seconds => Charts.full(seconds * 1000);
   let data = null, only = 'open', alive = true, timer = null, shownCase = '', writing = false;
+  const shownPhases = new Map();
   const body = h('div.stack');
-  const title = x => { const first = x.alerts.slice().sort((a, b) => b.security - a.security || Object.keys(levels).indexOf(b.severity) - Object.keys(levels).indexOf(a.severity))[0]; return first ? words(first) : x.name; };
+  const title = caseTitle;
   const device = x => h('span', h('span.name', x.name), x.address && x.address !== x.name ? h('span.soft.small', x.address) : null);
   const change = (button, path, values) => doing(button, async () => { await act('soc/' + path, values); await load(true); });
   function paintList() {
@@ -842,20 +880,30 @@ pages.soc = root => {
       panel(`${x.id}: ${title(x)}`, h('div.actions', x.next.map(move), report),
         h('div.head.facts-row', h('b', x.name), x.address && x.address !== x.name ? h('span.soft.small', x.address) : null, levelBadge(x.severity), stateBadge(caseStates[x.status]), h('span.soft.small', t(`Mở lúc ${at(x.opened)}`, `Opened ${at(x.opened)}`))),
         h('h3', t('Nhận định: ', 'Verdict: '), stateBadge(caseVerdicts[x.verdict]), x.verdict === 'outage' ? null : ` ${x.confidence}/100`),
-        h('ul.reasons', x.receipts.map(r => h('li', words(r), r.points ? h('span.soft.small', ` +${r.points}`) : null))),
-        h('p.soft.small', t('Từ 60 điểm: nhiều khả năng là tấn công. Từ 25: cần người xem. Điểm cộng từ các bằng chứng trên, không do AI chấm.', 'From 60 points: most likely an attack. From 25: a person has to look. The points come from the evidence above, not from an AI.')),
-        x.techniques.length ? [h('h3', t('Các bước tấn công (MITRE ATT&CK)', 'Steps of the attack (MITRE ATT&CK)')), h('div.chips', x.techniques.map(y => h('span.chip', `${y.id} ${y.name}`, words(y) ? h('span.soft', ` · ${words(y)}`) : null)))] : null),
-      panel(t('Cảnh báo đã gộp', 'Joined alerts'), null, table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since'), t('Còn không', 'Still open')], x.alerts.map(a => [sourceName(a.source), levelBadge(a.severity), h('span.wrap', words(a)), at(a.since), a.active ? t('Còn', 'Yes') : t('Đã hết', 'Ended')]))),
+        reasonList(x.receipts),
+        fold(t('Cách tính điểm', 'How it is scored') + (x.techniques.length ? t(' và bước tấn công (MITRE ATT&CK)', ' and steps of the attack (MITRE ATT&CK)') : ''), h('p.soft', t('Điểm là tổng các số + ở trên, không do AI chấm. Từ 60: nhiều khả năng là tấn công. Từ 25: cần người xem.', 'The score is the sum of the + numbers above, not from an AI. From 60: most likely an attack. From 25: a person has to look.')),
+          x.techniques.length ? h('div.chips', x.techniques.map(y => h('span.chip', `${y.id} ${y.name}`, words(y) ? h('span.soft', ` · ${words(y)}`) : null))) : null)),
       panel(t('Việc cần làm, bạn là người chạy', 'What to do; you run it'), x.address ? (b => (b.onclick = () => scanAsset(b, x.address, () => load(true)), b))(h('button', t('Quét lỗ hổng', 'Scan for weaknesses'))) : null, steps),
-      panel(t('Ý kiến của AI', 'Opinion of the AI'), ai, x.opinion ? h('p.wrap.pre', x.opinion) : h('p.soft', t('AI chỉ nhận bằng chứng ở trên, không nhận địa chỉ hay tên máy. Eye Horus kiểm tra lại và chỉ ra chi tiết AI tự nghĩ ra.', 'The AI gets the evidence above, without addresses or device names. Eye Horus checks the answer and points out details the AI made up.')),
+      panel(t('Cảnh báo đã gộp', 'Joined alerts'), null, table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since'), t('Còn không', 'Still open')], x.alerts.map(a => [sourceName(a.source), levelBadge(a.severity), h('div', h('span.wrap', words(a)), a.evidence ? h('div.proof', a.evidence.split(' | ').map(x => h('code', x))) : null), at(a.since), a.active ? t('Còn', 'Yes') : t('Đã hết', 'Ended')]))),
+      panel(t('Ý kiến của AI', 'Opinion of the AI'), ai, x.opinion ? h('p.wrap.pre', x.opinion) : h('p.soft', t('AI chỉ nhận các câu nhận định ở trên, không nhận dòng nhật ký, địa chỉ hay tên máy. Eye Horus kiểm tra lại và chỉ ra chi tiết AI tự nghĩ ra.', 'The AI gets only the statements above, without log lines, addresses or device names. Eye Horus checks the answer and points out details the AI made up.')),
         x.doubts.length ? h('p.note.bad', t('Không có trong bằng chứng, đừng tin ngay: ', 'Not in the evidence, do not rely on it: ') + x.doubts.join(', ')) : null),
       panel(t('Diễn biến', 'History'), null, h('div.form', h('div.grow', note), keep), h('ul.history', x.history.slice().reverse().map(e => h('li', h('span.soft.small', at(e.time)), h('b', who[e.who] || e.who), h('span.wrap', words(e)))))));
     if (!x.address) steps.replaceChildren(h('p.soft', t('Chưa biết địa chỉ của máy này nên chưa có bước cụ thể.', 'The address of this device is not known, so there are no exact steps yet.')));
-    else read('advisor', { trace: x.address }).then(r => steps.replaceChildren(h('ol.steps', r.case.steps.map(s => {
-      const state = x.steps[s.textEn], set = value => event => change(event.target, 'step', { id: x.id, vi: s.textVi, en: s.textEn, state: value });
-      return h(`li${state ? '.over' : ''}`, h('b', lang === 'vi' ? s.phaseVi : s.phaseEn), ': ', lang === 'vi' ? s.textVi : s.textEn, s.command && !state ? copyLine(s.command) : null, s.undo && !state ? [h('span.soft.small', t('Hoàn tác:', 'Undo:')), copyLine(s.undo)] : null,
-        h('div.actions', state ? [h('span.soft.small', state === 'done' ? t('Đã làm', 'Done') : t('Bỏ qua', 'Skipped')), h('button.link', { onclick: set('') }, t('Làm lại', 'Undo'))] : [h('button', { onclick: set('done') }, t('Đã làm', 'Done')), h('button', { onclick: set('skipped') }, t('Bỏ qua', 'Skip'))]));
-    })))).catch(e => steps.replaceChildren(h('p.error', say(e.message))));
+    else read('advisor', { trace: x.address }).then(r => {
+      const phases = [], view = s => {
+        const state = x.steps[s.textEn], set = value => event => change(event.target, 'step', { id: x.id, vi: s.textVi, en: s.textEn, state: value });
+        return h(`li${state ? '.over' : ''}`, lang === 'vi' ? s.textVi : s.textEn, s.command && !state ? copyLine(s.command) : null, s.undo && !state ? [h('span.soft.small', t('Hoàn tác:', 'Undo:')), copyLine(s.undo)] : null,
+          h('div.actions', state ? [h('span.soft.small', state === 'done' ? t('Đã làm', 'Done') : t('Bỏ qua', 'Skipped')), h('button.link', { onclick: set('') }, t('Làm lại', 'Undo'))] : [h('button', { onclick: set('done') }, t('Đã làm', 'Done')), h('button', { onclick: set('skipped') }, t('Bỏ qua', 'Skip'))]));
+      };
+      for (const s of r.case.steps) { if (!phases.length || phases[phases.length - 1].vi !== s.phaseVi) phases.push({ vi: s.phaseVi, en: s.phaseEn, steps: [] }); phases[phases.length - 1].steps.push(s); }
+      const left = p => p.steps.filter(s => !x.steps[s.textEn]).length, now = phases.find(left);
+      steps.replaceChildren(...phases.map((p, n) => {
+        const id = x.id + p.vi, node = fold(`${n + 1}. ${words(p)} ` + (left(p) ? t(`(còn ${left(p)} việc)`, `(${left(p)} left)`) : t('(xong)', '(done)')), h('ol.steps', p.steps.map(view)));
+        node.open = shownPhases.has(id) ? shownPhases.get(id) : p === now;
+        node.firstChild.addEventListener('click', () => shownPhases.set(id, !node.open));
+        return node;
+      }));
+    }).catch(e => steps.replaceChildren(h('p.error', say(e.message))));
   }
   function paint() { const x = data.cases.find(y => y.id === chosenCase); shownCase = x ? JSON.stringify(x) : ''; if (x) paintCase(x); else paintList(); }
   async function load(force) {
@@ -867,14 +915,14 @@ pages.soc = root => {
     if (force || !x || (!writing && JSON.stringify(x) !== shownCase)) paint();
   }
   async function follow() { clearTimeout(timer); if (!dialog.open) await load().catch(() => {}); if (alive) timer = setTimeout(follow, 15000); }
-  root.append(h('div.head', h('h1', t('Vụ việc', 'Cases'))), h('p.soft', t('Cảnh báo của mọi nguồn về cùng một máy được gộp thành một vụ, được phân loại theo bằng chứng và theo dõi tới khi xử lý xong.', 'Alerts of every source about one device become one case, judged by its evidence and followed until it is solved.')), body);
+  root.append(h('div.head', h('h1', t('Vụ việc', 'Cases'))), body);
   doing(null, load).then(() => { timer = setTimeout(follow, 15000); });
   return { leave() { alive = false; chosenCase = ''; clearTimeout(timer); } };
 };
 
 pages.hub = root => {
   let data = null, only = 'all', search = '', alive = true, timer = null;
-  const systems = h('div.cols'), list = h('div'), total = h('div'), extra = h('div.stack');
+  const systems = h('div.stack'), linked = h('span'), list = h('div'), total = h('div'), extra = h('div.stack');
   const find = h('input', { type: 'search', placeholder: t('Tìm tên, địa chỉ, CVE', 'Find a name, address, CVE'), 'aria-label': t('Tìm', 'Find'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
   const again = h('button', { onclick: () => doing(again, async () => { await act('hub/refresh'); await load(); }) }, t('Đọc lại ngay', 'Read again'));
   const filter = h('div');
@@ -888,25 +936,26 @@ pages.hub = root => {
     const count = id => data.assets.filter(shown[id]).length;
     filter.replaceChildren(segments([['all', `${t('Tất cả', 'All')} ${count('all')}`], ['risk', `${t('Rủi ro', 'At risk')} ${count('risk')}`], ['down', `${t('Hỏng trước', 'Root faults')} ${count('down')}`], ['unknown', `${t('Máy lạ', 'Unlisted')} ${count('unknown')}`], ['gap', `${t('Thiếu giám sát', 'Not covered')} ${count('gap')}`]], only, v => { only = v; paint(); }, t('Lọc', 'Filter')));
     const rows = data.assets.filter(shown[only]).filter(a => !search || [a.name, a.address, a.mac, a.vendor, a.owner, a.role, ...a.findings.flatMap(f => [f.name, ...f.cves]), ...a.problems.map(p => p.text)].join(' ').toLowerCase().includes(search));
-    list.replaceChildren(rows.length ? table([{ num: t('Rủi ro', 'Risk') }, t('Thiết bị', 'Device'), t('Trạng thái', 'State'), t('Vì sao', 'Why'), { num: t('Lỗ hổng', 'Weaknesses') }, { num: t('Cảnh báo', 'Alerts') }, t('Biết từ', 'Known from')],
-      rows.slice(0, 300).map(a => [h('b', String(a.risk)), h('span', h('span.name', assetName(a)), h('span.soft.small', a.address)), assetState(a.state), h('span.small', a.reasons.length ? (lang === 'vi' ? a.reasons[0].vi : a.reasons[0].en) + (a.reasons.length > 1 ? t(` (và ${a.reasons.length - 1} lý do nữa)`, ` (and ${a.reasons.length - 1} more)`) : '') : '–'), String(a.findings.length), String(a.problems.length), h('div.chips', a.sources.map(s => h('span.chip', sourceName(s))))]),
+    list.replaceChildren(rows.length ? table([t('Rủi ro', 'Risk'), t('Máy', 'Device'), t('Trạng thái', 'State'), t('Vì sao', 'Why'), { num: t('Lỗ hổng', 'Weaknesses') }, { num: t('Cảnh báo', 'Alerts') }, t('Biết từ', 'Known from')],
+      rows.slice(0, 300).map(a => [h('span.risk', h('b', String(a.risk)), ' ', levelBadge(a.level)), h('span', h('span.name', assetName(a)), a.address === assetName(a) ? null : h('span.soft.small', a.address)), assetState(a.state), a.reasons.length ? h('div', words(a.reasons[0]), a.reasons.length > 1 ? h('span.soft.small', t(` và ${a.reasons.length - 1} lý do nữa`, ` and ${a.reasons.length - 1} more`)) : null, proofLine(a.reasons[0].proof)) : '–', String(a.findings.filter(f => f.severity !== 'info').length), String(a.problems.length), h('div.chips', a.sources.map(s => h('span.chip', sourceName(s))))]),
       i => ({ class: 'open', onclick: () => openAsset(rows[i], data.assets, load) })) : empty(t('Không có thiết bị nào khớp.', 'No device matches.')));
   }
   function paintSystems() {
     systems.replaceChildren(...data.systems.map(x => {
       const r = x.reading, state = !x.connected ? ['idle', t('Chưa nối', 'Not connected')] : !r ? ['idle', t('Đang đọc…', 'Reading…')] : r.error ? ['bad', say(r.error)] : ['good', x.id === 'elastic' ? t(`${r.problems} cảnh báo trong 24 giờ`, `${r.problems} alerts in 24 hours`) : x.id === 'aisoc' ? t(`${r.problems} cảnh báo và vụ việc đang mở`, `${r.problems} open alerts and cases`) : t(`${r.hosts} thiết bị, ${r.problems} cảnh báo`, `${r.hosts} devices, ${r.problems} alerts`)];
-      return panel(x.title, h('div.actions', x.id === 'aisoc' && x.connected ? h('button', { onclick: () => sendToAisoc(load) }, t('Gửi cảnh báo', 'Send alerts')) : null, h('button', { onclick: () => connectSystem(x, load), disabled: !data.built }, x.connected ? t('Sửa', 'Edit') : t('Nối', 'Connect')), x.connected ? h('button.risk', { onclick: () => confirmThen(t(`Ngắt ${x.title} và xóa khóa đã lưu?`, `Disconnect ${x.title} and delete its stored key?`), () => doing(null, async () => { await act('hub/disconnect', { system: x.id }); await load(); }), t('Ngắt', 'Disconnect')) }, t('Ngắt', 'Disconnect')) : null),
-        h('p.soft', lang === 'vi' ? x.roleVi : x.roleEn), h(`span.state.${state[0]}`, mark(state[0]), h('span.wrap', state[1])));
+      return h('div.linked', h('b', x.title), h(`span.state.${state[0]}`, mark(state[0]), h('span.wrap', state[1])), h('span.soft.small', lang === 'vi' ? x.roleVi : x.roleEn), h('div.actions', x.id === 'aisoc' && x.connected ? h('button', { onclick: () => sendToAisoc(load) }, t('Gửi cảnh báo', 'Send alerts')) : null, h('button', { onclick: () => connectSystem(x, load), disabled: !data.built }, x.connected ? t('Sửa', 'Edit') : t('Nối', 'Connect')), x.connected ? h('button.risk', { onclick: () => confirmThen(t(`Ngắt ${x.title} và xóa khóa đã lưu?`, `Disconnect ${x.title} and delete its stored key?`), () => doing(null, async () => { await act('hub/disconnect', { system: x.id }); await load(); }), t('Ngắt', 'Disconnect')) }, t('Ngắt', 'Disconnect')) : null));
     }));
+    const joined = data.systems.filter(x => x.connected), failed = joined.filter(x => x.reading && x.reading.error);
+    linked.textContent = t(`Hệ thống đã nối: ${joined.length} trong ${data.systems.length}`, `Connected systems: ${joined.length} of ${data.systems.length}`);
     const on = h('input', { type: 'checkbox', checked: data.metrics, onchange: () => doing(on, async () => { await act('hub/metrics', { on: on.checked ? 1 : 0 }); }).then(load) });
-    extra.replaceChildren(...(data.built ? [] : [h('p.note.bad', t('Bản này được build khi máy chưa có libcurl nên chưa nối được hệ nào. Cài libcurl4-openssl-dev rồi build lại.', 'This build has no libcurl, so it cannot connect. Install libcurl4-openssl-dev and build again.'))]));
+    extra.replaceChildren(...failed.map(x => h('p.note.bad', t(`Không đọc được ${x.title}, nên danh sách dưới đây có thể thiếu: `, `${x.title} cannot be read, so the list below may miss something: `), say(x.reading.error))), ...(data.built ? [] : [h('p.note.bad', t('Bản này được build khi máy chưa có libcurl nên chưa nối được hệ nào. Cài libcurl4-openssl-dev rồi build lại.', 'This build has no libcurl, so it cannot connect. Install libcurl4-openssl-dev and build again.'))]));
     total.replaceChildren(h('label.tick', on, t('Cho Prometheus, Zabbix và Checkmk đọc số liệu của Eye Horus', 'Let Prometheus, Zabbix and Checkmk read the metrics of Eye Horus')), data.metrics ? copyLine(data.metricsUrl) : '', data.metricsProblem ? h('p.error', data.metricsProblem) : '');
   }
   async function load() { const r = await read('hub'); if (!alive) return; data = r; paintSystems(); paint(); }
   async function follow() { clearTimeout(timer); if (!dialog.open) await load().catch(() => {}); if (alive) timer = setTimeout(follow, 20000); }
-  root.append(h('div.head', h('h1', t('Liên kết', 'Linked view')), again), extra, systems,
-    panel(t('Mọi thiết bị, nguy cơ cao trước', 'Every device, highest risk first'), h('a.button', { href: '/api/export?name=assets', download: '' }, t('Tải danh mục CSV', 'Download inventory CSV')), h('div.form', filter, h('div.grow', find)), list),
-    panel(t('Chia sẻ số liệu', 'Share metrics'), null, total));
+  root.append(h('div.head', h('h1', t('Liên kết', 'Linked view')), again, h('a.button', { href: '/api/export?name=assets', download: '' }, t('Tải danh mục CSV', 'Download inventory CSV'))), extra,
+    panel(t('Mọi máy, rủi ro cao trước', 'Every device, highest risk first'), null, h('div.form', filter, h('div.grow', find)), list),
+    panel(null, null, h('details.fold', h('summary', linked), systems), fold(t('Chia sẻ số liệu', 'Share metrics'), total)));
   doing(null, load).then(() => { timer = setTimeout(follow, 5000); });
   return { leave() { alive = false; clearTimeout(timer); } };
 };
@@ -919,15 +968,9 @@ pages.siem = root => {
   const kinds = { failed: ['warn', t('Sai mật khẩu', 'Failed login')], login: ['good', t('Đăng nhập', 'Login')], blocked: ['idle', t('Bị tường lửa chặn', 'Blocked')], intrusion: ['bad', t('IDS báo', 'IDS alert')], sudo: ['warn', t('Sai quyền quản trị', 'Failed sudo')], account: ['warn', t('Tài khoản mới', 'New account')], web: ['warn', t('Yêu cầu web đáng ngờ', 'Suspicious web request')], ai: ['idle', t('Gọi dịch vụ AI', 'AI service call')], upload: ['idle', t('Gửi ra internet', 'Sent to the internet')] };
   const ruleNames = { bruteforce: t('Dò mật khẩu (lần sai trong 5 phút)', 'Password guessing (failures in 5 minutes)'), slowguess: t('Dò mật khẩu chậm (lần sai trong 1 giờ)', 'Slow guessing (failures in 1 hour)'), spray: t('Một nguồn thử nhiều máy (số máy)', 'One source, several devices (devices)'), portscan: t('Dò cổng (cổng trong 1 phút)', 'Port scan (ports in 1 minute)'), slowscan: t('Dò cổng chậm (cổng trong 1 giờ)', 'Slow port scan (ports in 1 hour)'), webscan: t('Dò trang web (yêu cầu trong 1 phút)', 'Web scan (requests in 1 minute)'), techniques: t('Nhiều kiểu tấn công (số kiểu)', 'Several attacks (kinds)'), automated: t('Tốc độ máy (thao tác trong 1 phút)', 'Machine speed (actions in 1 minute)'), ai: t('Gọi dịch vụ AI (lần trong 10 phút)', 'AI service calls (in 10 minutes)'), egress: t('Gửi ra internet (MB trong 1 giờ)', 'Sent to the internet (MB in 1 hour)'), intrusion: t('IDS báo', 'IDS alert'), sudo: t('Sai quyền quản trị', 'Failed sudo'), account: t('Tài khoản mới', 'New account'), exposed: t('Có thể lộ tệp', 'Maybe exposed file'), login: t('Đăng nhập từ nơi lạ', 'Login from a new place'), aiservice: t('Dịch vụ AI đã dùng', 'AI service used') };
   const typing = box => box.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
-  // The page refreshes by itself; what the reader opened stays open.
-  function repaint(box, ...content) {
-    const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id || d.firstChild.textContent.replace(/\d+/g, '')));
-    box.replaceChildren(...content);
-    for (const d of box.querySelectorAll('details')) d.open = open.has(d.dataset.id || d.firstChild.textContent.replace(/\d+/g, ''));
-  }
   const ruleName = id => (ruleNames[id] || id).replace(/ \(.*/, '');
-  const learnBox = h('div.stack'), tuneBox = h('div.stack'), exceptBox = h('div.stack'), unsure = h('div');
-  const status = h('div.stack'), attacks = h('div.stack'), filter = h('div'), list = h('div'), machine = h('div.stack'), feeds = h('ul.feeds'), permits = h('div'), others = h('div.stack');
+  const learnBox = h('div.stack'), tuneBox = h('div.stack'), exceptBox = h('div.stack'), unsure = h('div'), receiving = h('span');
+  const status = h('div.stack'), attacks = h('div.stack'), filter = h('div'), list = h('div'), machine = h('div.stack'), feeds = h('ul.feeds'), permits = h('div'), others = h('div.stack'), automatic = h('div.stack');
   const find = h('input', { type: 'search', placeholder: t('Tìm máy, địa chỉ, người dùng', 'Find a device, address, user'), 'aria-label': t('Tìm', 'Find'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
   const forward = h('input', { placeholder: '192.168.1.20:514', autocomplete: 'off', spellcheck: false });
   const set = (button, on, to) => doing(button, async () => { await act('siem/set', { on: on ? 1 : 0, forward: to }); await load(); });
@@ -944,30 +987,32 @@ pages.siem = root => {
   }
   function paintState() {
     const on = h('input', { type: 'checkbox', checked: data.on, onchange: () => set(on, on.checked, data.forward).then(load) });
-    status.replaceChildren(h('label.tick', on, t('Nhận nhật ký bảo mật và tìm dấu hiệu tấn công', 'Receive security logs and look for attacks')),
-      data.problem ? h('p.error', say(data.problem)) : '',
-      data.on ? h('p.soft', (data.journal ? t('Đang đọc nhật ký của máy này. ', 'Reading the log of this computer. ') : '') + t(`Đã nhận ${data.received} dòng từ máy khác qua cổng UDP ${data.port}.`, `Received ${data.received} lines from other devices on UDP port ${data.port}.`) + (data.dropped ? t(` Đã bỏ ${data.dropped} dòng đến quá nhanh hoặc từ ngoài mạng.`, ` Dropped ${data.dropped} that came too fast or from outside.`) : '')) : h('p.soft', t('Khi bật, Eye Horus đọc nhật ký đăng nhập và tường lửa của máy này, và mở cổng UDP 5514 để nhận từ các máy trong mạng nội bộ.', 'When on, Eye Horus reads the login and firewall log of this computer, and opens UDP port 5514 for devices of the local network.')));
+    receiving.replaceChildren(h('label.tick', on, t('Nhận nhật ký', 'Receive logs')));
+    status.replaceChildren(...[data.problem ? h('p.error', say(data.problem)) : null,
+      data.on ? null : h('p.note', t('Nhận nhật ký đang tắt nên chưa thấy được tấn công nào. Khi bật, Eye Horus đọc nhật ký đăng nhập và tường lửa của máy này, và mở cổng UDP 5514 cho các máy trong mạng nội bộ.', 'The log is off, so no attack can be seen. When on, Eye Horus reads the login and firewall log of this computer, and opens UDP port 5514 for devices of the local network.')),
+      data.on && data.dropped ? h('p.soft', t(`Đã bỏ ${data.dropped} dòng đến quá nhanh hoặc từ ngoài mạng.`, `Dropped ${data.dropped} lines that came too fast or from outside.`)) : null].filter(Boolean));
     const post = (event, name, values) => doing(event.target, async () => { await act(name, values); await load(); });
     const incident = x => h('article.incident', h('div.head', levelBadge(x.severity), h('b', lang === 'vi' ? x.vi : x.en), h('span.acts', x.keys ? h('button', { title: t('Việc này là bình thường trong mạng của bạn. Chỉ báo lại khi nhiều hơn hẳn.', 'This is normal in your network. Reported again only when there is much more.'), onclick: event => confirmThen(t('Coi việc này là bình thường? Chỉ bấm khi bạn biết chắc ai làm và vì sao. Có thể xóa lại ở phần Học nền.', 'Treat this as normal? Only if you know who does it and why. You can take it back under Baseline.'), () => post(event, 'siem/normal', { id: x.id }), t('Bình thường', 'Normal')) }, t('Bình thường', 'Normal')) : '', h('button', { onclick: event => doing(event.target, async () => { await act('siem/close', { id: x.id }); await load(); }) }, t('Đã xử lý', 'Handled')), x.rule === 'ai' || x.rule === 'egress' ? h('button', { onclick: event => doing(event.target, async () => { await act('siem/allow', { rule: x.rule, address: x.address, on: 1 }); await load(); }) }, t('Cho phép', 'Allow')) : '')),
-      h('p.soft', [x.host && x.host !== x.address ? `${x.host} (${x.address})` : x.address, `${at(x.first)}${x.last !== x.first ? ' – ' + at(x.last) : ''}`].filter(Boolean).join(', ')),
-      h('p.soft', t(`Tin cậy ${x.confidence}%`, `Confidence ${x.confidence}%`) + (x.whyVi ? ': ' + (lang === 'vi' ? x.whyVi : x.whyEn) : '')), h('p', lang === 'vi' ? x.adviceVi : x.adviceEn),
+      h('p.soft', [x.host && x.host !== x.address ? `${x.host} (${x.address})` : x.address, `${at(x.first)}${x.last !== x.first ? ' – ' + at(x.last) : ''}`, t(`tin cậy ${x.confidence}%`, `confidence ${x.confidence}%`) + (x.whyVi ? ` (${lang === 'vi' ? x.whyVi : x.whyEn})` : '')].filter(Boolean).join(', ')),
+      logLines(x.lines), h('p', h('b', t('Làm gì tiếp: ', 'What to do: ')), lang === 'vi' ? x.adviceVi : x.adviceEn),
       (parts => parts.length ? h('details', { 'data-id': x.id }, h('summary', t(`${parts.length} cảnh báo khác của cùng nguồn này`, `${parts.length} more alerts about this source`)), parts.map(incident)) : '')(data.incidents.filter(o => o.parent === x.id)));
     // A strong alert is never hidden below a weak one: the weak list has whole groups only.
     const heads = data.incidents.filter(x => !x.parent), strong = x => x.sure || data.incidents.some(o => o.parent === x.id && o.sure);
     const clear = heads.filter(strong), weak = heads.filter(x => !strong(x));
-    repaint(attacks, ...(clear.length ? clear.map(incident) : [empty(t('Không có cuộc tấn công nào đang mở.', 'No open attack.'))]));
+    repaint(attacks, ...(clear.length ? clear.map(incident) : [empty(data.on ? t(`Không thấy tấn công nào trong nhật ký đã nhận (${data.journal ? 'nhật ký máy này, ' : ''}${data.received} dòng từ máy khác).`, `No attack in the logs received (${data.journal ? 'log of this computer, ' : ''}${data.received} lines from other devices).`) : t('Không có cuộc tấn công nào đang mở.', 'No open attack.'))]));
     repaint(unsure, weak.length ? h('details', h('summary', t(`${weak.length} cảnh báo ít chắc chắn`, `${weak.length} less certain alerts`)), h('div.stack', h('p.soft', t('Dưới mức tin cậy bạn chọn, nên không tính vào rủi ro, vụ việc và không gửi đi.', 'Below the confidence you chose, so they do not count as risk, make no case and are not sent on.')), weak.map(incident))) : '');
     paintBaseline(post);
     const feed = (id, name, why) => h('li', h(`span.state.${data.feeds[id] ? 'good' : 'idle'}`, mark(data.feeds[id] ? 'good' : 'idle'), name), ' ', h('span.soft.small', data.feeds[id] ? t(`Dòng gần nhất lúc ${at(data.feeds[id])}`, `Last line at ${at(data.feeds[id])}`) : why));
     feeds.replaceChildren(feed('login', t('Đăng nhập', 'Logins'), t('SSH, sudo của máy này hoặc máy gửi tới.', 'SSH and sudo of this computer or of devices that send.')), feed('firewall', t('Tường lửa', 'Firewall'), t('Cần để thấy dò cổng: sudo ufw logging on.', 'Needed to see port scans: sudo ufw logging on.')),
         feed('web', t('Máy chủ web', 'Web server'), t('Cần để thấy dò trang web và tệp bị lộ.', 'Needed to see web scans and exposed files.')), feed('dns', t('DNS hoặc proxy', 'DNS or proxy'), t('Cần để thấy máy nào gọi dịch vụ AI.', 'Needed to see which device calls AI services.')), feed('ids', 'Suricata', t('Cần để thấy khai thác lỗ hổng và dữ liệu gửi ra ngoài.', 'Needed to see exploits and data sent out.')));
     permits.replaceChildren(data.allowed.length ? h('div.stack', h('b', t('Máy được phép', 'Allowed devices')), ...data.allowed.map(key => { const [rule, address] = key.split('|'); return h('div.head', h('span', `${address}, ${rule === 'ai' ? t('dùng dịch vụ AI', 'uses AI services') : t('gửi nhiều dữ liệu ra ngoài', 'sends much data out')}`), h('button', { onclick: event => doing(event.target, async () => { await act('siem/allow', { rule, address, on: 0 }); await load(); }) }, t('Bỏ phép', 'Remove'))); })) : '');
-    if (!machine.firstChild) machine.replaceChildren(h('p.soft', t('Các công cụ tấn công tự động dùng AI, như ARTEX, không có dấu hiệu riêng. Eye Horus tìm cách chúng làm việc: quét và thử đăng nhập nhanh hơn người, đổi nhiều kiểu tấn công liên tiếp, nhiều bước nối nhau trong vài phút, và máy trong mạng gọi API của dịch vụ AI. Eye Horus chỉ báo, không tự chặn.', 'Automated attack tools that use AI, such as ARTEX, have no signature of their own. Eye Horus looks for how they work: scanning and logging in faster than people, several kinds of attack in a row, steps that follow each other within minutes, and local devices that call the API of AI services. Eye Horus only reports and blocks nothing.')),
-      h('b', t('Nhật ký đang có', 'Logs it has')), feeds,
-      h('details', h('summary', t('Cách gửi các nhật ký này tới Eye Horus', 'How to send these logs to Eye Horus')), h('div.stack',
+    if (!machine.firstChild) machine.replaceChildren(feeds, h('div.stack',
+      h('details', h('summary', t('Gửi nhật ký web, DNS và Suricata tới Eye Horus', 'Send web, DNS and Suricata logs to Eye Horus')), h('div.stack',
         h('p', t('nginx, thêm vào khối server rồi tải lại nginx:', 'nginx, add to the server block and reload nginx:')), copyLine(`access_log syslog:server=${own()}:${data.port},tag=nginx combined;`),
         h('p', t('Pi-hole hoặc dnsmasq, trên máy đó (cần rsyslog):', 'Pi-hole or dnsmasq, on that device (needs rsyslog):')), copyLine(`printf 'module(load="imfile")\\ninput(type="imfile" File="/var/log/pihole/pihole.log" Tag="dnsmasq:" Facility="local7")\\nlocal7.* @${own()}:${data.port}\\n' | sudo tee /etc/rsyslog.d/91-eye-horus-dns.conf && sudo systemctl restart rsyslog`),
         h('p', t('Suricata, trong suricata.yaml: bật eve-log với filetype: syslog và các loại alert, tls, flow, rồi để rsyslog chuyển tới Eye Horus như trên.', 'Suricata, in suricata.yaml: turn on eve-log with filetype: syslog and the types alert, tls and flow, then let rsyslog pass it on as above.')))),
+      h('details', h('summary', t('Gửi nhật ký đăng nhập từ máy khác', 'Send login logs from other devices')), others)));
+    if (!automatic.firstChild) automatic.replaceChildren(h('p.soft', t('Công cụ tấn công dùng AI, như ARTEX, không có dấu hiệu riêng. Eye Horus tìm cách chúng làm việc: nhanh hơn người, đổi nhiều kiểu tấn công liên tiếp, và máy trong mạng gọi API của dịch vụ AI. Eye Horus chỉ báo, không tự chặn.', 'Attack tools that use AI, such as ARTEX, have no signature of their own. Eye Horus looks for how they work: faster than people, several kinds of attack in a row, and local devices that call the API of AI services. Eye Horus only reports and blocks nothing.')),
       h('details', h('summary', t('Giảm thiệt hại trước khi bị tấn công', 'Limit the damage before an attack')), h('ul', ...[
         t('Bật MFA cho VPN, trang quản trị và email. Tắt đăng nhập SSH bằng mật khẩu.', 'Use MFA for the VPN, admin pages and mail. Turn off SSH passwords.'),
         t('Mỗi tài khoản và dịch vụ chỉ có quyền nó cần. Xóa tài khoản và khóa không dùng.', 'Give each account and service only the rights it needs. Remove unused accounts and keys.'),
@@ -1024,15 +1069,16 @@ pages.siem = root => {
   }
   async function load() { const r = await read('siem'); if (!alive) return; data = r; paintState(); paint(); }
   async function follow() { clearTimeout(timer); await load().catch(() => {}); if (alive) timer = setTimeout(follow, 5000); }
-  root.append(h('div.head', h('h1', t('Nhật ký bảo mật', 'Security log'))), panel(null, null, status),
-    panel(t('Cuộc tấn công đang mở', 'Open attacks'), null, attacks, unsure),
-    panel(t('Học nền', 'Baseline'), null, learnBox),
-    panel(t('Mức báo', 'Sensitivity'), null, tuneBox),
-    panel(t('Ngoại lệ', 'Exceptions'), null, exceptBox),
-    panel(t('Tấn công tự động', 'Automated attacks'), null, machine),
+  root.append(h('div.head', h('h1', t('Nhật ký bảo mật', 'Security log'))),
+    panel(t('Cuộc tấn công đang mở', 'Open attacks'), receiving, status, attacks, unsure),
     panel(t('Sự kiện', 'Events'), null, h('div.form', filter, h('div.grow', find)), list),
-    panel(t('Nhận từ máy khác', 'Receive from other devices'), null, others),
-    panel(t('Gửi cảnh báo sang SIEM khác', 'Send alerts to another SIEM'), null, h('p.soft', t('Gửi cảnh báo của Eye Horus dạng syslog tới một máy trong mạng nội bộ. Để trống là tắt.', 'Sends the alerts of Eye Horus as syslog to a device of the local network. Empty turns it off.')), h('div.form', h('label.field.grow', t('Máy chủ syslog', 'Syslog server'), forward), keep)));
+    panel(t('Cài đặt', 'Settings'), null, h('div',
+      fold(t('Nguồn nhật ký', 'Log sources'), machine),
+      fold(t('Học nền', 'Baseline'), learnBox),
+      fold(t('Mức báo', 'Sensitivity'), tuneBox),
+      fold(t('Ngoại lệ', 'Exceptions'), exceptBox),
+      fold(t('Tấn công tự động bằng AI', 'Automated attacks with AI'), automatic),
+      fold(t('Gửi cảnh báo sang SIEM khác', 'Send alerts to another SIEM'), h('p.soft', t('Gửi dạng syslog tới một máy trong mạng nội bộ. Để trống là tắt.', 'Sent as syslog to a device of the local network. Empty turns it off.')), h('div.form', h('label.field.grow', t('Máy chủ syslog', 'Syslog server'), forward), keep)))));
   doing(null, async () => { await refreshNetwork().catch(() => {}); await load(); }).then(() => { timer = setTimeout(follow, 5000); });
   return { leave() { alive = false; clearTimeout(timer); } };
 };
@@ -1070,7 +1116,7 @@ pages.ransom = root => {
     if (data.spared.length) status.textContent += ' ' + t(`Không chạm vào máy bạn đã đánh dấu: ${data.spared.join(', ')}.`, `Left alone because you marked them: ${data.spared.join(', ')}.`);
     const marked = data.hosts.filter(x => x.verdict === 'hit' || x.verdict === 'suspect'), others = data.hosts.filter(x => !marked.includes(x));
     result.replaceChildren(marked.length ? table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Sớm nhất', 'Earliest'), t('Tài khoản tạo ghi chú', 'Note written by'), t('Chi tiết', 'Details'), ''],
-      marked.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), at(x.first), x.owner || '–', details(x), clear(x)])) : empty(data.hosts.length ? t('Chưa thấy máy nào có dấu vết trong những gì đọc được.', 'No computer shows traces in what could be read.') : t('Chưa truy vết lần nào.', 'Nothing was traced yet.')),
+      marked.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), at(x.first), x.owner || '–', h('div', x.finds.length ? proofLine({ source: t('Tên file trên thư mục chia sẻ', 'File name on a share'), at: x.finds[0].time || x.checked, detail: x.finds[0].where || words(x.finds[0]) }) : null, details(x)), clear(x)])) : empty(data.hosts.length ? t('Chưa thấy máy nào có dấu vết trong những gì đọc được.', 'No computer shows traces in what could be read.') : t('Chưa truy vết lần nào.', 'Nothing was traced yet.')),
       ...(others.length ? [h('details', { 'data-id': 'others' }, h('summary', t(`${others.filter(x => x.verdict === 'unchecked').length} máy chưa kiểm tra được, ${others.filter(x => x.verdict === 'notseen').length} máy không thấy dấu hiệu`, `${others.filter(x => x.verdict === 'unchecked').length} not checked, ${others.filter(x => x.verdict === 'notseen').length} without a sign`)), h('div.inside', table([t('Máy', 'Computer'), t('Kết quả', 'Result'), t('Chi tiết', 'Details'), t('Kiểm tra lúc', 'Checked')], others.map(x => [computer(x.address), stateBadge(verdicts[x.verdict]), h('span.small.wrap', words(x)), at(x.checked)]))))] : []));
     for (const d of result.querySelectorAll('details')) d.open = open.has(d.dataset.id);
     const choices = [...new Set([...marked.map(x => x.address), ...data.plans])], wanted = chosen || (choices.length ? choices[0] : '');
@@ -1148,16 +1194,17 @@ pages.ransom = root => {
     if (data.running) timer = setTimeout(() => load().catch(() => {}), 1000);
   }
   root.append(h('h1', t('Ứng cứu và truy vết ransomware', 'Ransomware response and trace')),
+    h('p.note.bad', t('Không chạy Eye Horus trên máy bị nhiễm. Không tắt nguồn máy đó. Chưa đủ chứng cứ thì chưa dọn, chưa cài lại.', 'Do not run Eye Horus on an infected computer. Do not switch that computer off. Do not clean or reinstall before the evidence is complete.')),
+    panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
     panel(t('Quy trình ứng cứu', 'Response'), h('label', h('span.soft.small', t('Máy ', 'Computer ')), pick),
-      h('p.soft', t('Làm theo thứ tự: giữ chứng cứ trước, xử lý sau. Eye Horus chỉ hướng dẫn và ghi lại, bạn là người chạy lệnh. Đừng chạy Eye Horus trên máy bị nhiễm.', 'Work in this order: evidence first, repair later. Eye Horus guides and records, you run the commands. Do not run Eye Horus on an infected computer.')), guide),
+      h('p.soft', t('Làm theo thứ tự: giữ chứng cứ trước, xử lý sau. Eye Horus chỉ hướng dẫn và ghi lại, bạn là người chạy lệnh.', 'Work in this order: evidence first, repair later. Eye Horus guides and records, you run the commands.')), guide),
     panel(t('Can thiệp từ xa', 'From afar'), null,
       h('p.soft', t('Dùng khi không có ai tại chỗ, cho máy Windows đang chọn ở trên. Rút mạng hoặc snapshot máy ảo vẫn tốt hơn: cách này phải đăng nhập và để lại dấu vết. Dùng tài khoản Administrator của chính máy đó, đừng dùng tài khoản quản trị miền.', 'For when nobody can go there, for the Windows computer chosen above. Unplugging it or a snapshot of a virtual machine is better: this signs in and leaves traces. Use the Administrator account of that computer, not a domain administrator.')),
       remoteNote, remoteLogin, h('div.actions', remoteButtons), remoteLog),
     panel(t('Tìm trong mạng nội bộ', 'Search the local network'), null,
-      h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết của LockBit cùng các loại khác trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã. Chạy từ một máy sạch, sau khi đã cô lập máy bị nhiễm; đừng chạy trên máy bị nhiễm vì sẽ mất dấu vết.', 'Looks for ransom notes, encrypted files and traces of LockBit and others on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing. Run it on a clean computer after the infected ones are isolated, never on an infected one: that destroys traces.')),
+      h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết ransomware trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã. Chạy từ một máy sạch, sau khi đã cô lập máy bị nhiễm.', 'Looks for ransom notes, encrypted files and traces of ransomware on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing. Run it on a clean computer after the infected ones are isolated.')),
       notes, h('div.pair', h('label.field', t('Mạng hoặc IP', 'Network or addresses'), targets)), login,
       h('label.tick', thorough, t('Đọc kỹ: tối đa 15 phút mỗi máy thay vì 1 phút', 'Thorough: up to 15 minutes for each computer instead of 1')), h('div.actions', go, halt), status),
-    panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
     panel(t('Máy đã biết bị nhiễm', 'A computer you know is infected'), null, h('p.soft', t('Đánh dấu máy đã cô lập trước khi truy vết: Eye Horus sẽ không kết nối tới máy đó, để giữ nguyên chứng cứ.', 'Mark isolated computers before a trace: Eye Horus will not connect to them, so the evidence stays as it is.')), h('div.pair', h('label.field', 'IPv4', known), h('label.field', t('Ghi chú', 'Note'), remark)), h('div.actions', mark)));
   login.append(h('label.field', t('Tài khoản đọc thư mục chia sẻ (có thể bỏ trống)', 'Account that may read the shares (optional)'), user), h('label.field', t('Mật khẩu (không được lưu)', 'Password (not stored)'), password),
     h('p.soft.small', t('Đừng dùng tài khoản quản trị miền khi mạng đang bị tấn công. Hãy tạo tài khoản tạm và khóa nó khi xong.', 'Do not use a domain administrator while the network is under attack. Make a temporary account and disable it afterwards.')));
@@ -1291,10 +1338,10 @@ pages.map = root => {
     }
   }
   root.append(h('div.head', h('h1', t('Sơ đồ mạng', 'Network map')), h('button', { onclick: () => { moved = {}; store.set('map', '{}'); draw(); } }, t('Sắp xếp lại', 'Reset layout'))),
-    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Có dấu vết ransomware', 'Ransomware traces'), '#d63cff'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)')), canvas),
-    panel(t('Tự vẽ sơ đồ', 'Automatic map'), h('button.own', { onclick: () => doing(null, () => snmpAccount()) }, t('Tài khoản SNMP', 'SNMP account')), h('p.soft', t('Hỏi switch và router xem cổng nào nối với máy nào, rồi vẽ lại sơ đồ.', 'Asks switches and routers which port leads to which device, then draws the map again.')), h('div.form.own', drawVersion, auto), progress),
-    panel(t('Dây mạng vật lý', 'Physical cables'), null, h('div.form.own', h('label.field', t('Card mạng dây', 'Wired interface'), listenTo), listen, h('label.field', t('Hoặc địa chỉ switch', 'Or switch address'), switchIp), version, ask), job,
-      cables));
+    panel(null, null, canvas, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Có dấu vết ransomware', 'Ransomware traces'), '#d63cff'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)'))),
+    guest ? '' : panel(null, null, h('div', fold(t('Tự vẽ sơ đồ bằng SNMP', 'Draw the map with SNMP'), h('p.soft', t('Hỏi switch và router xem cổng nào nối với máy nào, rồi vẽ lại sơ đồ.', 'Asks switches and routers which port leads to which device, then draws the map again.')), h('div.form.own', drawVersion, auto, h('button', { onclick: () => doing(null, () => snmpAccount()) }, t('Tài khoản SNMP', 'SNMP account'))), progress),
+      fold(t('Đọc dây nối từ switch', 'Read the cables from a switch'), h('div.form.own', h('label.field', t('Card mạng dây', 'Wired interface'), listenTo), listen, h('label.field', t('Hoặc địa chỉ switch', 'Or switch address'), switchIp), version, ask), job))),
+    panel(t('Dây mạng vật lý', 'Physical cables'), null, cables));
   doing(null, async () => {
     if (guest) { await refreshNetwork(); await load(); return; }
     const list = await read('capture', { list: 1 });
@@ -1460,17 +1507,18 @@ pages.advisor = (root, shown = 'advisor') => {
   const part = (name, view) => { view.dataset.part = name; return view; };
   const body = h('div.stack');
   const side = { observe: t('Quan sát', 'Observe'), defend: t('Phòng thủ', 'Defend'), assess: t('Tìm điểm yếu', 'Assess'), exploit: t('Tấn công thử (chỉ trong lab)', 'Exploit (lab only)') };
-  root.append(h('div.head', h('h1', names()[shown])), h('p.note', t('Chỉ dùng trên hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử bằng văn bản. Trợ lý chỉ gợi ý, không tự chạy công cụ nào.', 'Use these only on systems you own or may test with written permission. The assistant suggests; it runs no tool by itself.')), body);
+  root.append(h('div.head', h('h1', names()[shown])), h('p.soft', shown === 'investigate' ? t('Giữ bằng chứng trước, chỉ chặn sau khi đã phân tích. Eye Horus chỉ hướng dẫn, bạn là người chạy lệnh.', 'Keep evidence first and block only after the analysis. Eye Horus guides; you run the commands.') : t('Chỉ dùng trên hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử bằng văn bản. Eye Horus không tự khai thác.', 'Use only on systems you own or may test with written permission. Eye Horus exploits nothing by itself.')), body);
   doing(null, async () => {
     const data = await read('advisor');
     const asm = await read('asm').catch(() => ({ scanners: [] }));
     const pickText = (o, name) => o[name + (lang === 'vi' ? 'Vi' : 'En')];
-    let only = 'all', search = '';
+    let only = data.tools.some(x => x.installed) ? 'installed' : 'all', search = '';
     const tools = h('div'), count = h('span.soft.small');
     const find = h('input', { type: 'search', placeholder: t('Tìm công cụ', 'Find a tool'), 'aria-label': t('Tìm công cụ', 'Find a tool'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
     function paint() {
       const shown = data.tools.filter(x => (only === 'all' || (only === 'installed' ? x.installed : x.side === only)) && (x.name + pickText(x, 'purpose')).toLowerCase().includes(search));
       count.textContent = t(`${data.tools.filter(x => x.installed).length} trong ${data.tools.length} công cụ đã cài`, `${data.tools.filter(x => x.installed).length} of ${data.tools.length} tools installed`);
+      tools.className = 'tools';
       tools.replaceChildren(...shown.map(x => h('details', h('summary', h('b', x.name), ' ', h(`span.chip.${x.installed ? 'good' : 'idle'}`, mark(x.installed ? 'good' : 'idle'), x.installed ? t('Đã cài', 'Installed') : t('Chưa cài', 'Not installed')), ' ', h('span.soft.small', side[x.side])),
         h('div.inside', h('p', pickText(x, 'purpose')), h('div.soft.small', t('Bắt đầu', 'Start with')), copyLine(x.command), !x.installed && x.install ? [h('div.soft.small', t('Cài đặt', 'Install')), copyLine(x.install)] : null, x.side === 'exploit' ? h('p.note', t('Cách phòng: ', 'Defence: '), pickText(x, 'defence')) : null, h('a', { href: x.link, target: '_blank', rel: 'noreferrer noopener' }, t('Tài liệu chính thức', 'Official manual'))))));
       if (!shown.length) tools.replaceChildren(empty(t('Không có công cụ nào khớp.', 'No tool matches.')));
@@ -1521,20 +1569,23 @@ pages.advisor = (root, shown = 'advisor') => {
     };
     const sealButton = address => { const b = h('button', {}, t('Tạo gói bằng chứng', 'Create evidence package')); b.onclick = () => doing(b, async () => { const r = await act('evidence/create', { address, person: evidenceWho.value }); await paintEvidence(r); toast(t('Đã tạo gói bằng chứng.', 'Evidence package created.')); evidenceList.scrollIntoView({ block: 'center' }); }); return b; };
     doing(null, () => paintEvidence());
+    // A tool that is missing is explained once in each list, not at every step.
+    const installHint = told => x => x.tool && !x.installed && !told.has(x.tool) && told.add(x.tool) ? [h('span.soft.small', t(`${x.tool} chưa cài.`, `${x.tool} is not installed.`)), x.install ? copyLine(x.install) : null] : null;
+    const attackList = attacks => attacks && attacks.length ? (hint => fold(t(`Kiểm thử tấn công (${attacks.length} cách)`, `Test attacks (${attacks.length})`), h('p.soft', t('Chỉ trên hệ thống bạn được phép kiểm thử. Thay <…> bằng giá trị của bạn.', 'Only on systems you are allowed to test. Replace <…> with your own values.')),
+      h('ul.reasons', attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null, hint(a)))))))(installHint(new Set())) : null;
     function caseView(item, opened) {
-      const groups = [];
+      const groups = [], hint = installHint(new Set());
       for (const s of item.steps) { const name = pickText(s, 'phase'); if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, steps: [] }); groups[groups.length - 1].steps.push(s); }
-      const [kind, level] = levels[item.severity], known = deviceName(item.subject);
-      return h('details', opened ? { open: '' } : null, h('summary', h('b', known === item.subject ? item.subject : `${known} (${item.subject})`), ' ', h(`span.chip.${kind}`, mark(kind), level), ' ', h('span.soft.small', pickText(item, 'reasons')[0])),
-        h('div.inside', h('ul.reasons', pickText(item, 'reasons').map(x => h('li', x))), h('ol.steps', groups.map(g => h('li', h('b', g.name), g.steps.map(s => h('div.step', h('span', pickText(s, 'text')), s.command ? copyLine(s.command) : null,
-          s.undo ? [h('span.soft.small', t('Lệnh trên thay đổi máy này. Hoàn tác:', 'The command above changes this computer. Undo:')), copyLine(s.undo)] : null,
-          s.tool && !s.installed ? [h('span.soft.small', t(`${s.tool} chưa cài.`, `${s.tool} is not installed.`)), s.install ? copyLine(s.install) : null] : null))))),
-        h('div.row.dossier', dossierButton(item.subject), /^[\d.]+$/.test(item.subject) ? sealButton(item.subject) : null, h('span.soft.small', t('Gom bằng chứng, lệnh cô lập + hoàn tác, cách vá và giám sát egress thành một hồ sơ để lưu.', 'Bundles evidence, isolation commands + undo, patching and egress watch into one saved dossier.'))),
-        item.outsideScope ? hiddenNote() : null,
-        (item.attacks && item.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
-          h('ul.reasons', item.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
-            a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null));
+      const [kind, level] = levels[item.severity], known = deviceName(item.subject), reasons = pickText(item, 'reasons');
+      const stage = g => h('li', h('b', g.name), g.steps.map(s => h('div.step', h('span', pickText(s, 'text')), s.command ? copyLine(s.command) : null,
+        s.undo ? [h('span.soft.small', t('Lệnh trên thay đổi máy này. Hoàn tác:', 'The command above changes this computer. Undo:')), copyLine(s.undo)] : null, hint(s))));
+      return h('details', opened ? { open: '' } : null, h('summary', h(`span.chip.${kind}`, mark(kind), level), ' ', h('b', known === item.subject ? item.subject : `${known} (${item.subject})`), ' ', h('span.soft', reasons[0], reasons.length > 1 ? t(` (và ${reasons.length - 1} vấn đề nữa)`, ` (and ${reasons.length - 1} more)`) : '')),
+        h('div.inside', h('h3', t('Vấn đề', 'Problem')), h('ul.reasons', reasons.map((x, i) => h('li', x, proofLine((item.proofs || [])[i])))),
+        groups.length ? [h('h3', t('Làm gì tiếp', 'What to do')), h('ol.steps', stage(groups[0])), groups.length > 1 ? fold(t(`Các bước sau: ${groups.slice(1).map(g => g.name).join(', ')}`, `Later steps: ${groups.slice(1).map(g => g.name).join(', ')}`), h('ol.steps', { start: '2' }, groups.slice(1).map(stage))) : null] : null,
+        attackList(item.attacks), item.outsideScope ? hiddenNote() : null,
+        h('div.actions', dossierButton(item.subject), /^[\d.]+$/.test(item.subject) ? sealButton(item.subject) : null)));
     }
+    const suggestHint = installHint(new Set());
     const cases = h('div'), oasmNote = h('div');
     const paintCases = list => cases.replaceChildren(...(list.length ? list.map((x, i) => caseView(x, i === 0)) : [empty(t('Không có cảnh báo, cổng rủi ro hay phát hiện nào cần điều tra.', 'No alert, risky port or finding needs an investigation.'))]));
     const suspect = h('input', { placeholder: '192.168.1.5', inputmode: 'decimal', 'aria-label': t('Địa chỉ nghi ngờ', 'Suspicious address') }), traced = h('div');
@@ -1598,38 +1649,34 @@ pages.advisor = (root, shown = 'advisor') => {
     })) }, t('Quét máy này', 'Scan this target'));
     const ztResult = h('div');
     const renderZt = rep => {
-      if (!rep.findings.length) { ztResult.replaceChildren(h('p.soft', t(`Tư thế Zero Trust: ${rep.score}/100. Chưa thấy vi phạm nào trong những gì Eye Horus quan sát. Quét thêm ở trên để đánh giá đầy đủ hơn.`, `Zero Trust posture: ${rep.score}/100. No violations in what Eye Horus has observed. Scan more above for a fuller picture.`))); return; }
+      if (!rep.findings.length) { ztResult.replaceChildren(h('p.soft', rep.ports ? t(`Chưa thấy vi phạm nào trong ${rep.hosts} máy, ${rep.ports} cổng mở đã thấy (${rep.score}/100). Phần chưa quét thì chưa được tính.`, `No violation in the ${rep.hosts} devices and ${rep.ports} open ports seen (${rep.score}/100). What was not scanned does not count.`) : t('Chưa có dữ liệu để chấm. Hãy quét một máy ở trên trước.', 'Nothing to score yet. Scan a device above first.'))); return; }
       const kind = rep.score >= 80 ? 'good' : rep.score >= 50 ? 'warn' : 'bad';
       ztResult.replaceChildren(
         h('div.row', h(`span.chip.${kind}`, mark(kind), t(`Điểm Zero Trust: ${rep.score}/100`, `Zero Trust score: ${rep.score}/100`))),
-        h('p.soft.small', t('Mỗi mục là một điểm yếu trong kiến trúc lỗ hổng — nơi mạng tin cậy ngầm. Khắc phục theo Zero Trust; cách kiểm thử chỉ dùng trên hệ thống bạn được phép.', 'Each item is a weak point in the vulnerability architecture — where the network trusts implicitly. Fix it the Zero Trust way; the test is only for systems you are allowed to test.')),
+        h('p.soft.small', t(`Chấm trên những gì đã thấy: ${rep.hosts} máy, ${rep.ports} cổng mở. Phần chưa quét thì chưa được tính.`, `Scored on what was seen: ${rep.hosts} devices, ${rep.ports} open ports. What was not scanned does not count.`)),
         ...rep.findings.map((f, i) => { const [k, level] = levels[f.severity]; return h('details', i === 0 ? { open: '' } : null,
-          h('summary', h('b', f.subject), ' ', h(`span.chip.${k}`, mark(k), level), ' ', h('span.soft.small', pickText(f, 'principle'))),
-          h('div.inside', h('ul.reasons', h('li', pickText(f, 'reason'))),
-            h('div.soft.small', t('Khắc phục (Zero Trust)', 'Fix (Zero Trust)')), h('p', pickText(f, 'fix')),
-            f.outsideScope ? hiddenNote() : null,
-            (f.attacks && f.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
-              h('ul.reasons', f.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
-                a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null)); }),
-        (rep.pathsEn && rep.pathsEn.length) ? [h('div.soft.small', t('Đường tấn công khả dĩ', 'Possible attack paths')), h('ul.reasons', (lang === 'vi' ? rep.pathsVi : rep.pathsEn).map(p => h('li', p)))] : null);
+          h('summary', h(`span.chip.${k}`, mark(k), level), ' ', h('b', f.subject), ' ', h('span.soft', pickText(f, 'reason'))),
+          h('div.inside', h('p.soft.small', t('Nguyên tắc: ', 'Principle: '), pickText(f, 'principle')), proofLine(f.proof),
+            h('p', h('b', t('Làm gì tiếp: ', 'What to do: ')), pickText(f, 'fix')),
+            f.outsideScope ? hiddenNote() : null, attackList(f.attacks))); }),
+        ...(rep.pathsEn && rep.pathsEn.length) ? [h('h3', t('Đường tấn công có thể có (suy đoán từ cổng mở, chưa kiểm tra)', 'Possible attack paths (a guess from open ports, not tested)')), h('ul.reasons', (lang === 'vi' ? rep.pathsVi : rep.pathsEn).map(p => h('li', p)))] : []);
     };
-    const ztButton = h('button.main', { onclick: () => doing(ztButton, async () => { try { renderZt(await read('advisor/zerotrust')); } catch (e) { ztResult.replaceChildren(h('p.error', e.message)); } }) }, t('Đánh giá Zero Trust', 'Assess Zero Trust'));
+    const ztButton = h('button', { onclick: () => doing(ztButton, async () => { try { renderZt(await read('advisor/zerotrust')); } catch (e) { ztResult.replaceChildren(h('p.error', e.message)); } }) }, t('Chấm điểm', 'Score it'));
     body.replaceChildren(
       part('assess', panel(t('Quét máy mục tiêu', 'Scan a target machine'), null,
-        h('p.soft', t('Nhập IP, tên máy hoặc dải (ví dụ 192.168.1.0/24) của máy bạn được phép quét. Eye Horus chạy các bộ quét đã cài (nmap, naabu, nuclei), hiện cổng mở và lỗ hổng của máy đó, rồi gợi ý công cụ và cách kiểm thử cho từng lỗ hổng. Eye Horus chỉ quét, không tự khai thác.', 'Enter the IP, host name or range (e.g. 192.168.1.0/24) of a machine you are allowed to scan. Eye Horus runs the installed scanners (nmap, naabu, nuclei), shows that machine\u2019s open ports and vulnerabilities, then suggests a tool and a test method for each. Eye Horus only scans; it never exploits.')),
+        h('p.soft', t('Tìm cổng mở và lỗ hổng bằng các bộ quét đã cài (nmap, naabu, nuclei).', 'Finds open ports and vulnerabilities with the installed scanners (nmap, naabu, nuclei).')),
         asmStatus,
         h('div.form', h('div.grow', h('label', t('Máy hoặc dải cần quét', 'Target host or range'), asmTarget)), asmButton),
         asmResult)),
-      part('assess', panel(t('Zero Trust: kiến trúc lỗ hổng', 'Zero Trust: vulnerability architecture'), null,
-        h('p.soft', t('Chấm điểm những gì Eye Horus đã thấy theo Zero Trust (không tin theo vị trí): danh tính, đặc quyền tối thiểu, vi phân đoạn, xác minh liên tục. Mỗi vi phạm thành một điểm yếu kèm cách khắc phục theo Zero Trust và cách kiểm thử có ủy quyền. Quét mục tiêu ở trên trước để có nhiều dữ liệu hơn. Eye Horus chỉ đánh giá và gợi ý, không tự chạy, không tấn công ngược.', 'Scores what Eye Horus has seen against Zero Trust (never trust by location): identity, least privilege, microsegmentation, continuous verification. Each violation becomes a weak point with a Zero Trust fix and an authorized test. Scan a target above first for more data. Eye Horus only assesses and suggests; it runs nothing and never hacks back.')),
+      part('assess', panel(t('Đánh giá Zero Trust', 'Zero Trust review'), null,
+        h('p.soft', t('Tìm chỗ mạng đang tin ngầm: dịch vụ ai cũng tới được, mật khẩu đi dạng đọc được, quyền quá rộng. Dựa trên kết quả quét đã có.', 'Finds where the network trusts without checking: services anybody can reach, passwords in clear text, rights that are too wide. Based on the scans so far.')),
         h('div.row', ztButton), ztResult)),
-      part('investigate', panel(t('Điều tra từng bước', 'Step-by-step investigation'), data.oasm ? h('div.row', oasmButton, data.oasmReports ? sendButton : null) : null, h('p.soft', t('Làm theo thứ tự: giữ bằng chứng trước, chỉ chặn sau khi đã phân tích.', 'Follow the order: keep evidence first, and block only after the analysis.')), oasmNote, sendNote, cases,
+      part('investigate', panel(t('Máy cần điều tra, gấp nhất trước', 'Devices to investigate, most urgent first'), data.oasm ? h('div.row', oasmButton, data.oasmReports ? sendButton : null) : null, oasmNote, sendNote, cases,
         h('div.form', h('div.grow', h('label', t('Nghi ngờ một địa chỉ khác?', 'Suspicious of another address?'), suspect)), traceButton), traced,
         data.oasm ? null : h('p.soft.small', data.oasmBuilt ? t('Có máy chủ OASM? Đặt EYE_HORUS_OASM_URL và EYE_HORUS_OASM_KEY rồi mở lại Eye Horus để đưa lỗ hổng vào đây. Xem docs/TOOL_ASSISTANT_VI.md.', 'Have an OASM server? Set EYE_HORUS_OASM_URL and EYE_HORUS_OASM_KEY and start Eye Horus again to include its vulnerabilities. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không đọc được OASM. Các gói cài sẵn có phần này.', 'This build cannot read OASM. The ready-made packages can.')))),
-      part('investigate', panel(t('Gói bằng chứng', 'Evidence packages'), null, h('p.soft', t('Mỗi file có mã băm SHA-256 và mốc giờ UTC; mỗi việc là một dòng trong nhật ký bàn giao nối chuỗi. Mọi chỗ bị sửa sẽ lộ ra khi đối chiếu với dấu vân tay đã ghi ở nơi khác.', 'Every file has a SHA-256 hash and a UTC time; every action is a line in a chained custody log. Any change shows when the package is compared with a fingerprint kept elsewhere.')),
+      part('investigate', panel(t('Gói bằng chứng', 'Evidence packages'), null, h('p.soft', t('Niêm phong bằng chứng bằng mã băm SHA-256 và nhật ký bàn giao, để sau này chứng minh không ai sửa.', 'Seals evidence with SHA-256 hashes and a custody log, to prove later that nobody changed it.')),
         h('div.form', h('div.grow', h('label', t('Người thực hiện', 'Person'), evidenceWho))), evidenceList, h('p.soft.small', t('Bàn giao, nhận và thêm file khác: xem docs/EVIDENCE_VI.md.', 'Handing over, receiving and adding other files: see docs/EVIDENCE_VI.md.')))),
-      panel(t('Gợi ý theo mạng của bạn', 'Suggestions for your network'), h('span.soft.small', data.system), data.suggestions.length ? h('div', data.suggestions.map(x => h('div.advice', h('b', pickText(x, 'reason')), h('span', pickText(x, 'action')), x.command ? copyLine(x.command) : null, x.tool && !x.installed && x.install ? [h('span.soft.small', t(`${x.tool} chưa cài:`, `${x.tool} is not installed:`)), copyLine(x.install)] : null))) : empty(t('Chưa có gợi ý. Thêm cổng cần theo dõi cho thiết bị rồi kiểm tra một lượt.', 'No suggestions yet. Add ports to your devices and run a check.'))),
-      panel(t('Công cụ', 'Tools'), count, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['installed', t('Đã cài', 'Installed')], ['observe', side.observe], ['defend', side.defend], ['assess', side.assess], ['exploit', t('Tấn công thử', 'Exploit')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), tools),
+      panel(t('Gợi ý theo mạng của bạn', 'Suggestions for your network'), h('span.soft.small', data.system), h('p.soft', t(`Dựa trên công cụ tìm thấy trên máy này (${data.tools.filter(x => x.installed).length} trong ${data.tools.length}), cổng đang mở và cảnh báo đã ghi.`, `Based on the tools found on this computer (${data.tools.filter(x => x.installed).length} of ${data.tools.length}), the open ports and the alerts on record.`)), data.suggestions.length ? h('div', data.suggestions.map(x => h('div.advice', h('b', pickText(x, 'reason')), x.proof ? proofLine(x.proof) : null, h('span', pickText(x, 'action')), x.command ? copyLine(x.command) : null, suggestHint(x)))) : empty(t('Chưa có gợi ý. Thêm cổng cần theo dõi cho thiết bị rồi kiểm tra một lượt.', 'No suggestions yet. Add ports to your devices and run a check.'))),
       panel(t('Hỏi AI (trợ lý bảo mật)', 'Ask AI (security assistant)'), null, data.ai ? [
           h('p.soft', data.aiLocal
             ? t(`Trợ lý đọc những gì Eye Horus thấy (công cụ đã cài, cổng mở, lỗ hổng, CVE, cảnh báo, kết quả quét) để tư vấn theo từng tình huống. Chạy miễn phí bằng model cục bộ ${data.aiModel} qua Ollama — dữ liệu không rời khỏi máy này, không cần khóa. Không tự chạy công cụ.`, `The assistant reads what Eye Horus found (installed tools, open ports, vulnerabilities, CVEs, alerts, scan results) to advise per situation. Running free on the local model ${data.aiModel} via Ollama — data never leaves this machine, no key needed. It runs no tool.`)
@@ -1642,7 +1689,8 @@ pages.advisor = (root, shown = 'advisor') => {
             h('p.soft', t('Trợ lý AI miễn phí, chạy ngay trên máy bạn — chưa thấy model cục bộ. Cài Ollama rồi tải một model mở (một lần, không cần khóa, không tốn tiền, dữ liệu không rời máy). Eye Horus tự phát hiện sau đó.', 'A free AI assistant that runs on your own machine — no local model found yet. Install Ollama and pull one open model (once, no key, no cost, data stays on your machine). Eye Horus then finds it automatically.')),
             h('pre', 'curl -fsSL https://ollama.com/install.sh | sh\nollama pull llama3.1'),
             h('p.soft', t('Muốn dùng model khác thì đặt EYE_HORUS_AI_MODEL (ví dụ qwen2.5 hoặc mistral). Nếu thích nhà cung cấp trả phí, đặt EYE_HORUS_AI_PROVIDER=anthropic hoặc openai cùng khóa. Phần gợi ý theo quy tắc ở trên vẫn chạy không cần AI.', 'To use a different model set EYE_HORUS_AI_MODEL (e.g. qwen2.5 or mistral). Prefer a paid provider? Set EYE_HORUS_AI_PROVIDER=anthropic or openai with a key. The rule-based advice above works with no AI at all.'))]
-        : h('p.soft', t(`Đang tắt. Đặt model vào EYE_HORUS_AI_MODEL và khóa vào ${data.aiKeyName} (nhà cung cấp ở EYE_HORUS_AI_PROVIDER: anthropic hoặc openai; endpoint tùy chọn ở EYE_HORUS_AI_URL), hoặc bỏ trống để dùng model Ollama cục bộ miễn phí. Xem docs/TOOL_ASSISTANT_VI.md.`, `Off. Set a model in EYE_HORUS_AI_MODEL and a key in ${data.aiKeyName} (provider in EYE_HORUS_AI_PROVIDER: anthropic or openai; optional endpoint in EYE_HORUS_AI_URL), or leave it unset to use a free local Ollama model. See docs/TOOL_ASSISTANT_VI.md.`))));
+        : h('p.soft', t(`Đang tắt. Đặt model vào EYE_HORUS_AI_MODEL và khóa vào ${data.aiKeyName} (nhà cung cấp ở EYE_HORUS_AI_PROVIDER: anthropic hoặc openai; endpoint tùy chọn ở EYE_HORUS_AI_URL), hoặc bỏ trống để dùng model Ollama cục bộ miễn phí. Xem docs/TOOL_ASSISTANT_VI.md.`, `Off. Set a model in EYE_HORUS_AI_MODEL and a key in ${data.aiKeyName} (provider in EYE_HORUS_AI_PROVIDER: anthropic or openai; optional endpoint in EYE_HORUS_AI_URL), or leave it unset to use a free local Ollama model. See docs/TOOL_ASSISTANT_VI.md.`))),
+      panel(t('Công cụ', 'Tools'), count, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['installed', t('Đã cài', 'Installed')], ['observe', side.observe], ['defend', side.defend], ['assess', side.assess], ['exploit', t('Tấn công thử', 'Exploit')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), tools));
     for (const view of [...body.children]) if ((view.dataset.part || 'advisor') !== shown) view.remove();
     paint();
   });

@@ -18,10 +18,17 @@ Bắt gói cần quyền quản trị: `sudo eye-horus` trên Linux, **Eye Horus
 
 ## Các trang
 
+Trang nào cũng đặt vấn đề lên đầu, cài đặt ở cuối và thu gọn; bấm tên mục để mở.
+
+Mỗi phát hiện ghi máy nào, mức độ, **Dẫn chứng** và việc làm tiếp. Dẫn chứng gồm nguồn (công cụ quét, nhật ký hay hệ thống đã nối), thời điểm, và dòng nhật ký, cổng hoặc file đã thấy. Hai ghi chú cần để ý:
+
+- **Kết luận là suy đoán, chưa kiểm tra**: điều nhìn thấy là thật, ví dụ cổng đang mở, nhưng chưa ai thử xem có khai thác được không.
+- **không rõ thời điểm**: dữ liệu do bản cũ ghi. Quét lại máy đó để có thời điểm và chi tiết.
+
 Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chung](SYSTEM_DESIGN_VI.md).
 
-- **Tổng quan**: lưu lượng trực tiếp, độ trễ, tình trạng thiết bị, cảnh báo.
-- **Quy trình**: năm nhóm đang chạy ra sao, và danh sách việc cần làm tiếp của mọi máy, gấp nhất trước. Mỗi việc có một nút dẫn tới đúng chỗ xử lý.
+- **Tổng quan**: máy nào đang có vấn đề, mức độ, dẫn chứng và nút xử lý, gấp nhất trước. Bên dưới là lưu lượng, độ trễ và cảnh báo gần đây.
+- **Quy trình**: danh sách việc cần làm tiếp của mọi máy, gấp nhất trước. Mỗi việc có một nút dẫn tới đúng chỗ xử lý. Mở **Phần nào đang chạy** để xem năm nhóm.
 
 **Thu thập**
 

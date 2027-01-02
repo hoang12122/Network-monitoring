@@ -490,6 +490,13 @@ void Correlator::raise(const std::string& rule, Severity severity, const Securit
     found->count = rule == "intrusion" ? found->count + count : std::max(found->count, count);
     found->textVi = detailVi;
     found->textEn = detailEn;
+    if (!event.text.empty() &&
+        std::none_of(found->lines.begin(), found->lines.end(),
+                     [&](const LogLine& line) { return line.text == event.text; })) {
+        if (found->lines.size() >= kLines)
+            found->lines.erase(found->lines.begin() + 1); // the first one stays
+        found->lines.push_back({event.time, event.text});
+    }
     judge(*found, event, amount, suspect);
     const auto remember = [&](const std::string& key) {
         if (!key.empty() && found->keys.size() < 4000 &&
@@ -962,6 +969,7 @@ void Correlator::follow(const std::string& rule, const SecurityEvent& event) {
     const auto attacker = behind.empty() ? doer : behind;
     auto& steps = chains_[attacker].steps;
     steps[name] = now;
+    chains_[attacker].lines[name] = {now, event.text};
     if (!behind.empty() && !event.source.empty())
         steps["spread"] = now;
     if ((name == "enter" ||
@@ -993,6 +1001,17 @@ void Correlator::follow(const std::string& rule, const SecurityEvent& event) {
               minutes + " phút: " + vi,
           "Attack chain from " + attacker + ", " + std::to_string(count) + " steps in " + minutes +
               " minutes: " + en);
+    // A chain rests on one line of each step, in the order they happened.
+    for (auto& item : incidents_) {
+        if (item.rule != "chain" || item.source != attacker || item.closed || item.last != now)
+            continue;
+        item.lines.clear();
+        for (const auto& line : chains_[attacker].lines)
+            if (!line.second.text.empty() && line.second.time + 600 >= now)
+                item.lines.push_back(line.second);
+        std::stable_sort(item.lines.begin(), item.lines.end(),
+                         [](const auto& a, const auto& b) { return a.time < b.time; });
+    }
 }
 void Correlator::allow(const std::string& key, bool on) {
     if (!on) {

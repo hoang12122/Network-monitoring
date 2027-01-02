@@ -126,52 +126,66 @@ CaseAttack attackForPort(const ToolAdvisor& advisor, std::uint16_t port) {
     return out;
 }
 
-void describe(const Role& role, const std::string& address, std::string& reasonVi,
+// What is known about one open port.
+class Seen {
+public:
+    Proof proof;
+    std::string finding; // a weakness a scanner found on this port
+    bool open = false;   // that scanner got in without a login
+};
+bool withoutLogin(const std::string& name) {
+    std::string lower;
+    for (const char c : name)
+        lower += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    for (const char* word : {"unauth", "anonymous", "no auth", "without auth", "no password"})
+        if (lower.find(word) != std::string::npos)
+            return true;
+    return false;
+}
+
+void describe(const Role& role, const std::string& address, const Seen& seen, std::string& reasonVi,
               std::string& reasonEn, std::string& fixVi, std::string& fixEn) {
-    if (role.noAuth) {
+    if (role.noAuth && seen.open) {
+        reasonEn = role.labelEn + " on " + address + " is open and answers with no login.";
+        reasonVi =
+            role.labelVi + " trên " + address + " đang mở và trả lời mà không cần đăng nhập.";
+    } else if (role.noAuth) {
         reasonEn = role.labelEn + " on " + address +
-                   " is reachable with no login, so the network trusts whoever can connect to it.";
+                   " is open. With default settings it often asks for no login; whether this one "
+                   "does has not been tested.";
         reasonVi = role.labelVi + " trên " + address +
-                   " mở mà không cần đăng nhập, nên mạng tin bất kỳ ai kết nối được tới nó.";
-        fixEn = "Require authentication and put " + role.labelEn +
-                " behind an identity-aware proxy; default-deny and allow only named, verified "
-                "clients.";
-        fixVi = "Bắt buộc xác thực và đặt " + role.labelVi +
-                " sau một cổng kiểm soát danh tính; mặc định từ chối, chỉ cho các máy đã được định "
-                "danh và xác minh.";
+                   " đang mở. Với cài đặt mặc định, dịch vụ này thường không đòi đăng nhập; chưa "
+                   "kiểm tra máy này có đòi hay không.";
     } else if (role.admin) {
-        reasonEn = role.labelEn + " gives remote administration of " + address +
-                   " and is reachable from the open network, so a foothold here is a foothold on "
-                   "the host.";
-        reasonVi = role.labelVi + " cho quyền quản trị từ xa " + address +
-                   " và mở ra mạng chung, nên có chỗ đứng ở đây là có chỗ đứng trên máy đó.";
-        fixEn = "Allow " + role.labelEn +
-                " only from a bastion or VPN with multi-factor authentication; never expose "
-                "administration to a flat segment.";
-        fixVi =
-            "Chỉ cho " + role.labelVi +
-            " từ một máy bastion hoặc VPN có xác thực đa yếu tố; đừng bao giờ lộ quyền quản trị "
-            "ra một phân đoạn phẳng.";
+        reasonEn = role.labelEn + " on " + address +
+                   " is open: whoever gets a password or key controls the whole device.";
+        reasonVi = role.labelVi + " trên " + address +
+                   " đang mở: ai có mật khẩu hoặc khóa là điều khiển được cả máy.";
     } else {
         reasonEn = role.labelEn + " on " + address +
-                   " is reachable across the network, so a compromised host can read the data and "
-                   "move laterally.";
+                   " is open: an infected device can try to reach the data through it.";
         reasonVi = role.labelVi + " trên " + address +
-                   " mở khắp mạng, nên một máy bị chiếm có thể đọc dữ liệu và di chuyển ngang.";
-        fixEn = "Restrict " + role.labelEn +
-                " to the hosts that truly need it, require strong authentication, and segment it "
-                "off the general network.";
-        fixVi =
-            "Giới hạn " + role.labelVi +
-            " cho đúng các máy thực sự cần, bắt buộc xác thực mạnh, và tách nó khỏi mạng chung.";
+                   " đang mở: một máy bị nhiễm có thể thử lấy dữ liệu qua đây.";
+    }
+    if (!seen.finding.empty()) {
+        reasonEn += " A scanner also reports: " + seen.finding + ".";
+        reasonVi += " Công cụ quét còn báo: " + seen.finding + ".";
+    }
+    if (role.noAuth) {
+        fixEn = "Turn authentication on and let only the named devices that need it connect.";
+        fixVi = "Bật xác thực, và chỉ cho đúng các máy cần dùng kết nối tới.";
+    } else if (role.admin) {
+        fixEn = "Allow it only from an administration computer or a VPN with two-factor login.";
+        fixVi = "Chỉ cho vào từ máy quản trị hoặc VPN có đăng nhập hai lớp.";
+    } else {
+        fixEn = "Let only the devices that need it connect, and keep it off the general network.";
+        fixVi = "Chỉ cho các máy thực sự cần kết nối tới, và tách khỏi mạng chung.";
     }
     if (role.plaintext) {
-        reasonEn += " Its traffic is not encrypted, so credentials and data can be read on the "
-                    "wire.";
-        reasonVi += " Lưu lượng của nó không mã hóa, nên mật khẩu và dữ liệu có thể bị đọc trên "
-                    "đường truyền.";
-        fixEn += " Replace it with an encrypted, server-verified protocol.";
-        fixVi += " Thay bằng một giao thức có mã hóa và xác minh máy chủ.";
+        reasonEn += " This protocol does not encrypt, so passwords can be read on the way.";
+        reasonVi += " Giao thức này không mã hóa, nên mật khẩu có thể bị đọc trên đường truyền.";
+        fixEn += " Replace it with an encrypted one.";
+        fixVi += " Thay bằng giao thức có mã hóa.";
     }
 }
 } // namespace
@@ -183,23 +197,43 @@ ZeroTrust::ZeroTrust(const ToolAdvisor& advisor, AdvisorContext context, ThisCom
 
 ZeroTrustReport ZeroTrust::assess() const {
     // Gather the local hosts Eye Horus has seen and the ports each answers on.
-    std::map<std::string, std::set<std::uint16_t>> hosts;
-    const auto note = [&](const std::string& address, std::uint16_t port) {
-        if (port != 0 && ToolAdvisor::localAddress(address))
-            hosts[address].insert(port);
+    std::map<std::string, std::map<std::uint16_t, Seen>> hosts;
+    const auto note = [&](const std::string& address, std::uint16_t port, const Proof& proof) {
+        if (port == 0 || !ToolAdvisor::localAddress(address))
+            return;
+        auto& seen = hosts[address][port];
+        // What was tested says more than what was guessed, and the later of two more.
+        if (seen.proof.empty() || (seen.proof.guess && !proof.guess) ||
+            (seen.proof.guess == proof.guess && proof.at > seen.proof.at))
+            seen.proof = proof;
     };
     for (const auto& service : context_.services)
-        note(service.address, service.port);
+        note(service.address, service.port, service.proof());
     for (const auto& service : oasm_.services)
-        note(service.address, service.port);
-    for (const auto& finding : oasm_.findings)
-        for (const auto port : finding.ports)
-            note(finding.address, port);
+        note(service.address, service.port, service.proof());
+    for (const auto& finding : oasm_.findings) // the most severe first
+        for (const auto port : finding.ports) {
+            note(finding.address, port, finding.proof());
+            const auto host = hosts.find(finding.address);
+            if (host == hosts.end() || finding.severity < Severity::Medium)
+                continue;
+            auto& seen = host->second[port];
+            const bool open = withoutLogin(finding.name);
+            if (seen.finding.empty() || (open && !seen.open)) {
+                seen.finding = Proof::clean(finding.name);
+                seen.proof = finding.proof();
+            }
+            seen.open = seen.open || open;
+        }
 
     ZeroTrustReport out;
+    out.hosts = hosts.size();
+    for (const auto& host : hosts)
+        out.ports += host.second.size();
     // One weak point for each trust-relevant open port.
     for (const auto& host : hosts) {
-        for (const auto port : host.second) {
+        for (const auto& item : host.second) {
+            const auto port = item.first;
             const Role role = roleFor(port);
             if (!role.known)
                 continue;
@@ -207,8 +241,11 @@ ZeroTrustReport ZeroTrust::assess() const {
             finding.principle = role.principle;
             finding.subject = host.first + ":" + std::to_string(port);
             finding.severity = role.severity;
-            describe(role, host.first, finding.reasonVi, finding.reasonEn, finding.fixVi,
-                     finding.fixEn);
+            finding.proof = item.second.proof;
+            // That the port is open is a fact; what one may do there without a test is not.
+            finding.proof.guess = finding.proof.guess || (role.noAuth && !item.second.open);
+            describe(role, host.first, item.second, finding.reasonVi, finding.reasonEn,
+                     finding.fixVi, finding.fixEn);
             const CaseAttack attack = attackForPort(advisor_, port);
             finding.outsideScope = !context_.allows(host.first);
             if (!attack.command.empty() && !finding.outsideScope)
@@ -231,8 +268,8 @@ ZeroTrustReport ZeroTrust::assess() const {
         // Worse when an administration or lateral-movement service lives on the segment.
         Severity severity = Severity::Medium;
         for (const auto& address : segment.second)
-            for (const auto port : hosts[address]) {
-                const Role role = roleFor(port);
+            for (const auto& item : hosts[address]) {
+                const Role role = roleFor(item.first);
                 if (role.known && (role.admin || role.lateral))
                     severity = Severity::High;
             }
@@ -240,24 +277,32 @@ ZeroTrustReport ZeroTrust::assess() const {
         finding.principle = P::Segmentation;
         finding.subject = segment.first + ".0/24";
         finding.severity = severity;
-        finding.reasonEn = "Eye Horus sees " + std::to_string(segment.second.size()) +
-                           " hosts on the flat segment " + finding.subject +
-                           ". With no microsegmentation a foothold on any one can reach the "
-                           "others, so trust is implicit across the zone.";
-        finding.reasonVi = "Eye Horus thấy " + std::to_string(segment.second.size()) +
-                           " máy trên phân đoạn phẳng " + finding.subject +
-                           ". Không có vi phân đoạn thì một chỗ đứng trên bất kỳ máy nào cũng với "
-                           "tới các máy khác, nên cả vùng tin cậy lẫn nhau ngầm định.";
-        finding.fixEn = "Split the segment into microsegments or VLANs with default-deny between "
-                        "them; allow only the required flows and verify identity at each hop.";
-        finding.fixVi = "Chia phân đoạn thành các vi phân đoạn hoặc VLAN, mặc định từ chối giữa "
-                        "chúng; chỉ cho các luồng thực sự cần và xác minh danh tính ở mỗi chặng.";
+        const auto count = std::to_string(segment.second.size());
+        finding.reasonEn = count + " devices with open ports share " + finding.subject +
+                           ". Without a VLAN or firewall between them, one infected device "
+                           "reaches the others.";
+        finding.reasonVi = count + " máy có cổng mở cùng nằm trong " + finding.subject +
+                           ". Nếu giữa chúng không có VLAN hoặc tường lửa, một máy bị nhiễm sẽ "
+                           "với tới các máy còn lại.";
+        finding.fixEn = "Split it into VLANs that block each other by default, and allow only the "
+                        "connections the work needs.";
+        finding.fixVi = "Chia thành các VLAN mặc định chặn nhau, chỉ mở kết nối mà công việc cần.";
+        finding.proof = {"Eye Horus", 0, "", true};
+        for (std::size_t i = 0; i < segment.second.size(); ++i) {
+            if (i < 6)
+                finding.proof.detail += (i ? ", " : "") + segment.second[i];
+            for (const auto& item : hosts[segment.second[i]])
+                finding.proof.at = std::max(finding.proof.at, item.second.proof.at);
+        }
+        if (segment.second.size() > 6)
+            finding.proof.detail += ", ...";
         CaseAttack probe;
         probe.tool = "nmap";
-        probe.methodEn = "Confirm the flat segment with authorization: discover live hosts, then "
-                         "test whether admin ports answer across it (internal addresses only).";
-        probe.methodVi = "Xác nhận phân đoạn phẳng khi được phép: dò các máy đang sống, rồi thử "
-                         "xem các cổng quản trị có trả lời xuyên suốt không (chỉ địa chỉ nội bộ).";
+        probe.methodEn =
+            "From another device of this network, see whether the admin ports answer: if "
+            "they do, nothing separates the devices.";
+        probe.methodVi = "Từ một máy khác trong mạng này, xem các cổng quản trị có trả lời không: "
+                         "nếu có thì giữa các máy không có gì ngăn.";
         probe.command = "nmap -sn <subnet> && nmap -p 22,445,3389,2375 <subnet>";
         probe.installed = advisor_.has("nmap");
         finding.outsideScope = !context_.allows(finding.subject);
@@ -268,17 +313,18 @@ ZeroTrustReport ZeroTrust::assess() const {
 
         // Attack paths: from a foothold anywhere on the segment to each admin/lateral service.
         for (const auto& address : segment.second)
-            for (const auto port : hosts[address]) {
+            for (const auto& item : hosts[address]) {
+                const auto port = item.first;
                 const Role role = roleFor(port);
                 if (!role.known || !(role.admin || role.lateral))
                     continue;
                 if (out.pathsEn.size() >= 12)
                     break;
                 const std::string target = address + ":" + std::to_string(port);
-                out.pathsEn.push_back("A foothold anywhere on " + zone + " can reach " + target +
-                                      " (" + role.labelEn + ") and move laterally.");
-                out.pathsVi.push_back("Một chỗ đứng bất kỳ trong " + zone + " có thể với tới " +
-                                      target + " (" + role.labelVi + ") và di chuyển ngang.");
+                out.pathsEn.push_back("Any infected device in " + zone + " -> " + target + " (" +
+                                      role.labelEn + ")");
+                out.pathsVi.push_back("Một máy bị nhiễm bất kỳ trong " + zone + " -> " + target +
+                                      " (" + role.labelVi + ")");
             }
     }
 

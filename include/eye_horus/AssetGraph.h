@@ -44,6 +44,7 @@ class AssetReason {
 public:
     unsigned points = 0; // what it adds to the risk, before importance
     std::string vi, en;
+    Proof proof = {};
 };
 // One device, whatever the systems call it.
 class LinkedAsset {
@@ -58,6 +59,7 @@ public:
     std::vector<std::string> missing;       // inventories that do not know it
     std::vector<std::pair<std::string, double>> metrics;
     std::set<std::uint16_t> ports;
+    std::map<std::uint16_t, Proof> seen; // who saw that port open
     std::vector<OasmFinding> findings;
     std::vector<HubProblem> problems;
     std::string upstream, cause;    // ids: next device towards this computer; the one that broke

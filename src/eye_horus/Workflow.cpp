@@ -37,6 +37,12 @@ Workflow::Workflow(const std::vector<LinkedAsset>& assets, const std::vector<Soc
         if (item != cases.end()) {
             task.caseId = item->id;
             task.severity = item->severity;
+            unsigned most = 0;
+            for (const auto& receipt : item->receipts)
+                if (!receipt.proof.empty() && (task.proof.empty() || receipt.points > most)) {
+                    most = receipt.points;
+                    task.proof = receipt.proof;
+                }
             // An attack is worth a scan only after somebody started to look at it.
             if (item->verdict != CaseVerdict::Outage && item->status == CaseStatus::Investigating &&
                 !scanned && local) {
@@ -62,6 +68,7 @@ Workflow::Workflow(const std::vector<LinkedAsset>& assets, const std::vector<Soc
             task.stage = FlowStage::Advise;
             task.action = "fix";
             task.severity = worst->severity;
+            task.proof = worst->proof();
             task.vi = "Vá lỗ hổng: " + worst->name + ". Sau đó quét lại để xác nhận";
             task.en = "Fix the weakness: " + worst->name + ". Then scan again to confirm";
         } else if (asset.managed && !scanned && local && asset.state == HostState::Up) {
@@ -149,7 +156,7 @@ void Workflow::write(Json& json) const {
         json.close(']').close('}');
     }
     json.close(']').key("tasks").open('[');
-    for (const auto& task : tasks_)
+    for (const auto& task : tasks_) {
         json.open('{')
             .field("stage", stageId(task.stage))
             .field("action", task.action)
@@ -159,8 +166,10 @@ void Workflow::write(Json& json) const {
             .field("case", task.caseId)
             .field("vi", task.vi)
             .field("en", task.en)
-            .field("severity", kLevels[static_cast<std::size_t>(task.severity)])
-            .close('}');
+            .field("severity", kLevels[static_cast<std::size_t>(task.severity)]);
+        task.proof.write(json.key("proof"));
+        json.close('}');
+    }
     json.close(']');
 }
 } // namespace eyehorus
