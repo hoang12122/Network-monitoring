@@ -3,6 +3,7 @@
 #include "eye_horus/AdvisorReport.h"
 #include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
+#include "eye_horus/ZeroTrust.h"
 
 #include <iostream>
 
@@ -15,6 +16,7 @@ void help() {
            "  --advisor investigate [data]   Các bước điều tra cho từng thiết bị đáng ngờ\n"
            "  --advisor trace <IPv4> [data]  Các bước điều tra cho một địa chỉ bạn nghi ngờ\n"
            "  --advisor incident <IPv4> [data] Hồ sơ sự cố đầy đủ (gom bằng chứng, cô lập, vá)\n"
+           "  --advisor zerotrust [data]     Chấm điểm Zero Trust và kiến trúc lỗ hổng\n"
            "  --advisor tools                Công cụ đã cài và chưa cài trên máy này\n"
            "  --advisor explain <tool>       Công cụ dùng để làm gì, bắt đầu thế nào\n"
            "  --advisor ask \"<câu hỏi>\" [data] Hỏi AI (miễn phí qua Ollama cục bộ)\n"
@@ -102,6 +104,15 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         const Investigation work(advisor, observed(2), ThisComputer::look(),
                                  withLocal(count > 2 ? args[2] : "data"));
         std::cout << IncidentReport(work.trace(args[1])).markdown(vi);
+        return 0;
+    }
+    if (mode == "zerotrust" && count <= 2) {
+        // Scores what Eye Horus has seen against Zero Trust, turns the violations into a
+        // vulnerability architecture and suggests authorized tests. It runs nothing.
+        const ToolAdvisor advisor;
+        const ZeroTrust model(advisor, observed(1), ThisComputer::look(),
+                              withLocal(count > 1 ? args[1] : "data"));
+        printLines(std::cout, zeroTrustLines(advisor, model.assess(), vi));
         return 0;
     }
     if ((mode == "oasm-preview" || mode == "oasm-send") && count <= 2) {

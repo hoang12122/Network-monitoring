@@ -149,6 +149,54 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
     }
     return out;
 }
+std::vector<std::string> zeroTrustLines(const ToolAdvisor& advisor, const ZeroTrustReport& report,
+                                        bool vi) {
+    std::vector<std::string> out{(vi ? "=== Tư thế Zero Trust: " : "=== Zero Trust posture: ") +
+                                 std::to_string(report.score) + "/100"};
+    if (report.empty()) {
+        out.push_back(vi ? "  Không thấy vi phạm Zero Trust nào trong những gì Eye Horus đã quan "
+                           "sát. Hãy quét thêm bằng --asm scan để đánh giá đầy đủ hơn."
+                         : "  No Zero Trust violations in what Eye Horus has observed. Scan more "
+                           "with --asm scan for a fuller picture.");
+        return out;
+    }
+    out.push_back(vi ? "Kiến trúc lỗ hổng (điểm yếu, nặng nhất trước):"
+                     : "Vulnerability architecture (weak points, most severe first):");
+    for (const auto& finding : report.findings) {
+        out.push_back("");
+        out.push_back("=== " + finding.subject + " [" + severityName(finding.severity, vi) + "] " +
+                      principleName(finding.principle, vi));
+        out.push_back("  ! " + (vi ? finding.reasonVi : finding.reasonEn));
+        out.push_back((vi ? "  Khắc phục (Zero Trust): " : "  Fix (Zero Trust): ") +
+                      (vi ? finding.fixVi : finding.fixEn));
+        if (!finding.attacks.empty()) {
+            out.push_back(vi ? "  Kiểm thử tấn công (chỉ trên hệ thống bạn được phép; Eye Horus "
+                               "không tự chạy; thay <...> bằng giá trị của bạn):"
+                             : "  Offensive testing (only on systems you are allowed to test; Eye "
+                               "Horus runs nothing; replace <...> with your own values):");
+            for (const auto& attack : finding.attacks) {
+                out.push_back("     - " + (vi ? attack.methodVi : attack.methodEn));
+                if (!attack.command.empty())
+                    out.push_back("         " + attack.command);
+                const auto* tool = ToolAdvisor::find(attack.tool);
+                if (tool && !attack.installed) {
+                    const auto install = advisor.installCommand(*tool);
+                    out.push_back("         " + attack.tool +
+                                  (vi ? " chưa cài" : " is not installed") +
+                                  (install.empty() ? "" : ": " + install));
+                }
+            }
+        }
+    }
+    const auto& paths = vi ? report.pathsVi : report.pathsEn;
+    if (!paths.empty()) {
+        out.push_back("");
+        out.push_back(vi ? "Đường tấn công khả dĩ:" : "Possible attack paths:");
+        for (const auto& path : paths)
+            out.push_back("  -> " + path);
+    }
+    return out;
+}
 std::vector<std::string> investigationLines(const ToolAdvisor& advisor,
                                             const std::vector<InvestigationCase>& cases, bool vi) {
     constexpr std::size_t kShown = 20;
