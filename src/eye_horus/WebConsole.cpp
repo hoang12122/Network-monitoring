@@ -10,6 +10,7 @@
 #include "TcpPortMonitor.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/EvidencePackage.h"
 #include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
 #include "eye_horus/Topology.h"
@@ -117,6 +118,7 @@ WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std:
       hub_(controller) {
     registerReads();
     registerActions();
+    registerEvidence();
     controller_.setOnStateChanged([this] {
         ++revision_;
         changed_ = true;
@@ -214,7 +216,7 @@ HttpResponse WebConsole::handle(const HttpRequest& request) {
         return refuse(403, "This page belongs to an earlier run; open Eye Horus again");
     asked_ = Clock::now().time_since_epoch().count();
     const auto name = request.path.substr(5);
-    if (get && (name == "export" || name == "captures/file"))
+    if (get && (name == "export" || name == "captures/file" || name == "evidence/file"))
         return download(request);
     if (!get) {
         // Other sites cannot add this header without permission, which is never given.
@@ -244,6 +246,12 @@ HttpResponse WebConsole::download(const HttpRequest& request) {
         name += ".csv";
         response.type = "text/csv; charset=utf-8";
         response.body = assets ? hub_.graph(weaknesses()).csv() : readFile(data / name);
+    } else if (request.path == "/api/evidence/file") {
+        if (!EvidencePackage::validId(name) || name.size() < 5 ||
+            name.compare(name.size() - 4, 4, ".tar") != 0)
+            throw std::invalid_argument("Unknown evidence file");
+        response.type = "application/x-tar";
+        response.body = readFile(EvidencePackage::root(data) / "exports" / name);
     } else {
         if (!captureName(name))
             throw std::invalid_argument("Unknown capture");
