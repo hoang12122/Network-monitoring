@@ -56,6 +56,18 @@ Thiết bị chỉ mất kết nối hoặc chậm thì có ít bước hơn và
 
 Dấu hiệu nêu ở đây là lý do để kiểm tra, không phải kết luận rằng thiết bị đã bị tấn công.
 
+### Hồ sơ sự cố (gom bằng chứng → cô lập → vá → egress)
+
+Khi một thiết bị đáng ngờ, bạn có thể xuất cả chuỗi phản ứng phòng thủ ra một **hồ sơ sự cố** để lưu và đối chiếu:
+
+```bash
+eye_horus --advisor incident 192.168.1.66      # in ra hồ sơ dạng Markdown
+```
+
+Trong giao diện đồ họa, mỗi hồ sơ điều tra có nút **Tải hồ sơ sự cố (.md + .json)** — tải cùng lúc bản Markdown (để đọc) và bản JSON (cho công cụ khác).
+
+Hồ sơ gom sẵn, theo đúng thứ tự chuỗi: **phát hiện → thu thập bằng chứng → phân tích → cô lập/chặn nguồn (mỗi lệnh chặn đều kèm lệnh hoàn tác) → vá điểm yếu → giám sát egress** (lệnh chỉ đọc để phát hiện kết nối ra ngoài bất thường, dấu hiệu C2 hoặc rò rỉ dữ liệu), kèm mốc thời gian. Eye Horus không tự chạy lệnh nào và không tấn công ngược; bạn bấm chạy từng lệnh và tự quyết định.
+
 ### Gợi ý cách kiểm thử tấn công
 
 Mỗi hồ sơ điều tra, ở cuối, có mục **Kiểm thử tấn công**: với từng cổng rủi ro và từng CVE, trợ lý nêu công cụ phù hợp (hydra, Metasploit, sqlmap…) và cách kiểm thử để tự chứng minh lỗ hổng.

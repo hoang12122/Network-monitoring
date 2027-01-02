@@ -10,6 +10,7 @@
 #include "TcpPortMonitor.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
 #include "eye_horus/Topology.h"
 
@@ -316,6 +317,26 @@ void WebConsole::registerReads() {
     reads_["wifi"] = [this](const HttpRequest& r, Json& json) { writeWifi(r, json); };
     reads_["topology"] = [this](const HttpRequest& r, Json& json) { writeTopology(r, json); };
     reads_["advisor"] = [this](const HttpRequest& r, Json& json) { writeAdvisor(r, json); };
+    reads_["advisor/incident"] = [this](const HttpRequest& r, Json& json) {
+        // A full incident dossier for one address: detect, evidence, contain (with undo), patch
+        // and egress, ready to save. Eye Horus runs nothing.
+        const auto target = r.value("address");
+        if (target.empty())
+            throw std::invalid_argument("Give an address to build an incident dossier for");
+        const ToolAdvisor advisor;
+        OasmResult oasm;
+        {
+            const std::lock_guard<std::mutex> lock(oasmMutex_);
+            oasm = oasm_;
+        }
+        LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
+        const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
+        const IncidentReport dossier(work.trace(target));
+        json.field("subject", dossier.subject());
+        json.field("markdownVi", dossier.markdown(true));
+        json.field("markdownEn", dossier.markdown(false));
+        json.field("dossierJson", dossier.json());
+    };
     reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
     reads_["snmp"] = [this](const HttpRequest& r, Json& json) {
         hub_.writeSnmp(json);

@@ -1,5 +1,7 @@
 #include "AiAssistant.h"
+#include "JsonReader.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/IncidentReport.h"
 #include "eye_horus/Investigation.h"
 
 #include <algorithm>
@@ -266,6 +268,42 @@ void investigation() {
     require(contains(investigationLines(kali, {}, false), "needs an investigation"),
             "nothing found");
 }
+void incident() {
+    const auto kali = advisorOn(kKali, {"nmap", "tcpdump", "nft"});
+    AdvisorContext context;
+    context.services = {{"192.168.1.66", 445}};
+    const Investigation work(kali, context, computer());
+    const IncidentReport dossier(work.trace("192.168.1.66"), "2027-01-02T03:40:00Z");
+    require(dossier.subject() == "192.168.1.66", "dossier subject");
+    const auto md = dossier.markdown(true);
+    const auto mdEn = dossier.markdown(false);
+    require(has(md, "192.168.1.66") && has(md, "2027-01-02T03:40:00Z"),
+            "markdown has subject and time");
+    require(has(mdEn, "Contain / block the source") && has(mdEn, "Watch egress (read-only)"),
+            "markdown has contain and egress stages");
+    require(has(mdEn, "never hacks back") && has(md, "tấn công ngược"),
+            "markdown states no hack-back in both languages");
+    // Every block command the dossier prints carries its undo. macOS has no scriptable block
+    // command, so there the Contain step is pf/disconnect guidance instead of a command + undo.
+#if defined(__APPLE__)
+    require(has(mdEn, "pf firewall") && has(md, "tường lửa pf"),
+            "markdown gives the macOS block guidance");
+#else
+    require(has(md, "Hoàn tác:") && has(mdEn, "Undo:"), "markdown shows an undo for a block");
+#endif
+    // The dossier never carries anything pulled from outside into a command.
+    require(!has(md, "rm -rf") && !has(md, ";id") && !has(md, "reboot"),
+            "no injected command in the dossier");
+    const auto js = dossier.json();
+    const auto doc = netops::JsonValue::parse(js, "dossier");
+    require(doc.string("subject") == "192.168.1.66" &&
+                doc.string("time") == "2027-01-02T03:40:00Z" && !doc.string("severity").empty(),
+            "json subject, time and severity");
+    require(doc.field("steps") && !doc.field("steps")->items.empty(), "json has steps");
+    require(doc.field("egress") && !doc.field("egress")->items.empty(), "json has egress");
+    const auto now = IncidentReport::nowIso();
+    require(now.size() == 20 && now.back() == 'Z' && now[4] == '-', "iso utc time format");
+}
 void reports() {
     const auto kali = advisorOn(kKali, {});
     AdvisorContext context;
@@ -441,6 +479,8 @@ int main(int argc, char** argv) {
             observed();
         else if (name == "investigation")
             investigation();
+        else if (name == "incident")
+            incident();
         else if (name == "oasm")
             oasm();
         else if (name == "reports")
