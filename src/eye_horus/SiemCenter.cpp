@@ -361,7 +361,8 @@ void SiemCenter::followJournal() {
              "--output=short", "_COMM=sshd", "_COMM=sshd-session", "_COMM=sudo", "_COMM=useradd",
              "_COMM=dnsmasq", "_COMM=pihole-FTL", "_COMM=unbound", "_COMM=named", "+",
              "_TRANSPORT=kernel"},
-            {}, [this](const std::string& line) { take(line, "127.0.0.1", now()); });
+            {}, [this](const std::string& line) { take(line, "127.0.0.1", now()); },
+            true); // the person behind sudo may not be allowed to read the system journal
 #endif
 }
 void SiemCenter::receive() {

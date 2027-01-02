@@ -50,6 +50,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "Eye Horus (Administrator)" on Windows opens the graphical interface; `eye-horus-admin.cmd --prompt` still opens a command window.
 
 ### Fixed
+- Started with `sudo`, Eye Horus read the system journal as the person without their groups, so it saw no failed logins, `sudo` use or firewall lines of this computer and did not say so. It now keeps its rights for `journalctl`.
 - Logins that happen while `journalctl` is still opening a large system journal are no longer missed on the security log page.
 
 ## [2.0.0-rc15] - 2027-01-01
