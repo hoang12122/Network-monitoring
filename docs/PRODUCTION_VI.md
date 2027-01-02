@@ -79,7 +79,7 @@ AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
 ```
 
-Công cụ quét ngoài (nmap, nuclei và tương tự) và chia sẻ qua Cloudflare chưa được thử trong giới hạn của dịch vụ. Cần chúng thì dùng `eye-horus` thường.
+Quét bằng `nmap` và truy vết ransomware bằng `smbclient` đã chạy được trong dịch vụ (`sudo apt install nmap smbclient`). Chưa thử trong dịch vụ: nuclei, naabu, hỗ trợ từ xa máy Windows bị nhiễm, và chia sẻ qua Cloudflare. Cần những phần này thì dừng dịch vụ rồi dùng `eye-horus` thường.
 
 Thiết bị khác gửi nhật ký tới máy này qua UDP 5514. Nếu máy có tường lửa, chỉ mở cổng đó cho mạng quản trị, ví dụ `sudo ufw allow from 192.168.1.0/24 to any port 5514 proto udp`.
 
