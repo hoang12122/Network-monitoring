@@ -109,9 +109,10 @@ std::string WebConsole::makeKey() {
 }
 WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std::string key)
     : controller_(controller), traffic_(traffic), capture_(controller.getDataDir()),
-      key_(std::move(key)), share_(controller.getDataDir(), [this](const HttpRequest& request) {
-          return guestView(request);
-      }) {
+      key_(std::move(key)),
+      share_(controller.getDataDir(),
+             [this](const HttpRequest& request) { return guestView(request); }),
+      hub_(controller) {
     registerReads();
     registerActions();
     controller_.setOnStateChanged([this] {
@@ -234,12 +235,13 @@ HttpResponse WebConsole::download(const HttpRequest& request) {
     const std::filesystem::path data(controller_.getDataDir());
     std::string name = request.value("name");
     if (request.path == "/api/export") {
-        if (name != "devices" && name != "probes" && name != "events")
+        const bool assets = name == "assets";
+        if (name != "devices" && name != "probes" && name != "events" && !assets)
             throw std::invalid_argument("Unknown table");
         save();
         name += ".csv";
         response.type = "text/csv; charset=utf-8";
-        response.body = readFile(data / name);
+        response.body = assets ? hub_.graph(weaknesses()).csv() : readFile(data / name);
     } else {
         if (!captureName(name))
             throw std::invalid_argument("Unknown capture");
@@ -315,6 +317,7 @@ void WebConsole::registerReads() {
     reads_["topology"] = [this](const HttpRequest& r, Json& json) { writeTopology(r, json); };
     reads_["advisor"] = [this](const HttpRequest& r, Json& json) { writeAdvisor(r, json); };
     reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
+    reads_["hub"] = [this](const HttpRequest&, Json& json) { hub_.write(json, weaknesses()); };
     reads_["capture"] = [this](const HttpRequest& r, Json& json) { writeCaptures(r, json); };
     reads_["history"] = [this](const HttpRequest& r, Json& json) {
         const auto port = static_cast<std::uint16_t>(number(r, "port", 0, 1, 65535));
@@ -531,6 +534,10 @@ void WebConsole::writeTopology(const HttpRequest&, Json& json) const {
         json.field("status", names[static_cast<std::size_t>(item.status)]).close('}');
     }
     json.close(']');
+}
+OasmResult WebConsole::weaknesses() const {
+    const std::lock_guard<std::mutex> lock(oasmMutex_);
+    return oasm_;
 }
 AdvisorContext WebConsole::observed() const {
     const auto snapshot = controller_.getSnapshot();
@@ -806,6 +813,34 @@ void WebConsole::registerActions() {
         json.field("answer",
                    netops::AiAssistant::ask(
                        question, aiContext(ToolAdvisor(), observed(), findings), history));
+    };
+    actions_["hub/connect"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.connect(r.value("system"), r.values);
+        ok(json, true);
+    };
+    actions_["hub/disconnect"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.disconnect(r.value("system"));
+        ok(json, true);
+    };
+    actions_["hub/refresh"] = [this, ok](const HttpRequest&, Json& json) {
+        hub_.refresh();
+        ok(json, true);
+    };
+    actions_["hub/metrics"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.setMetrics(r.value("on") == "1");
+        ok(json, true);
+    };
+    actions_["hub/note"] = [this, ok](const HttpRequest& r, Json& json) {
+        AssetNote note;
+        note.owner = r.value("owner");
+        note.location = r.value("location");
+        note.role = r.value("role");
+        note.importance = number(r, "importance", 0, 0, 2);
+        for (const auto* text : {&note.owner, &note.location, &note.role})
+            if (text->size() > 200)
+                throw std::invalid_argument("At most 200 characters in each field");
+        hub_.setNote(r.value("asset"), note);
+        ok(json, true);
     };
     actions_["share/start"] = [this, ok](const HttpRequest& r, Json& json) {
         if (r.value("domain") == "1")

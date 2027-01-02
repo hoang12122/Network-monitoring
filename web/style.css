@@ -118,6 +118,7 @@ tr.open { cursor: pointer; }
 tr.open:hover td { background: var(--raised); }
 td .name { display: block; font-weight: 600; }
 .state { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.state .wrap { white-space: normal; overflow-wrap: anywhere; }
 .state svg { width: 12px; height: 12px; flex: none; }
 .state.good svg { fill: var(--good); } .state.warn svg { fill: var(--warn); }
 .state.bad svg { fill: var(--bad); } .state.idle svg { fill: var(--idle); }

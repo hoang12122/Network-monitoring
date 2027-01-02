@@ -5,6 +5,7 @@
 #include "eye_horus/HttpServer.h"
 #include "eye_horus/Investigation.h"
 #include "eye_horus/Json.h"
+#include "eye_horus/MonitorHub.h"
 #include "eye_horus/OasmClient.h"
 #include "eye_horus/OnlineShare.h"
 #include "eye_horus/ToolAdvisor.h"
@@ -50,6 +51,9 @@ public:
     OnlineShare& share() {
         return share_;
     }
+    MonitorHub& hub() {
+        return hub_;
+    }
     // Opens the page once, within a minute. The key itself would stay readable for other
     // users of the computer in the process list for as long as a window is open.
     std::string makeTicket();
@@ -92,6 +96,7 @@ private:
     void startCapture(const HttpRequest& request, Json& json);
     void runTool(const HttpRequest& request, Json& json) const;
     AdvisorContext observed() const;
+    OasmResult weaknesses() const; // read from OASM
     void readOasm(Json& json);
     void previewReports(const HttpRequest& request, Json& json);
     void sendReports(Json& json);
@@ -115,6 +120,7 @@ private:
     std::vector<OasmReport> reports_; // as shown to the user; only these can be sent
     std::mutex ticketMutex_;
     std::map<std::string, Clock::time_point> tickets_;
-    OnlineShare share_; // last: its server asks the members above
+    OnlineShare share_; // its server asks the members above
+    MonitorHub hub_;
 };
 } // namespace eyehorus

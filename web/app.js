@@ -30,6 +30,16 @@ const phrases = [
   [/^Removed device.*/, () => 'Đã xóa thiết bị.'],
   [/^Removed (\d+) resolved.*/, m => `Đã xóa ${m[1]} cảnh báo đã xong.`],
   [/^Duplicate IPv4 address: (.*)/, m => `Địa chỉ ${m[1]} đã có trong danh sách.`],
+  [/^(.+) does not accept this key or user$/, m => `${m[1]} không nhận khóa hoặc người dùng này.`],
+  [/^(.+) cannot be reached: (.*)/, m => `Không kết nối được tới ${m[1]}: ${m[2]}`],
+  [/^(.+) answered with status (\d+)$/, m => `${m[1]} trả lời mã lỗi ${m[2]}. Hãy kiểm tra lại địa chỉ.`],
+  [/^(.+) sent an (unreadable answer|answer without a list)$/, m => `Địa chỉ này không trả lời như ${m[1]}. Hãy kiểm tra lại.`],
+  [/^(.+) redirects elsewhere.*/, m => `${m[1]} chuyển sang địa chỉ khác; hãy nhập địa chỉ cuối cùng.`],
+  [/^(.+) needs: .*/, m => `Hãy điền đủ thông tin để nối ${m[1]}.`],
+  [/^The address must start with.*/, () => 'Địa chỉ phải bắt đầu bằng http:// hoặc https://.'],
+  [/^Enter the address of the server only.*/, () => 'Chỉ nhập địa chỉ máy chủ, ví dụ http://192.168.1.10:9090.'],
+  [/^Use https:\/\/ for a server outside.*/, () => 'Máy chủ ngoài mạng nội bộ phải dùng https://, nếu không khóa sẽ bị đọc trên đường đi.'],
+  [/^local port (\d+) is not available$/, m => `Cổng ${m[1]} đang được chương trình khác dùng.`],
   [/^Enter an IPv4 address.*/, () => 'Nhập một địa chỉ IPv4, ví dụ 192.168.1.1.'],
   [/^Ports are numbers.*/, () => 'Cổng là số từ 1 đến 65535, ví dụ 22, 80.'],
   [/^At most (\d+) ports/, m => `Tối đa ${m[1]} cổng mỗi lần.`],
@@ -185,12 +195,15 @@ const copyLine = text => h('div.command', h('code', text), h('button', {
 const dialog = document.getElementById('dialog');
 let dialogClosed = null;
 function openDialog(content, closed) {
-  if (dialog.open) dialog.close();
+  const done = dialogClosed;
+  dialogClosed = null;
+  if (dialog.open && done) done();
   dialog.replaceChildren(content);
   dialogClosed = closed || null;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
 }
-dialog.addEventListener('close', () => { const done = dialogClosed; dialogClosed = null; dialog.replaceChildren(); if (done) done(); });
+dialog.addEventListener('close', () => { if (dialog.open) return; const done = dialogClosed; dialogClosed = null; dialog.replaceChildren(); if (done) done(); });
 dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
 function confirmThen(text, action, label) {
   openDialog(h('div.stack', h('h2', text), h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Giữ lại', 'Keep')),
@@ -243,15 +256,16 @@ const icons = {
   overview: 'M2 10h4l2-6 4 12 2-6h4', traffic: 'M5 16V4M5 4L2 7M5 4l3 3M14 4v12M14 16l-3-3M14 16l3-3',
   devices: 'M3 4h14v9H3zM7 17h6M10 13v4', capture: 'M3 4h14L12 10v6l-4-2v-4z', wifi: 'M2 8a12 12 0 0 1 16 0M5 11.5a7.5 7.5 0 0 1 10 0M10 15.5h.01',
   map: 'M10 3v4M4 13v-3h12v3M8 3h4v4H8zM2 13h4v4H2zM14 13h4v4h-4z', tools: 'M4 4l12 12M12 4l4 4-3 1-2-2zM4 16l5-5',
+  hub: 'M5 5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8 15m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M7.5 5.5l5 1M5.7 7.4l1.5 5.2M13.3 8.8l-3.6 4.4',
   advisor: 'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5zM7 10l2 2 4-4',
   online: 'M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M3 10h14M10 3c-5 5-5 9 0 14c5-5 5-9 0-14', alerts: 'M10 3a5 5 0 0 1 5 5v4l2 2H3l2-2V8a5 5 0 0 1 5-5zM8 17h4',
 };
 const pages = {};
 const names = () => ({
   overview: t('Tổng quan', 'Overview'), traffic: t('Lưu lượng', 'Traffic'), devices: t('Thiết bị', 'Devices'), alerts: t('Cảnh báo', 'Alerts'),
-  map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
+  hub: t('Liên kết', 'Linked view'), map: t('Sơ đồ mạng', 'Network map'), capture: t('Bắt gói', 'Packets'), wifi: 'Wi-Fi', tools: t('Chẩn đoán', 'Diagnose'), advisor: t('Trợ lý bảo mật', 'Security assistant'), online: t('Xem online', 'Online viewing'),
 });
-const ownPages = ['capture', 'tools', 'advisor', 'online'];
+const ownPages = ['hub', 'capture', 'tools', 'advisor', 'online'];
 const frame = {};
 function buildFrame() {
   document.documentElement.lang = lang;
@@ -544,6 +558,111 @@ pages.alerts = root => {
   root.append(h('div.head', h('h1', t('Cảnh báo', 'Alerts')), h('a.button.own', { href: '/api/export?name=events' }, t('Tải CSV', 'Download CSV')), clear),
     panel(null, null, h('div.form', segments([['all', t('Tất cả', 'All')], ['active', t('Đang xảy ra', 'Open')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter')), h('label.tick', notify, t('Hiện thông báo trên màn hình', 'Show desktop notifications'))), list));
   return { state: paint };
+};
+
+// --- Linked view: devices, weaknesses and alerts of every connected system --------------
+
+const levels = { info: ['good', 'Bình thường', 'Normal'], low: ['idle', 'Thấp', 'Low'], medium: ['warn', 'Trung bình', 'Medium'], high: ['bad', 'Cao', 'High'], critical: ['bad', 'Nghiêm trọng', 'Critical'] };
+const levelBadge = id => h(`span.state.${levels[id][0]}`, mark(levels[id][0]), t(levels[id][1], levels[id][2]));
+const assetStates = { up: ['good', 'Đang chạy', 'Up'], down: ['bad', 'Không trả lời', 'Down'], unknown: ['idle', 'Chưa rõ', 'Unknown'] };
+const assetState = id => h(`span.state.${assetStates[id][0]}`, mark(assetStates[id][0]), t(assetStates[id][1], assetStates[id][2]));
+const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', arp: 'ARP', lldp: 'LLDP' };
+const sourceName = id => sourceNames[id] || (id === 'scan' ? t('Quét lỗ hổng', 'Weakness scan') : id === 'alert' ? t('Cảnh báo', 'Alert') : id);
+const assetName = a => a.name && a.name !== a.address ? a.name : a.address || a.id;
+
+function connectSystem(system, done) {
+  const inputs = system.fields.map(f => h('input', { type: f.secret ? 'password' : 'text', value: f.value, autocomplete: 'off', spellcheck: false, placeholder: f.secret && f.set ? t('Đã lưu, để trống để giữ nguyên', 'Stored; leave empty to keep') : f.example }));
+  const error = h('p.error', { role: 'alert' });
+  const save = h('button.main', { type: 'submit' }, t('Thử và lưu', 'Test and save'));
+  const form = h('form', { onsubmit: async e => {
+    e.preventDefault();
+    error.textContent = '';
+    save.disabled = true;
+    try {
+      await act('hub/connect', Object.assign({ system: system.id }, Object.fromEntries(system.fields.map((f, i) => [f.name, inputs[i].value.trim()]))));
+      dialog.close();
+      toast(t(`Đã nối ${system.title}.`, `${system.title} is connected.`));
+      done();
+    } catch (problem) { error.textContent = say(problem.message); }
+    save.disabled = false;
+  } }, h('h2', t(`Nối ${system.title}`, `Connect ${system.title}`)),
+    h('p.soft', t('Eye Horus chỉ đọc, không sửa gì bên đó. Hãy dùng tài khoản chỉ có quyền đọc.', 'Eye Horus only reads and changes nothing there. Use an account that can only read.')),
+    system.fields.map((f, i) => h('label.field', (lang === 'vi' ? f.labelVi : f.labelEn), inputs[i])), error,
+    h('div.actions.end', h('button', { type: 'button', onclick: () => dialog.close() }, t('Thôi', 'Cancel')), save));
+  openDialog(form);
+  inputs[0].focus();
+}
+
+function openAsset(asset, assets, done) {
+  const named = id => { const other = assets.find(a => a.id === id); return other ? assetName(other) : id; };
+  const go = id => h('button.link', { onclick: () => { const other = assets.find(a => a.id === id); if (other) openAsset(other, assets, done); } }, named(id));
+  const fact = (name, value) => value ? h('div', h('dt', name), h('dd', value)) : null;
+  const field = (name, value) => h('input', { value, maxlength: 200, 'aria-label': name });
+  const owner = field(t('Người phụ trách', 'Owner'), asset.owner), place = field(t('Vị trí', 'Location'), asset.location), role = field(t('Vai trò', 'Role'), asset.role);
+  const importance = h('select', [[0, t('Bình thường', 'Normal')], [1, t('Quan trọng', 'Important')], [2, t('Sống còn', 'Critical')]].map(([v, text]) => h('option', { value: String(v) }, text)));
+  importance.value = String(asset.importance);
+  const keepNote = h('button', { onclick: () => doing(keepNote, async () => { await act('hub/note', { asset: asset.id, owner: owner.value, location: place.value, role: role.value, importance: importance.value }); toast(t('Đã lưu.', 'Saved.')); done(); }) }, t('Lưu', 'Save'));
+  const steps = h('div');
+  const investigate = h('button.main', { onclick: () => doing(investigate, async () => {
+    const r = (await read('advisor', { trace: asset.address })).case;
+    steps.replaceChildren(h('h3', t('Các bước nên làm', 'What to do')), h('ol.steps', r.steps.map(x => h('li', h('b', lang === 'vi' ? x.phaseVi : x.phaseEn), ': ', lang === 'vi' ? x.textVi : x.textEn, x.command ? copyLine(x.command) : null))));
+  }) }, t('Hướng dẫn xử lý', 'How to handle it'));
+  const scan = h('button', { onclick: () => confirmThen(t(`Quét lỗ hổng của ${asset.address}? Chỉ quét máy bạn được phép kiểm tra. Có thể mất vài phút.`, `Scan ${asset.address} for weaknesses? Only scan machines you may test. It can take minutes.`), () => doing(scan, async () => { const r = await act('asm/scan', { target: asset.address }); toast(t(`Thấy ${r.services} cổng mở, ${r.findings} lỗ hổng.`, `Found ${r.services} open ports, ${r.findings} weaknesses.`)); done(); }), t('Quét', 'Scan')) }, t('Quét lỗ hổng', 'Scan for weaknesses'));
+  const add = h('button', { onclick: () => doing(add, async () => { await act('device', { name: assetName(asset), ip: asset.address, ports: asset.ports.map(p => p.port).slice(0, 100).join(','), notes: '', enabled: 1 }); dialog.close(); toast(t('Đã thêm vào danh sách giám sát.', 'Now monitored by Eye Horus.')); done(); }) }, t('Đưa vào giám sát', 'Monitor it'));
+  openDialog(h('div.stack',
+    h('div.head', h('h2', assetName(asset)), assetState(asset.state), h('span', t('Rủi ro', 'Risk'), ' ', h('b', String(asset.risk)), ' ', levelBadge(asset.level))),
+    asset.reasons.length ? h('ul.reasons', asset.reasons.map(r => h('li', lang === 'vi' ? r.vi : r.en, r.points ? h('span.soft.small', ` +${r.points}`) : null))) : h('p.soft', t('Chưa có gì đáng lo.', 'Nothing to worry about.')),
+    asset.cause ? h('p.note', t('Nguyên nhân gốc: ', 'Root cause: '), go(asset.cause)) : null,
+    h('dl.facts.plain', fact('IPv4', asset.address), fact('MAC', asset.mac), fact(t('Hãng', 'Vendor'), asset.vendor), fact(t('Loại', 'Type'), asset.group),
+      fact(t('Nối qua', 'Connected through'), asset.upstream ? go(asset.upstream) : ''),
+      Object.entries(asset.metrics).map(([name, v]) => fact({ cpu: 'CPU', memory: 'RAM', disk: t('Ổ đĩa', 'Disk') }[name] || name, digits(v, 0) + '%'))),
+    h('div.chips', Object.entries(asset.views).map(([id, v]) => h(`span.chip.${assetStates[v][0]}`, mark(assetStates[v][0]), sourceName(id))), asset.missing.map(id => h('span.chip', t('Chưa có trong ', 'Not in ') + sourceName(id)))),
+    asset.affected.length ? h('p', t('Kéo theo: ', 'Cut off behind it: '), asset.affected.map((id, i) => [i ? ', ' : '', go(id)])) : null,
+    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), say(p.text), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
+    asset.findings.length ? [h('h3', t('Lỗ hổng', 'Weaknesses')), table([t('Mức', 'Level'), t('Tên', 'Name'), 'CVE', t('Cách sửa', 'Fix')], asset.findings.slice(0, 50).map(f => [levelBadge(f.severity), f.name, f.cves.join(', ') || '–', f.solution || '–']))] : null,
+    asset.ports.length ? h('div.chips', h('span.soft', t('Cổng mở:', 'Open ports:')), asset.ports.map(p => h(`span.chip.${p.risky ? 'warn' : 'idle'}`, mark(p.risky ? 'warn' : 'idle'), String(p.port)))) : null,
+    h('details', h('summary', t('Thông tin tài sản', 'Asset details')), h('div.inside', h('div.pair', h('label.field', t('Người phụ trách', 'Owner'), owner), h('label.field', t('Vị trí', 'Location'), place), h('label.field', t('Vai trò', 'Role'), role), h('label.field', t('Mức quan trọng', 'Importance'), importance)), h('div.actions', keepNote))),
+    steps,
+    h('div.actions.end', asset.address && !asset.managed && !asset.self ? add : null, asset.address ? scan : null, asset.address ? investigate : null, h('button', { onclick: () => dialog.close() }, t('Đóng', 'Close')))));
+}
+
+pages.hub = root => {
+  let data = null, only = 'all', search = '', alive = true, timer = null;
+  const systems = h('div.cols'), list = h('div'), total = h('div'), extra = h('div.stack');
+  const find = h('input', { type: 'search', placeholder: t('Tìm tên, địa chỉ, CVE', 'Find a name, address, CVE'), 'aria-label': t('Tìm', 'Find'), oninput: () => { search = find.value.toLowerCase(); paint(); } });
+  const again = h('button', { onclick: () => doing(again, async () => { await act('hub/refresh'); await load(); }) }, t('Đọc lại ngay', 'Read again'));
+  const filter = h('div');
+  const shown = {
+    all: () => true, risk: a => a.risk >= 20, down: a => a.state === 'down' && !a.cause,
+    unknown: a => !a.managed && !a.self && !['zabbix', 'prometheus', 'checkmk', 'opmanager'].some(s => a.sources.includes(s)) && a.address,
+    gap: a => a.missing.length > 0,
+  };
+  function paint() {
+    if (!data) return;
+    const count = id => data.assets.filter(shown[id]).length;
+    filter.replaceChildren(segments([['all', `${t('Tất cả', 'All')} ${count('all')}`], ['risk', `${t('Rủi ro', 'At risk')} ${count('risk')}`], ['down', `${t('Hỏng trước', 'Root faults')} ${count('down')}`], ['unknown', `${t('Máy lạ', 'Unlisted')} ${count('unknown')}`], ['gap', `${t('Thiếu giám sát', 'Not covered')} ${count('gap')}`]], only, v => { only = v; paint(); }, t('Lọc', 'Filter')));
+    const rows = data.assets.filter(shown[only]).filter(a => !search || [a.name, a.address, a.mac, a.vendor, a.owner, a.role, ...a.findings.flatMap(f => [f.name, ...f.cves]), ...a.problems.map(p => p.text)].join(' ').toLowerCase().includes(search));
+    list.replaceChildren(rows.length ? table([{ num: t('Rủi ro', 'Risk') }, t('Thiết bị', 'Device'), t('Trạng thái', 'State'), t('Vì sao', 'Why'), { num: t('Lỗ hổng', 'Weaknesses') }, { num: t('Cảnh báo', 'Alerts') }, t('Biết từ', 'Known from')],
+      rows.slice(0, 300).map(a => [h('b', String(a.risk)), h('span', h('span.name', assetName(a)), h('span.soft.small', a.address)), assetState(a.state), h('span.small', a.reasons.length ? (lang === 'vi' ? a.reasons[0].vi : a.reasons[0].en) + (a.reasons.length > 1 ? t(` (và ${a.reasons.length - 1} lý do nữa)`, ` (and ${a.reasons.length - 1} more)`) : '') : '–'), String(a.findings.length), String(a.problems.length), h('div.chips', a.sources.map(s => h('span.chip', sourceName(s))))]),
+      i => ({ class: 'open', onclick: () => openAsset(rows[i], data.assets, load) })) : empty(t('Không có thiết bị nào khớp.', 'No device matches.')));
+  }
+  function paintSystems() {
+    systems.replaceChildren(...data.systems.map(x => {
+      const r = x.reading, state = !x.connected ? ['idle', t('Chưa nối', 'Not connected')] : !r ? ['idle', t('Đang đọc…', 'Reading…')] : r.error ? ['bad', say(r.error)] : ['good', t(`${r.hosts} thiết bị, ${r.problems} cảnh báo`, `${r.hosts} devices, ${r.problems} alerts`)];
+      return panel(x.title, h('div.actions', h('button', { onclick: () => connectSystem(x, load), disabled: !data.built }, x.connected ? t('Sửa', 'Edit') : t('Nối', 'Connect')), x.connected ? h('button.risk', { onclick: () => confirmThen(t(`Ngắt ${x.title} và xóa khóa đã lưu?`, `Disconnect ${x.title} and delete its stored key?`), () => doing(null, async () => { await act('hub/disconnect', { system: x.id }); await load(); }), t('Ngắt', 'Disconnect')) }, t('Ngắt', 'Disconnect')) : null),
+        h('p.soft', lang === 'vi' ? x.roleVi : x.roleEn), h(`span.state.${state[0]}`, mark(state[0]), h('span.wrap', state[1])));
+    }));
+    const on = h('input', { type: 'checkbox', checked: data.metrics, onchange: () => doing(on, async () => { await act('hub/metrics', { on: on.checked ? 1 : 0 }); }).then(load) });
+    extra.replaceChildren(...(data.built ? [] : [h('p.note.bad', t('Bản này được build khi máy chưa có libcurl nên chưa nối được hệ nào. Cài libcurl4-openssl-dev rồi build lại.', 'This build has no libcurl, so it cannot connect. Install libcurl4-openssl-dev and build again.'))]));
+    total.replaceChildren(h('label.tick', on, t('Cho Prometheus, Zabbix và Checkmk đọc số liệu của Eye Horus', 'Let Prometheus, Zabbix and Checkmk read the metrics of Eye Horus')), data.metrics ? copyLine(data.metricsUrl) : '', data.metricsProblem ? h('p.error', data.metricsProblem) : '');
+  }
+  async function load() { const r = await read('hub'); if (!alive) return; data = r; paintSystems(); paint(); }
+  async function follow() { clearTimeout(timer); if (!dialog.open) await load().catch(() => {}); if (alive) timer = setTimeout(follow, 20000); }
+  root.append(h('div.head', h('h1', t('Liên kết', 'Linked view')), again), extra, systems,
+    panel(t('Mọi thiết bị, nguy cơ cao trước', 'Every device, highest risk first'), h('a.button', { href: '/api/export?name=assets', download: '' }, t('Tải danh mục CSV', 'Download inventory CSV')), h('div.form', filter, h('div.grow', find)), list),
+    panel(t('Chia sẻ số liệu', 'Share metrics'), null, total));
+  doing(null, load).then(() => { timer = setTimeout(follow, 5000); });
+  return { leave() { alive = false; clearTimeout(timer); } };
 };
 
 // --- Network map -------------------------------------------------------------------

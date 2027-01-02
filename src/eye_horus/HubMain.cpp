@@ -1,0 +1,113 @@
+// eye_horus --hub: other monitoring systems, and what they say together about each device.
+#include "AppController.h"
+#include "eye_horus/MonitorHub.h"
+
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace eyehorus;
+namespace {
+void help() {
+    std::cout << "Eye Horus 2.0.0 RC15 - liên kết các hệ giám sát / monitoring systems joined\n"
+                 "  --hub systems [data]   Hệ nào đã nối, cần đặt gì để nối / what is connected\n"
+                 "  --hub assets [data]    Mọi thiết bị, rủi ro cao nhất trước, kèm lý do\n"
+                 "  --hub map [data]       Sơ đồ tự dựng, dạng cây / the map as a tree\n"
+                 "  --hub csv [data]       Danh mục tài sản dạng CSV / asset inventory as CSV\n"
+                 "  --hub metrics [data]   Số liệu cho Prometheus, một lần / metrics, once\n"
+                 "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
+                 "  Zabbix, Prometheus, Checkmk và OpManager chỉ được đọc, không bị sửa.\n"
+                 "  Hướng dẫn / guide: docs/INTEGRATIONS_VI.md\n";
+}
+void systems(MonitorHub& hub, bool vi) {
+    const auto readings = hub.readings();
+    for (const auto& system : HubClients::systems()) {
+        std::cout << system.title << ": " << (vi ? system.roleVi : system.roleEn) << '\n';
+        const HubReading* found = nullptr;
+        for (const auto& reading : readings)
+            if (reading.system == system.id)
+                found = &reading;
+        if (!found) {
+            std::cout << (vi ? "  Chưa nối. Cần: " : "  Not connected. Needs: ");
+            for (const auto& field : system.fields)
+                std::cout << field.name
+                          << (field.optional ? (vi ? " (tùy chọn) " : " (optional) ") : " ");
+            std::cout << '\n';
+        } else if (!found->error.empty()) {
+            std::cout << (vi ? "  Lỗi: " : "  Error: ") << found->error << '\n';
+        } else {
+            std::cout << "  " << found->hosts.size() << (vi ? " thiết bị, " : " devices, ")
+                      << found->problems.size() << (vi ? " cảnh báo đang mở" : " open alerts")
+                      << (found->complete ? ""
+                          : vi            ? " (chưa đọc hết)"
+                                          : " (not all were read)")
+                      << '\n';
+        }
+    }
+}
+std::string nameOf(const LinkedAsset& asset) {
+    return asset.name.empty() || asset.name == asset.address
+               ? asset.id
+               : asset.name + (asset.address.empty() ? "" : " (" + asset.address + ")");
+}
+void assets(const AssetGraph& graph, bool vi) {
+    for (const auto& asset : graph.assets()) {
+        std::cout << '[' << asset.risk << "] " << nameOf(asset) << "  "
+                  << AssetGraph::stateName(asset.state) << "  {";
+        const char* gap = "";
+        for (const auto& source : asset.sources) {
+            std::cout << gap << source;
+            gap = ", ";
+        }
+        std::cout << "}\n";
+        for (const auto& reason : asset.reasons)
+            std::cout << "     - " << (vi ? reason.vi : reason.en) << '\n';
+    }
+}
+void branch(const AssetGraph& graph, const std::string& id, std::size_t depth) {
+    for (const auto& asset : graph.assets())
+        if (asset.id == id)
+            std::cout << std::string(depth * 2, ' ') << nameOf(asset) << "  "
+                      << AssetGraph::stateName(asset.state) << '\n';
+    for (const auto& edge : graph.edges())
+        if (edge.from == id)
+            branch(graph, edge.to, depth + 1);
+}
+} // namespace
+
+int eyeHorusHubMain(int argc, char** argv) {
+    std::vector<std::string> args(argv + 1, argv + argc);
+    bool vi = true;
+    if (!args.empty() && args.back() == "--en") {
+        vi = false;
+        args.pop_back();
+    }
+    const std::string mode = args.empty() ? "--help" : args[0];
+    if (mode == "--help" || mode == "-h" || mode == "help") {
+        help();
+        return 0;
+    }
+    if (args.size() > 2 || (mode != "systems" && mode != "assets" && mode != "map" &&
+                            mode != "csv" && mode != "metrics")) {
+        help();
+        return 2;
+    }
+    AppController controller(args.size() == 2 ? args[1] : "data");
+    controller.loadInitialData();
+    MonitorHub hub(controller);
+    hub.refresh();
+    for (const auto& reading : hub.readings())
+        if (!reading.error.empty() && mode != "systems")
+            std::cerr << reading.system << ": " << reading.error << '\n';
+    if (mode == "systems")
+        systems(hub, vi);
+    else if (mode == "assets")
+        assets(hub.graph(), vi);
+    else if (mode == "map")
+        branch(hub.graph(), "127.0.0.1", 0);
+    else if (mode == "csv")
+        std::cout << hub.graph().csv();
+    else
+        std::cout << hub.metrics();
+    return 0;
+}
