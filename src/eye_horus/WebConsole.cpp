@@ -868,6 +868,11 @@ void WebConsole::registerActions() {
         hub_.siem().save();
         ok(json, found);
     };
+    actions_["siem/allow"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.siem().allow(r.value("rule"), r.value("address"), r.value("on") == "1");
+        hub_.siem().save();
+        ok(json, true);
+    };
     actions_["hub/note"] = [this, ok](const HttpRequest& r, Json& json) {
         AssetNote note;
         note.owner = r.value("owner");

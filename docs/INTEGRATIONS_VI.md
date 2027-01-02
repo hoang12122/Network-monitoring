@@ -79,6 +79,26 @@ Chưa có SIEM thì dùng trang **Nhật ký bảo mật**. Trang này mặc đ�
 | Quyền quản trị | 3 lần sai `sudo`, hoặc người không có quyền dùng `sudo` |
 | Tài khoản mới | `useradd` tạo người dùng |
 
+### Tấn công tự động
+
+Công cụ tấn công dùng nhiều tác tử AI, như ARTEX, làm việc nhanh và tự đổi cách. Chúng [không có dấu hiệu riêng](https://www.sophos.com/en-us/cybersecurity-explained/what-is-artex), nên Eye Horus tìm theo hành vi:
+
+| Dấu hiệu | Khi nào báo | Cần nhật ký |
+|---|---|---|
+| Dò trang web | 20 yêu cầu đáng ngờ trong 1 phút, hoặc trình quét tự xưng tên | nginx, Apache |
+| Có thể lộ tệp nhạy cảm | máy chủ web trả lời 200 cho `.env`, `.git`, bản sao lưu… | nginx, Apache |
+| Nhiều kiểu tấn công | 3 kiểu khác nhau từ một nguồn trong 5 phút | web, Suricata, SSH |
+| Tốc độ máy | 30 thao tác trong 1 phút, từ hai loại trở lên hoặc trên 3 máy | bất kỳ |
+| Chuỗi tấn công | 3 bước trong 10 phút: dò quét, dò mật khẩu, khai thác, đăng nhập được, lấy quyền, tấn công tiếp, gọi AI, đưa dữ liệu ra. Mức nghiêm trọng nếu đã đăng nhập được | bất kỳ |
+| Gọi dịch vụ AI | máy trong mạng gọi API của dịch vụ AI. Mức thấp ở lần đầu, trung bình từ 30 lần trong 10 phút, cao nếu máy đó đang dính tới một cuộc tấn công | DNS, Squid, Suricata |
+| Gửi nhiều dữ liệu ra ngoài | 500 MB trong 1 giờ | Suricata (`flow`) |
+
+- Việc máy nạn nhân làm sau đó được nối vào cùng chuỗi với kẻ tấn công ban đầu.
+- Máy dùng AI hoặc sao lưu bình thường: bấm **Cho phép**. Máy đó vẫn bị báo nếu dính tới một cuộc tấn công.
+- Trang chat mở bằng trình duyệt không bị tính, chỉ tính API. Kẻ tấn công dùng mô hình AI chạy tại chỗ hoặc DNS mã hóa thì dấu hiệu này không thấy được; các dấu hiệu còn lại vẫn có tác dụng.
+- Chính bạn quét mạng cũng có thể bị báo. Khi đó bấm **Đã xử lý**.
+- Trang Nhật ký bảo mật cho biết đang có loại nhật ký nào, cách gửi loại còn thiếu, và việc nên làm trước: MFA, quyền tối thiểu, WAF và giới hạn số lần thử, kiểm soát kết nối ra ngoài.
+
 Eye Horus chỉ báo và đề nghị cách xử lý, không tự chặn. Nhật ký chỉ được nhận khi giao diện đang chạy. 3000 sự kiện gần nhất nằm trong `events.jsonl` ở thư mục dữ liệu.
 
 Nên để từng máy gửi thẳng tới Eye Horus. Nếu gửi qua một máy trung gian, sự kiện sẽ được tính cho máy trung gian đó.
@@ -185,4 +205,4 @@ Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev`
 
 ## Đã thử gì
 
-Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
+Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Phần tấn công tự động đã thử với nhật ký thật của nginx và dnsmasq trên một máy; Squid, unbound, BIND và Suricata mới thử bằng dòng mẫu. Chưa thử với một cuộc tấn công thật hay với chính ARTEX. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.

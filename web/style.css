@@ -218,5 +218,6 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 .incident { border-top: 1px solid var(--line); padding-top: 10px; }
 .incident:first-child { border-top: 0; padding-top: 0; }
 .incident .head { margin: 0; gap: 10px; }
-.incident .head button { margin-left: auto; }
+.incident .head .acts { margin-left: auto; display: flex; gap: 8px; }
+.feeds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .incident p { margin: 4px 0 0; }

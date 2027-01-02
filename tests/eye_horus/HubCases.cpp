@@ -1,6 +1,7 @@
 #include "HttpCall.h"
 #include "SimulationMonitor.h"
 #include "eye_horus/MonitorHub.h"
+#include "eye_horus/OutboundLog.h"
 
 #include <algorithm>
 #include <chrono>
@@ -394,6 +395,118 @@ void attacks() {
                 attacker.problems[0].text.rfind("Attacks from this device", 0) == 0,
             "the attacker is shown too");
 }
+// An attack tool that works by itself: fast, in several ways, one step after another.
+void automation() {
+    const auto rules = [](const SiemCenter& siem, std::uint64_t now) {
+        std::map<std::string, Incident> out;
+        for (const auto& item : siem.open(now))
+            out[item.rule + "|" + item.address] = item;
+        return out;
+    };
+    const auto web = [](const std::string& request, int status, const std::string& agent = "x") {
+        return "<190>Jan  2 03:04:05 shop nginx: 10.0.0.66 - - [02/Jan/2027:03:04:05 +0700] \"" +
+               request + "\" " + std::to_string(status) + " 153 \"-\" \"" + agent + "\"";
+    };
+    const auto dns = [](const std::string& host, const std::string& from) {
+        return "<30>Jan  2 03:04:05 pi dnsmasq[9]: query[A] " + host + " from " + from;
+    };
+    SecurityEvent e;
+    require(
+        LogParser::parse(web("GET /%2e%2e/%2e%2e/etc/passwd HTTP/1.1", 400), "10.0.0.5", 1, e) &&
+            e.technique == "traversal" && e.source == "10.0.0.66" && e.address == "10.0.0.5",
+        "a web request");
+    require(!LogParser::parse(web("GET /index.html HTTP/1.1", 200), "10.0.0.5", 1, e) &&
+                e.feed == "web",
+            "ordinary requests are no events");
+    require(LogParser::parse(web("GET /a\\\" 200 HTTP/1.1", 404), "10.0.0.5", 1, e) &&
+                e.technique == "refused",
+            "a quote in the request");
+    for (const std::string& line :
+         {dns("api.openai.com", "10.0.0.8"),
+          std::string("<30>Jan  2 03:04:05 gw unbound[7]: [7:0] info: 10.0.0.8 x. A IN"),
+          std::string("<30>Jan  2 03:04:05 gw unbound: info: 10.0.0.8 api.openai.com. A IN"),
+          std::string("<30>Jan  2 03:04:05 gw named[7]: client @0x7f 10.0.0.8#5 (api.openai.com): "
+                      "query: api.openai.com IN A +E (10.0.0.1)"),
+          std::string("<30>Jan  2 03:04:05 gw squid[7]: 1798858800.123 92 10.0.0.8 TCP_TUNNEL/200 "
+                      "507 CONNECT api.openai.com:443 - HIER_DIRECT/1.2.3.4 -"),
+          std::string("<30>Jan  2 03:04:05 gw suricata: {\"event_type\":\"tls\",\"src_ip\":"
+                      "\"10.0.0.8\",\"dest_ip\":\"1.2.3.4\",\"tls\":{\"sni\":"
+                      "\"api.openai.com\"}}")})
+        require(LogParser::parse(line, "10.0.0.1", 1, e) ==
+                        (line.find(" x. ") == std::string::npos) &&
+                    (line.find(" x. ") != std::string::npos ||
+                     (e.kind == SecurityEvent::Kind::AiCall && e.address == "10.0.0.8")),
+                line);
+    require(OutboundLog::aiService("BEDROCK-runtime.eu-west-1.amazonaws.com") &&
+                !OutboundLog::aiService("api.openai.com.evil.example") &&
+                !OutboundLog::aiService("notapi.openai.com.") &&
+                !OutboundLog::aiService("claude.ai"),
+            "AI services");
+
+    const Folder folder;
+    {
+        SiemCenter siem(folder.text());
+        siem.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 1000);
+        auto now = rules(siem, 1000);
+        require(now.size() == 1 && now["ai|10.0.0.8"].severity == Severity::Low, "first AI call");
+        for (std::uint64_t i = 0; i < 30; ++i)
+            siem.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 1001 + i);
+        require(rules(siem, 1031)["ai|10.0.0.8"].severity == Severity::Medium, "many AI calls");
+        siem.allow("ai", "10.0.0.8", true);
+        siem.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 1032);
+        require(siem.open(1032).empty(), "allowed");
+        require(refused([&] { siem.allow("breach", "10.0.0.8", true); }), "only these rules");
+
+        // Scan, three ways in, passwords, then a login: all within two minutes.
+        for (int port = 1; port <= 12; ++port)
+            siem.take("Jan  2 03:04:05 shop kernel: [UFW BLOCK] IN=e SRC=10.0.0.66 DST=10.0.0.5 "
+                      "PROTO=TCP DPT=" +
+                          std::to_string(port) + " SYN",
+                      "10.0.0.5", 2000);
+        siem.take(web("GET /.env HTTP/1.1", 200), "10.0.0.5", 2010);
+        now = rules(siem, 2010);
+        require(now.count("exposed|10.0.0.5") && !now.count("techniques|10.0.0.5"), "private file");
+        siem.take(web("GET /?id=1+UNION+SELECT+1 HTTP/1.1", 500), "10.0.0.5", 2011);
+        siem.take(web("GET /../../etc/passwd HTTP/1.1", 400), "10.0.0.5", 2012);
+        require(rules(siem, 2012).count("techniques|10.0.0.5"), "three techniques");
+        for (int i = 0; i < 20; ++i)
+            siem.take("Jan  2 03:04:05 shop sshd[1]: Failed password for root from 10.0.0.66 port "
+                      "2 ssh2",
+                      "10.0.0.5", 2020);
+        now = rules(siem, 2020);
+        require(now.count("automated|10.0.0.5") && now["chain|10.0.0.5"].count == 3 &&
+                    now["chain|10.0.0.5"].severity == Severity::High,
+                "machine speed and a chain");
+        siem.take("Jan  2 03:04:05 shop sshd[1]: Accepted password for root from 10.0.0.66 port 3 "
+                  "ssh2",
+                  "10.0.0.5", 2040);
+        require(rules(siem, 2040)["chain|10.0.0.5"].severity == Severity::Critical, "it got in");
+        // The victim goes on: that is still the same attack.
+        siem.take(dns("api.groq.com", "10.0.0.5"), "10.0.0.1", 2050);
+        now = rules(siem, 2050);
+        require(now["ai|10.0.0.5"].severity == Severity::High && now["chain|10.0.0.5"].count == 5 &&
+                    now["chain|10.0.0.5"].source == "10.0.0.66",
+                "AI calls of a victim");
+        siem.save();
+    }
+    SiemCenter again(folder.text());
+    again.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 2100);
+    require(!rules(again, 2100).count("ai|10.0.0.8"), "still allowed after a restart");
+    require(rules(again, 2100 + 90000).count("chain|10.0.0.5"), "a break-in waits for somebody");
+
+    const Folder other;
+    SiemCenter quiet(other.text());
+    const auto flow = [&](const std::string& to, std::uint64_t at) {
+        quiet.take("{\"event_type\":\"flow\",\"src_ip\":\"10.0.0.9\",\"dest_ip\":\"" + to +
+                       "\",\"flow\":{\"bytes_toserver\":300000000}}",
+                   "10.0.0.1", at);
+    };
+    flow("1.2.3.4", 100);
+    flow("10.0.0.2", 101);
+    require(quiet.open(101).empty(), "300 MB is not much, and local copies do not count");
+    flow("1.2.3.4", 102);
+    require(rules(quiet, 102).count("egress|10.0.0.9"), "600 MB in an hour");
+}
 void receiver() {
     const Folder folder;
     SiemCenter siem(folder.text());
@@ -560,11 +673,12 @@ void switches() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
-        {"addresses", addresses}, {"zabbix", zabbix},       {"prometheus", prometheus},
-        {"checkmk", checkmk},     {"opmanager", opmanager}, {"graph", graph},
-        {"outage", outage},       {"notes", notes},         {"settings", settings},
-        {"elastic", elastic},     {"logs", logs},           {"attacks", attacks},
-        {"receiver", receiver},   {"snmp", snmp},           {"switches", switches}};
+        {"addresses", addresses},   {"zabbix", zabbix},       {"prometheus", prometheus},
+        {"checkmk", checkmk},       {"opmanager", opmanager}, {"graph", graph},
+        {"outage", outage},         {"notes", notes},         {"settings", settings},
+        {"elastic", elastic},       {"logs", logs},           {"attacks", attacks},
+        {"automation", automation}, {"receiver", receiver},   {"snmp", snmp},
+        {"switches", switches}};
     const std::string name = argc == 2 ? argv[1] : "";
     try {
         cases.at(name)();
