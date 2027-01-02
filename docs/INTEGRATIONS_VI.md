@@ -1,0 +1,136 @@
+# Liên kết với Zabbix, Prometheus, Checkmk, OpManager và OASM
+
+Trang **Liên kết** đọc các hệ giám sát bạn đang dùng, rồi gộp với những gì Eye Horus tự biết thành một danh mục: mỗi thiết bị một dòng, kèm trạng thái, lỗ hổng, cảnh báo và lý do nên xử lý trước hay sau. Không có hệ nào khác thì trang này vẫn chạy với dữ liệu của riêng Eye Horus.
+
+Eye Horus **chỉ đọc**. Nó không sửa, không thêm và không xóa gì trong các hệ kia.
+
+## Mỗi hệ góp phần gì
+
+| Mặt | Nguồn | Eye Horus lấy |
+|---|---|---|
+| Mạng, máy chủ | Zabbix | thiết bị, trạng thái, CPU, RAM, ổ đĩa, sự cố đang mở |
+| Sức khỏe | Prometheus | target, `probe_success`, số liệu node_exporter và windows_exporter, cảnh báo |
+| Sơ đồ | Checkmk | thiết bị, quan hệ cha con, dịch vụ đang lỗi |
+| Tài sản | ManageEngine OpManager | thiết bị, loại, trạng thái, cảnh báo |
+| Lỗ hổng | `eye_horus --asm`, OASM | cổng mở, lỗ hổng, CVE |
+| Mạng nội bộ | Eye Horus | ping, cổng, bảng ARP, LLDP/CDP, cảnh báo |
+
+## Chúng hỗ trợ nhau thế nào
+
+- **Một máy, nhiều tên**: các hệ được ghép theo địa chỉ IPv4, rồi theo tên máy.
+- **Nhiều hệ cùng báo hỏng** thì đáng tin hơn một hệ. Nếu một hệ thấy máy chạy còn hệ kia không tới được, Eye Horus nói lỗi có thể ở đường mạng hoặc tường lửa.
+- **Nguyên nhân gốc**: sơ đồ cho biết máy nào nằm sau máy nào. Switch hỏng làm mười máy mất kết nối thì switch lên đầu, mười máy kia chỉ ghi "không tới được vì switch".
+- **Lỗ hổng và cảnh báo trên cùng một máy** được đẩy lên trước.
+- **Máy lạ**: có trong mạng nhưng không hệ nào biết.
+- **Thiếu giám sát**: có trong hệ này mà chưa có trong hệ kia.
+- Từ một máy bấm thẳng sang **Hướng dẫn xử lý**, quét lỗ hổng hoặc thêm vào danh sách của Eye Horus.
+
+## Nối
+
+Vào **Liên kết**, bấm **Nối** ở hệ cần dùng, nhập địa chỉ và khóa. Eye Horus thử kết nối trước, đúng mới lưu. Nên tạo tài khoản chỉ đọc riêng cho Eye Horus.
+
+### Zabbix
+
+1. **Users > User roles**: dùng vai trò `User role`, và cho nhóm người dùng quyền **Read** với các nhóm máy cần xem.
+2. **Users > API tokens > Create API token**, chọn người dùng đó, chép token.
+3. Địa chỉ là trang web của Zabbix, ví dụ `http://192.168.1.10/zabbix`. Cần Zabbix 6.4 trở lên.
+
+### Prometheus
+
+Địa chỉ ví dụ `http://192.168.1.11:9090`. Token chỉ cần khi có proxy đăng nhập ở trước.
+
+### Checkmk
+
+1. **Setup > Users**: tạo người dùng kiểu **Automation user** với vai trò chỉ xem (Guest user) và quyền thấy mọi máy.
+2. Địa chỉ gồm cả tên site, ví dụ `http://192.168.1.12/mysite`.
+
+### OpManager
+
+Chép API key trong phần **Settings** của OpManager (tìm "API Key"). Địa chỉ ví dụ `http://192.168.1.13:8060`. Phần này viết theo tài liệu của ManageEngine và **chưa thử trên OpManager thật**.
+
+### OASM
+
+Xem [TOOL_ASSISTANT_VI.md](TOOL_ASSISTANT_VI.md). Lỗ hổng từ `eye_horus --asm scan` hiện ngay trên trang Liên kết. Với OASM, bấm **Đọc phát hiện từ OASM** ở trang Trợ lý bảo mật trước.
+
+## Dùng dòng lệnh
+
+```bash
+eye_horus --hub systems   # hệ nào đã nối, cần đặt gì
+eye_horus --hub assets    # mọi thiết bị, rủi ro cao trước, kèm lý do
+eye_horus --hub map       # sơ đồ dạng cây
+eye_horus --hub csv > tai-san.csv
+eye_horus --hub metrics   # số liệu dạng Prometheus
+```
+
+Có thể đặt bằng biến môi trường thay cho giao diện; biến môi trường được ưu tiên:
+
+| Hệ | Biến |
+|---|---|
+| Zabbix | `EYE_HORUS_ZABBIX_URL`, `EYE_HORUS_ZABBIX_TOKEN` |
+| Prometheus | `EYE_HORUS_PROMETHEUS_URL`, `EYE_HORUS_PROMETHEUS_TOKEN` (tùy chọn) |
+| Checkmk | `EYE_HORUS_CHECKMK_URL`, `EYE_HORUS_CHECKMK_USER`, `EYE_HORUS_CHECKMK_SECRET` |
+| OpManager | `EYE_HORUS_OPMANAGER_URL`, `EYE_HORUS_OPMANAGER_KEY` |
+
+## Điểm rủi ro
+
+Từ 0 đến 100, là tổng các lý do hiện trên trang. Đây là thứ tự nên xem trước, không phải điểm CVSS.
+
+| Lý do | Cộng |
+|---|---|
+| Một hệ báo máy hỏng / nhiều hệ cùng báo | 25 / 35 |
+| Các hệ nói khác nhau | 10 |
+| Làm máy khác mất kết nối | 20 |
+| Bị mất kết nối vì máy phía trước | 5 |
+| Lỗ hổng nặng nhất: thấp, trung bình, cao, nghiêm trọng | 3, 12, 30, 45 |
+| Lỗ hổng đang bị khai thác ngoài thực tế | 20 |
+| Mỗi cổng rủi ro đang mở | 6, tối đa 18 |
+| Cảnh báo nặng nhất: thấp, trung bình, cao, nghiêm trọng | 3, 8, 14, 20 |
+| Vừa có lỗ hổng nặng vừa có cảnh báo | 10 |
+| CPU, RAM hoặc ổ đĩa từ 90% | 8 mỗi loại |
+| Máy lạ | 5 |
+
+Máy bạn đánh dấu quan trọng được nhân 1,25, rất quan trọng nhân 1,5.
+
+## Cho các hệ khác đọc số liệu của Eye Horus
+
+Bật **Chia sẻ số liệu** ở cuối trang. Số liệu nằm ở `http://127.0.0.1:9477/metrics`, chỉ đọc được từ chính máy này, nên Prometheus hoặc agent phải chạy cùng máy.
+
+Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: eye-horus
+    static_configs:
+      - targets: ["127.0.0.1:9477"]
+rule_files: [eye-horus.rules.yml]
+```
+
+```yaml
+# eye-horus.rules.yml
+groups:
+  - name: eye-horus
+    rules:
+      - alert: EyeHorusRuiRoCao
+        expr: eye_horus_asset_risk >= 70
+        for: 5m
+```
+
+Zabbix agent trên cùng máy: tạo item `web.page.get[127.0.0.1,/metrics,9477]` rồi dùng bước tiền xử lý Prometheus pattern.
+
+Số liệu gồm: `eye_horus_device_up`, `eye_horus_device_rtt_seconds`, `eye_horus_device_loss_ratio`, `eye_horus_service_up`, `eye_horus_asset_risk`, `eye_horus_asset_weaknesses`, `eye_horus_asset_open_alerts`.
+
+## An toàn
+
+- Khóa nằm trong `integrations.conf` ở thư mục dữ liệu, chỉ chủ máy đọc được trên Linux và macOS. Giao diện không hiện lại khóa. Ghi chú tài sản nằm trong `assets.json`.
+- Máy chủ ngoài mạng nội bộ phải dùng `https://`. Trong mạng nội bộ `http://` được chấp nhận, nhưng khóa đi qua mạng ở dạng đọc được.
+- Đổi sang địa chỉ máy chủ khác thì phải nhập lại khóa, để khóa cũ không bị gửi sang máy lạ.
+- Máy chủ dùng chứng chỉ tự ký: thêm CA của bạn vào kho chứng chỉ của hệ thống (`/usr/local/share/ca-certificates/`, rồi `sudo update-ca-certificates`).
+- Người xem online qua Cloudflare không thấy trang này.
+
+## Bản tự build
+
+Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev` rồi chạy lại `cmake`. Hệ khác thêm `-DNETMON_ENABLE_WEBHOOKS=ON`. Các gói tải về đã có sẵn.
+
+## Đã thử gì
+
+Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
