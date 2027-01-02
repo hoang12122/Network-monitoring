@@ -234,7 +234,9 @@ void investigation() {
     auto undeclared = context;
     undeclared.authorised = nullptr;
     const auto shut = Investigation(kali, undeclared, computer(), found).trace("192.168.1.5");
-    require(shut.outsideScope && shut.attacks.empty() && blocks(shut), "attacks hidden");
+    require(shut.outsideScope && shut.attacks.empty(), "attacks hidden");
+    // Block commands exist on Linux only; the scope must not change whether they are shown.
+    require(blocks(shut) == blocks(work.trace("192.168.1.5")), "defence stays");
     for (const auto& item : shut.steps)
         require(item.phase != CasePhase::Check || item.command.empty(), "scan hidden");
     require(contains(investigationLines(kali, {shut}, false), "Outside the authorised scope"),
