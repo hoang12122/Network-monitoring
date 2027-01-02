@@ -47,7 +47,7 @@ if(TARGET netmonitor_core)
         src/eye_horus/SecurityEvents.cpp src/eye_horus/OutboundLog.cpp src/eye_horus/SiemCenter.cpp
         src/eye_horus/Baseline.cpp
         src/eye_horus/SocDesk.cpp src/eye_horus/Workflow.cpp
-        src/eye_horus/RansomSigns.cpp src/eye_horus/RansomTrace.cpp src/eye_horus/RansomPlan.cpp src/eye_horus/RemoteHelp.cpp src/eye_horus/RemoteWindows.cpp src/eye_horus/ShareReader.cpp
+        src/eye_horus/RansomSigns.cpp src/eye_horus/RansomTrace.cpp src/eye_horus/RansomPlan.cpp src/eye_horus/RansomCures.cpp src/eye_horus/RemoteHelp.cpp src/eye_horus/RemoteWindows.cpp src/eye_horus/ShareReader.cpp
         src/eye_horus/SnmpWatch.cpp ${_eye_horus_web})
     target_link_libraries(eye_horus_web PUBLIC netmonitor_core eye_horus_layer2)
     if(WIN32)
@@ -246,7 +246,7 @@ if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_executable(eye_horus_ransom_checks tests/eye_horus/RansomCases.cpp)
     target_link_libraries(eye_horus_ransom_checks PRIVATE eye_horus_web)
     netmon_apply_warnings(eye_horus_ransom_checks)
-    foreach(case signs listing targets hosts folder store logs spare plan remote)
+    foreach(case signs listing targets hosts folder store logs spare plan remote cures)
         add_test(NAME ransom_${case} COMMAND eye_horus_ransom_checks ${case})
         set_tests_properties(ransom_${case} PROPERTIES TIMEOUT 30)
     endforeach()

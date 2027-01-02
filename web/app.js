@@ -1235,10 +1235,26 @@ pages.ransom = root => {
     else if (remoteBusy) { remoteBusy = false; adminKey.value = ''; await load(); await showPlan(shown || ''); }
   }
   let remoteBusy = false;
+  // Free decryptors: names and pages only. Nothing is downloaded or run from here.
+  const cureTable = list => table([t('Dòng mã độc', 'Family'), t('Công cụ của', 'Tool by'), t('Điều kiện', 'Limits'), ''], list.map(x => [h('span.name', x.family), x.publisher, h('span.small.wrap', words(x) || '–'), h('a', { href: x.source, target: '_blank', rel: 'noopener noreferrer' }, t('Trang tải', 'Page'))]));
+  const cureSearch = h('input', { 'aria-label': t('Tìm dòng mã độc', 'Find a family'), placeholder: t('Tên dòng mã độc, ví dụ Phobos', 'Name of the family, such as Phobos'), autocomplete: 'off', spellcheck: false, oninput: () => paintCures() });
+  const cureList = h('div.stack', { role: 'status' }), cureWays = h('div.stack');
+  let cures = null;
+  function paintCures() {
+    const wanted = cureSearch.value.trim().toLowerCase(), found = wanted ? cures.cures.filter(x => x.family.toLowerCase().includes(wanted)) : [];
+    cureList.replaceChildren(!wanted ? h('p.soft.small', t(`${cures.cures.length} dòng có công cụ miễn phí, tính đến ${cures.asOf}.`, `${cures.cures.length} families have a free tool, as of ${cures.asOf}.`)) : found.length ? cureTable(found) : h('p.soft', t('Chưa có công cụ miễn phí trong danh sách cho tên này.', 'No free tool in the list for this name.')));
+  }
+  read('ransom/cures').then(r => {
+    if (!alive) return;
+    cures = r; paintCures();
+    cureWays.replaceChildren(h('details', h('summary', t('Các cách lấy lại dữ liệu', 'Ways to get data back')), h('div.inside', h('ol.steps', r.ways.map(x => h('li', words(x)))))),
+      h('details', h('summary', t('Trước khi chạy công cụ giải mã', 'Before running a decryptor')), h('div.inside', h('ol.steps', r.care.map(x => h('li', words(x)))))));
+  }).catch(e => toast(say(e.message), true));
   const clue = h('input', { maxlength: 260, 'aria-label': t('Tên ghi chú hoặc đuôi file', 'Name of the note, or extension'), placeholder: t('Tên ghi chú hoặc đuôi file, ví dụ .lockbit', 'Name of the note or extension, such as .lockbit'), autocomplete: 'off', spellcheck: false }), family = h('div', { role: 'status' });
   const recognise = h('button', { onclick: () => doing(recognise, async () => {
     const r = await read('ransom/identify', { name: clue.value.trim() });
-    family.replaceChildren(h('p', h('b', r.family || t('Chưa rõ dòng nào', 'Unknown family')), '. ', words(r), '.'), h('ul.reasons', r.advice.map(x => h('li', words(x)))));
+    family.replaceChildren(h('p', h('b', r.family || t('Chưa rõ dòng nào', 'Unknown family')), '. ', words(r), '.'), h('ul.reasons', r.advice.map(x => h('li', words(x)))),
+      r.cures.length ? cureTable(r.cures) : r.family ? h('p.soft', t('Chưa có công cụ giải mã miễn phí trong danh sách.', 'No free decryptor in the list.')) : '');
   }) }, t('Nhận dạng', 'Identify'));
   async function load() {
     clearTimeout(timer);
@@ -1257,6 +1273,8 @@ pages.ransom = root => {
     panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
     panel(t('Quy trình ứng cứu', 'Response'), h('label', h('span.soft.small', t('Máy ', 'Computer ')), pick),
       h('p.soft', t('Làm theo thứ tự: giữ chứng cứ trước, xử lý sau. Eye Horus chỉ hướng dẫn và ghi lại, bạn là người chạy lệnh.', 'Work in this order: evidence first, repair later. Eye Horus guides and records, you run the commands.')), guide),
+    panel(t('Giải mã', 'Decryption'), null,
+      h('p.soft', t('Eye Horus không tự giải mã. Nó chỉ ra công cụ miễn phí của các hãng và cảnh sát. Chỉ chạy trên bản sao của file.', 'Eye Horus does not decrypt. It names the free tools of vendors and the police. Run them only on copies of the files.')), cureSearch, cureList, cureWays),
     panel(t('Can thiệp từ xa', 'From afar'), null,
       h('p.soft', t('Dùng khi không có ai tại chỗ, cho máy Windows đang chọn ở trên. Rút mạng hoặc snapshot máy ảo vẫn tốt hơn: cách này phải đăng nhập và để lại dấu vết. Dùng tài khoản Administrator của chính máy đó, đừng dùng tài khoản quản trị miền.', 'For when nobody can go there, for the Windows computer chosen above. Unplugging it or a snapshot of a virtual machine is better: this signs in and leaves traces. Use the Administrator account of that computer, not a domain administrator.')),
       remoteNote, remoteLogin, h('div.actions', remoteButtons), remoteLog),

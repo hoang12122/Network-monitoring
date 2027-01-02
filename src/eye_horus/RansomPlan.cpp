@@ -69,8 +69,8 @@ std::vector<RansomCommand> adviceFor(const std::string& family) {
              "of an encrypted file: InternalTool2M leaves LBG1 at its start",
              ""});
     if (has(family, "InternalTool2M")) {
-        out.push_back({"Chưa thấy công cụ giải mã nào được công bố. Giữ file đã mã hóa",
-                       "No decryptor is known to be public. Keep the encrypted files", ""});
+        out.push_back({"Chưa thấy công cụ giải mã nào cho InternalTool2M. Giữ file đã mã hóa",
+                       "No decryptor is known for InternalTool2M. Keep the encrypted files", ""});
         out.push_back(
             {"Đường vào thường là tài khoản dịch vụ IIS hoặc SQL Server rồi leo quyền bằng "
              "công cụ Potato: xem nhật ký IIS, ERRORLOG của SQL và lệnh xp_cmdshell",
@@ -85,12 +85,6 @@ std::vector<RansomCommand> adviceFor(const std::string& family) {
              ""});
     } else if (has(family, "LockBit")) {
         out.push_back(
-            {"Tra LockBit trên nomoreransom.org. Công cụ ở đó, nếu có, chỉ hợp với một số "
-             "phiên bản; chỉ thử trên bản sao",
-             "Look LockBit up on nomoreransom.org. A tool there fits some versions only; "
-             "try it on copies",
-             ""});
-        out.push_back(
             {"Coi như dữ liệu đã bị lấy cắp và tài khoản quản trị đã lộ: xem đăng nhập RDP, "
              "VPN, GPO mới và PsExec",
              "Assume that data was stolen and administrator accounts are known: look at "
@@ -103,8 +97,9 @@ std::vector<RansomCommand> adviceFor(const std::string& family) {
              "Look the note and extension up on nomoreransom.org (Crypto Sheriff). That "
              "sends a file out, so choose one without private data",
              ""});
-        out.push_back({"Chưa biết chắc dòng nào thì chưa dọn, chưa cài lại, chưa phục hồi",
-                       "Until you know the family, do not clean, reinstall or restore", ""});
+        if (family.empty())
+            out.push_back({"Chưa biết chắc dòng nào thì chưa dọn, chưa cài lại, chưa phục hồi",
+                           "Until you know the family, do not clean, reinstall or restore", ""});
     }
     return out;
 }
@@ -212,6 +207,11 @@ const std::vector<RansomStep>& RansomPlan::steps() {
            "eye_horus --ransom identify <file hoặc tên file>"},
           {"Cả ổ đĩa đã gắn chỉ đọc", "A whole disk, mounted read-only",
            "eye_horus --ransom folder /mnt/ban-sao"}}},
+        {"decrypt",
+         "identify",
+         "Tra công cụ giải mã cho đúng dòng mã độc đó. Chỉ thử trên bản sao của file",
+         "Look up a decryptor for that family. Try it only on copies of the files",
+         {{"Trên máy sạch", "On a clean computer", "eye_horus --ransom decrypt <dòng mã độc>"}}},
         {"trace",
          "identify",
          "Từ một máy sạch, truy vết phần mạng còn lại. Máy có ghi chú sớm nhất và tài khoản tạo "
@@ -322,6 +322,7 @@ RansomFamily RansomPlan::identify(const RansomSigns& signs, const std::string& n
         }
     }
     out.advice = adviceFor(out.family);
+    out.cures = RansomCures::find(out.family);
     return out;
 }
 std::map<std::string, RansomPlan::Case> RansomPlan::cases() const {

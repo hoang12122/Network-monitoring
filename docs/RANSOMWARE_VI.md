@@ -35,6 +35,24 @@ Lưu ý khi thu thập:
 - `seal` tính SHA-256, chép file vào gói và ghi tên người làm. File từ 8 GB trở lên không được chép: gói chỉ ghi mã băm và đường dẫn, bạn tự giữ file gốc. Hãy ghi dấu vân tay in ra ở nơi khác.
 - Thứ tự này theo [RFC 3227](https://www.rfc-editor.org/rfc/rfc3227) và [hướng dẫn StopRansomware của CISA](https://www.cisa.gov/stopransomware/ransomware-guide). Công cụ gợi ý: [WinPmem](https://github.com/Velocidex/WinPmem), FTK Imager. Các lệnh Windows trong quy trình chưa được chạy thử trên máy thật; hãy thử trước trên một máy sạch.
 
+## Giải mã
+
+Eye Horus **không tự giải mã**. Nó chỉ ra công cụ miễn phí mà các hãng bảo mật và cảnh sát đã công bố, điều kiện dùng, và các cách lấy lại dữ liệu khác.
+
+```bash
+eye_horus --ransom identify <bản sao ghi chú hoặc file bị mã hóa>   # dòng nào, có công cụ không
+eye_horus --ransom decrypt Phobos                                   # tra một dòng
+eye_horus --ransom decrypt                                          # cả danh sách và các cách khác
+```
+
+Trong giao diện đồ họa: trang **Ransomware**, khung **Giải mã**.
+
+- Danh sách có khoảng 180 dòng, lấy từ [No More Ransom](https://www.nomoreransom.org/en/decryption-tools.html) và [Kaspersky](https://noransom.kaspersky.com/) ngày 01/01/2027. Hãy xem trang gốc để có bản mới nhất.
+- Có công cụ không có nghĩa là chắc chắn giải mã được: nhiều công cụ chỉ hợp với bản cũ. Điều kiện của Akira, BlackBasta, LockBit 3, Mallox, Phobos, REvil và STOP đã được đối chiếu với trang của hãng hoặc bài báo; các dòng khác thì chưa.
+- **InternalTool2M** (giả danh LockBit) chưa có công cụ nào. Công cụ của LockBit 3.0 không dùng được cho nó.
+- Chưa có trong danh sách: Play, Medusa, Qilin, RansomHub, Interlock, SafePay, Lynx, INC, DragonForce, BlackCat, LockBit 5 và các bản Akira mới.
+- Chỉ chạy công cụ trên **bản sao** của file, sau khi đã thu đủ chứng cứ và diệt mã độc.
+
 ## Can thiệp từ xa
 
 Rút dây mạng, tắt cổng switch hoặc snapshot máy ảo kèm bộ nhớ luôn tốt hơn. Chỉ dùng cách dưới đây khi không làm được những việc đó. Chạy từ một máy sạch:
@@ -133,6 +151,8 @@ Get-ChildItem C:\,D:\ -Recurse -Force -ErrorAction SilentlyContinue -Include LOC
 `eye_horus --ransom signs` in ra toàn bộ. Nguồn chính:
 
 - **InternalTool2M**, mã độc giả danh LockBit 3.0, xuất hiện cuối tháng 12/2026: [bài phân tích của OALABS](https://research.openanalysis.net/internaltool2m/ransomware/lockbit/potato/2026/12/29/internaltool2m.html). Nó tạo `LOCKBIT-README.md`, thêm đuôi `.lockbit`, chỉ mã hóa file trên 2 MB và mã hóa cả ổ mạng. Bài phân tích không thấy nó tự lây sang máy khác. Bộ công cụ đi kèm leo quyền từ tài khoản dịch vụ như IIS hoặc SQL Server.
+- **Interlock** ([AA25-203A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa25-203a)), **Medusa** ([AA25-071A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa25-071a)), **Play** ([AA23-352A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-352a)).
+- Khoảng 50 dòng khác (Akira, BlackBasta, Rhysida, Phobos, Dharma, STOP/Djvu, GandCrab, Ryuk, WannaCry…): tên ghi chú và đuôi file đã được biết rộng rãi, chưa đối chiếu từng dòng với nguồn. Tên dễ trùng với file thường chỉ được tính là nghi ngờ, hoặc không đưa vào.
 - **LockBit**: cảnh báo [AA23-075A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-075a) của CISA.
 
 LockBit 3 và 5 thường dùng đuôi ngẫu nhiên, nên Eye Horus còn báo nghi ngờ khi thấy từ 10 tài liệu trở lên cùng có một đuôi lạ.

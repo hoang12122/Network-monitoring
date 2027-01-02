@@ -1,4 +1,5 @@
 #pragma once
+#include "eye_horus/RansomCures.h"
 #include "eye_horus/RansomSigns.h"
 
 #include <cstdint>
@@ -27,6 +28,7 @@ public:
     bool sure = false;  // by content or hash, not by name alone
     std::string vi, en; // how it was recognised
     std::vector<RansomCommand> advice;
+    std::vector<RansomCure> cures; // free decryptors for this family
 };
 // The response to ransomware in order: isolate, keep evidence from the most volatile on, identify
 // the malware, and only then respond. Keeps for each computer what was done, by whom and when, in

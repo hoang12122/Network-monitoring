@@ -437,6 +437,33 @@ void remote() {
         "sealed");
     require(fs::is_empty(place.path / "data" / "incoming"), "no second copy is left");
 }
+void cures() {
+    const auto names = [](const std::string& family) {
+        std::string out;
+        for (const auto& cure : RansomCures::find(family))
+            out += cure.family + ";";
+        return out;
+    };
+    require(RansomCures::all().size() > 150, "the list");
+    for (const auto& cure : RansomCures::all())
+        require(!cure.family.empty() && !cure.publisher.empty() &&
+                    cure.source.rfind("https://", 0) == 0 && names(cure.family) != "",
+                cure.family);
+    require(names("LockBit 3 (Black)") == "LockBit 3 / LockBit;", "version in the name");
+    require(names("8base") == "Phobos / 8Base;" && names("stop/djvu") == "STOP / Djvu;",
+            "other names");
+    // A wrong tool destroys files, so names that only resemble each other must not match.
+    require(names("InternalTool2M (LockBit giả / fake)").empty() && names("LockBit 5").empty() &&
+                names("Globe") == "Globe;" && names("").empty(),
+            "no lookalikes");
+    const RansomSigns signs;
+    const auto phobos = RansomPlan::identify(signs, "a.docx.id[1-2].[x@y.z].eking");
+    require(phobos.family == "Phobos" && phobos.cures.size() == 1, "from the file to the tool");
+    require(RansomPlan::identify(signs, "!__README__!.txt").family == "Interlock", "a new family");
+    for (const char* harmless : {"python-readme.txt", "README_German.txt", "gradle.lockfile",
+                                 "SYSTEM.hiv", "main.inc", "readme.txt", "notes.md"})
+        require(!signs.file(harmless), harmless);
+}
 void logs() {
     const auto read = [](const std::string& line, SecurityEvent& event) {
         return LogParser::parse(line, "192.168.1.8", 1000, event);
@@ -466,7 +493,7 @@ int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
         {"signs", signs},   {"listing", listing}, {"targets", targets}, {"hosts", hosts},
         {"folder", folder}, {"store", store},     {"logs", logs},       {"spare", spare},
-        {"plan", plan},     {"remote", remote}};
+        {"plan", plan},     {"remote", remote},   {"cures", cures}};
     try {
         cases.at(name)();
         std::cout << name << " OK\n";
