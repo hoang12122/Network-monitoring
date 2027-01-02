@@ -154,27 +154,6 @@ private:
 #endif
 } // namespace
 
-bool PrivateFile::write(const fs::path& path, const std::string& text) {
-    auto fresh = path;
-    fresh += ".new";
-    std::error_code ec;
-    fs::remove(fresh, ec);
-    {
-        // Created empty and made private before the secret is written.
-        const std::ofstream create(fresh);
-    }
-    fs::permissions(fresh, fs::perms::owner_read | fs::perms::owner_write, ec);
-    {
-        std::ofstream out(fresh, std::ios::binary);
-        out << text;
-        out.flush();
-        if (!out)
-            return false;
-    }
-    fs::rename(fresh, path, ec);
-    return !ec;
-}
-
 // --- A program that ends with Eye Horus ---
 
 ChildProcess::~ChildProcess() {

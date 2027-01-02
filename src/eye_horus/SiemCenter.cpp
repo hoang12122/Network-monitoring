@@ -109,7 +109,21 @@ void writeIncident(Json& json, const Incident& item) {
     json.field("user", item.user).field("first", item.first).field("last", item.last);
     json.field("count", item.count).field("vi", item.textVi).field("en", item.textEn);
     json.field("adviceVi", item.adviceVi).field("adviceEn", item.adviceEn);
-    json.field("closed", item.closed).close('}');
+    json.field("closed", item.closed).field("confidence", item.confidence);
+    json.field("whyVi", item.whyVi).field("whyEn", item.whyEn).field("keys", item.keys);
+    json.field("repeats", item.repeats).field("quiet", item.quiet);
+}
+void writeException(Json& json, const Exception& item) {
+    json.open('{').field("rule", item.rule).field("source", item.source);
+    json.field("address", item.address).field("note", item.note).field("until", item.until);
+    json.field("hits", item.hits).close('}');
+}
+// One habit in the parts a person reads.
+void writeHabit(Json& json, const std::string& name, const Habit& habit) {
+    const auto parts = Baseline::parts(name);
+    json.open('{').field("name", name).field("rule", parts[0]).field("source", parts[1]);
+    json.field("address", parts[2]).field("detail", parts[3]).field("peak", habit.peak);
+    json.field("days", habit.days).close('}');
 }
 // The address and port of a syslog server; port 514 unless given.
 std::pair<std::string, std::uint16_t> serverOf(const std::string& target) {
@@ -130,7 +144,8 @@ std::pair<std::string, std::uint16_t> serverOf(const std::string& target) {
 } // namespace
 
 SiemCenter::SiemCenter(const std::string& dataDir)
-    : path_((std::filesystem::path(dataDir) / "events.jsonl").string()) {
+    : path_((std::filesystem::path(dataDir) / "events.jsonl").string()),
+      baselinePath_((std::filesystem::path(dataDir) / "baseline.jsonl").string()) {
     load();
 }
 SiemCenter::~SiemCenter() {
@@ -140,6 +155,14 @@ SiemCenter::~SiemCenter() {
 // --- What is kept ---
 
 void SiemCenter::load() {
+    std::ifstream habits(baselinePath_);
+    for (std::string line; std::getline(habits, line);) {
+        try {
+            correlator_.baseline().read(line);
+        } catch (const std::exception&) {
+            continue;
+        }
+    }
     std::ifstream in(path_);
     for (std::string line; std::getline(in, line);) {
         try {
@@ -178,9 +201,33 @@ void SiemCenter::load() {
                 incident.adviceEn = known->string("adviceEn");
                 const auto* closed = known->field("closed");
                 incident.closed = closed && closed->text == "true";
+                if (known->field("confidence"))
+                    incident.confidence = static_cast<int>(whole(*known, "confidence"));
+                incident.whyVi = known->string("whyVi");
+                incident.whyEn = known->string("whyEn");
+                incident.keys = known->string("keys");
+                incident.repeats = static_cast<unsigned>(whole(*known, "repeats"));
+                incident.quiet = whole(*known, "quiet");
                 correlator_.restore(incident);
             } else if (const auto allowed = root.string("allow"); !allowed.empty()) {
                 correlator_.allow(allowed, true);
+            } else if (const auto* kept = root.field("except")) {
+                Exception exception;
+                exception.rule = kept->string("rule");
+                exception.source = kept->string("source");
+                exception.address = kept->string("address");
+                exception.note = kept->string("note");
+                exception.until = whole(*kept, "until");
+                exception.hits = static_cast<unsigned>(whole(*kept, "hits"));
+                correlator_.except(exception);
+            } else if (const auto* own = root.field("tuning")) {
+                surest_ =
+                    static_cast<unsigned>(std::min<std::uint64_t>(whole(*own, "confidence"), 100));
+                correlator_.setQuietHours(static_cast<unsigned>(whole(*own, "quiet")));
+                for (const auto& rule : Correlator::limits())
+                    if (own->field(rule.rule))
+                        correlator_.setLimit(rule.rule,
+                                             static_cast<unsigned>(whole(*own, rule.rule)));
             }
         } catch (const std::exception&) {
             continue; // one damaged line does not cost the others
@@ -189,11 +236,39 @@ void SiemCenter::load() {
 }
 void SiemCenter::save() {
     const std::lock_guard<std::mutex> one(saveMutex_);
-    std::string text;
+    std::string text, habits;
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        if (correlator_.baseline().changed)
+            habits = correlator_.baseline().text();
+        correlator_.baseline().changed = false;
+    }
+    if (!habits.empty() && !PrivateFile::write(baselinePath_, habits)) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        correlator_.baseline().changed = true;
+    }
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         if (!changed_)
             return;
+        Json tuning;
+        tuning.open('{').key("tuning").open('{').field("confidence", surest_);
+        tuning.field("quiet", correlator_.quietHours());
+        for (const auto& own : correlator_.ownLimits())
+            tuning.field(own.first, own.second);
+        text += tuning.close('}').close('}').text() + "\n";
+        // Before the incidents: reading these closes what they cover, and an alert about a
+        // device that takes part in an attack stays open all the same.
+        for (const auto& item : correlator_.exceptions()) {
+            Json json;
+            json.open('{').key("except");
+            writeException(json, item);
+            text += json.close('}').text() + "\n";
+        }
+        for (const auto& key : correlator_.allowed()) {
+            Json json;
+            text += json.open('{').field("allow", key).close('}').text() + "\n";
+        }
         for (const auto& event : events_) {
             Json json;
             json.open('{').key("event");
@@ -204,11 +279,7 @@ void SiemCenter::save() {
             Json json;
             json.open('{').key("incident");
             writeIncident(json, incident);
-            text += json.close('}').text() + "\n";
-        }
-        for (const auto& key : correlator_.allowed()) {
-            Json json;
-            text += json.open('{').field("allow", key).close('}').text() + "\n";
+            text += json.close('}').close('}').text() + "\n";
         }
         changed_ = false;
     }
@@ -226,6 +297,7 @@ bool SiemCenter::take(const std::string& line, const std::string& sender, std::u
     const std::lock_guard<std::mutex> lock(mutex_);
     if (!event.feed.empty())
         feeds_[event.feed] = time;
+    correlator_.baseline().seen(event.feed, time);
     if (!matters)
         return false;
     correlator_.add(event);
@@ -336,10 +408,71 @@ void SiemCenter::stop() {
 
 // --- What it found ---
 
-bool SiemCenter::close(const std::string& incident) {
+bool SiemCenter::close(const std::string& incident, std::uint64_t time) {
     const std::lock_guard<std::mutex> lock(mutex_);
     changed_ = true;
-    return correlator_.close(incident);
+    return correlator_.close(incident, time ? time : now());
+}
+bool SiemCenter::normal(const std::string& incident, std::uint64_t time) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    changed_ = true;
+    return correlator_.normal(incident, time ? time : now());
+}
+void SiemCenter::learn(unsigned days, std::uint64_t time) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    correlator_.baseline().start(days, time ? time : now());
+}
+void SiemCenter::stopLearning(bool keep, std::uint64_t time) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    auto& baseline = correlator_.baseline();
+    if (!keep)
+        baseline.cancel();
+    else if (!baseline.finish(time ? time : now()))
+        throw std::invalid_argument("Nothing was learned yet");
+}
+bool SiemCenter::acceptRepeated(const std::string& name, std::uint64_t time) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    changed_ = true;
+    return correlator_.acceptRepeated(name, time ? time : now());
+}
+bool SiemCenter::forget(const std::string& name) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return correlator_.baseline().forget(name);
+}
+void SiemCenter::tune(const std::map<std::string, std::string>& values) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    auto next = correlator_; // all or nothing
+    auto surest = surest_;
+    for (const auto& item : values) {
+        unsigned value = 0;
+        const auto& text = item.second;
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+        if (!text.empty() && (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()))
+            throw std::invalid_argument("Enter a whole number");
+        if (item.first == "quiet") {
+            next.setQuietHours(value);
+        } else if (item.first == "confidence") {
+            if (value > 90)
+                throw std::invalid_argument("Enter 0 to 90");
+            surest = value;
+        } else {
+            next.setLimit(item.first, value);
+        }
+    }
+    correlator_ = std::move(next);
+    surest_ = surest;
+    changed_ = true;
+}
+void SiemCenter::except(const Exception& exception) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    changed_ = true;
+    correlator_.except(exception);
+}
+bool SiemCenter::removeException(const std::string& rule, const std::string& source,
+                                 const std::string& address) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    changed_ = true;
+    return correlator_.removeException(rule, source, address);
 }
 void SiemCenter::allow(const std::string& rule, const std::string& address, bool on) {
     if ((rule != "ai" && rule != "egress") || !NetworkDevice::isValidIPv4(address))
@@ -357,12 +490,24 @@ std::vector<Incident> SiemCenter::open(std::uint64_t time) const {
             out.push_back(item);
     return out;
 }
+std::vector<Incident> SiemCenter::alarms(std::uint64_t time) const {
+    auto out = open(time);
+    const std::lock_guard<std::mutex> lock(mutex_);
+    out.erase(std::remove_if(out.begin(), out.end(),
+                             [this](const Incident& item) {
+                                 return item.severity != Severity::Critical &&
+                                        item.confidence < static_cast<int>(surest_);
+                             }),
+              out.end());
+    return out;
+}
 namespace {
 // The technique of MITRE ATT&CK a rule stands for. Rules that say how an attack is made, and
 // not what it does (automated, chain), have none.
 std::vector<std::string> techniquesOf(const std::string& rule) {
     static const std::map<std::string, std::string> known{
         {"bruteforce", "T1110"}, {"spray", "T1110.003"}, {"breach", "T1078"},
+        {"slowguess", "T1110"},  {"slowscan", "T1046"},  {"login", "T1078"},
         {"portscan", "T1046"},   {"webscan", "T1595"},   {"exposed", "T1190"},
         {"sudo", "T1548"},       {"account", "T1136"},   {"egress", "T1567"}};
     const auto found = known.find(rule);
@@ -371,7 +516,7 @@ std::vector<std::string> techniquesOf(const std::string& rule) {
 } // namespace
 std::vector<HubProblem> SiemCenter::problems(std::uint64_t time) const {
     std::vector<HubProblem> out;
-    for (const auto& item : open(time)) {
+    for (const auto& item : alarms(time)) {
         HubProblem problem;
         problem.source = "siem";
         problem.host = item.host;
@@ -404,8 +549,11 @@ void SiemCenter::write(Json& json) const {
             return a.severity > b.severity;
         if ((a.rule == "chain") != (b.rule == "chain"))
             return a.rule == "chain"; // it explains the others
+        if (a.confidence != b.confidence)
+            return a.confidence > b.confidence;
         return a.last > b.last;
     });
+    const auto groups = Correlator::groups(active);
     const std::lock_guard<std::mutex> lock(mutex_);
     json.field("on", running_.load()).field("port", port_ ? port_ : kPort);
     json.field("journal", journal_).field("received", received_).field("dropped", dropped_);
@@ -416,13 +564,72 @@ void SiemCenter::write(Json& json) const {
     for (const auto& key : correlator_.allowed())
         json.value(key);
     json.close(']').key("incidents").open('[');
-    for (const auto& item : active)
+    for (const auto& item : active) {
+        const auto leader = groups.find(item.id);
         writeIncident(json, item);
+        json.field("parent", leader == groups.end() ? std::string() : leader->second);
+        json.field("sure", item.severity == Severity::Critical ||
+                               item.confidence >= static_cast<int>(surest_));
+        json.close('}');
+    }
     json.close(']').key("events").open('[');
     std::size_t shown = 0;
     for (auto event = events_.rbegin(); event != events_.rend() && ++shown <= 500; ++event)
         writeEvent(json, *event);
     json.close(']');
+}
+Baseline SiemCenter::baseline() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return correlator_.baseline();
+}
+void SiemCenter::writeBaseline(Json& json) const {
+    static constexpr std::size_t kShown = 200;
+    const std::lock_guard<std::mutex> lock(mutex_);
+    const auto& baseline = correlator_.baseline();
+    json.field("learning", baseline.learning()).field("ready", baseline.ready());
+    json.field("days", baseline.days()).field("seenDays", baseline.seenDays());
+    json.field("started", baseline.started()).field("finished", baseline.finished());
+    json.field("old", baseline.ready() && baseline.finished() + 90 * kDay < now());
+    json.field("full", baseline.full());
+    // The largest first: an attack during the learning would stand out there.
+    std::vector<std::pair<std::string, Habit>> habits;
+    std::size_t logins = 0;
+    for (const auto& item : baseline.habits()) {
+        const auto rule = Baseline::parts(item.first)[0];
+        logins += rule == "login" ? 1U : 0U;
+        if (item.first.rfind("repeat:", 0) != 0 && rule != "feed" && rule != "logins")
+            habits.push_back(item);
+    }
+    std::stable_sort(habits.begin(), habits.end(), [](const auto& a, const auto& b) {
+        const auto ruleA = Baseline::parts(a.first)[0], ruleB = Baseline::parts(b.first)[0];
+        return ruleA != ruleB ? ruleA < ruleB : a.second.peak > b.second.peak;
+    });
+    json.field("known", habits.size()).field("logins", logins);
+    json.key("habits").open('[');
+    std::map<std::string, std::size_t> shown;
+    for (const auto& item : habits)
+        if (++shown[Baseline::parts(item.first)[0]] <= kShown)
+            writeHabit(json, item.first, item.second);
+    json.close(']').key("repeated").open('[');
+    for (const auto& name : baseline.repeated()) {
+        Habit habit;
+        habit.peak = baseline.repeatedPeak(name);
+        writeHabit(json, name, habit);
+    }
+    json.close(']').key("accepted").open('[');
+    for (const auto& item : baseline.approved())
+        writeHabit(json, item.first, item.second);
+    json.close(']').key("exceptions").open('[');
+    for (const auto& item : correlator_.exceptions())
+        writeException(json, item);
+    json.close(']').key("limits").open('[');
+    for (const auto& rule : Correlator::limits()) {
+        const auto own = correlator_.ownLimits().find(rule.rule);
+        json.open('{').field("rule", rule.rule).field("usual", rule.usual);
+        json.field("own", own == correlator_.ownLimits().end() ? 0U : own->second);
+        json.field("least", rule.least).field("most", rule.most).close('}');
+    }
+    json.close(']').field("confidence", surest_).field("quiet", correlator_.quietHours());
 }
 
 // --- Sending to another SIEM ---

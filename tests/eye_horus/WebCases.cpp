@@ -391,6 +391,46 @@ void asmCase() {
     }
     require(refused, "asm scan refuses an invalid target");
 }
+// What the console answers, or the reason it refuses.
+std::string tried(Fixture& f, const std::string& path, const std::string& form) {
+    try {
+        return f.post(path, form);
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+}
+void scopeCase() {
+    Fixture f;
+    const auto get = [&](const std::string& path, const std::string& form) {
+        auto r = Fixture::request("GET", path);
+        HttpServer::parseForm(form, r.values);
+        return f.console.handle(r).body;
+    };
+    for (const auto* asked :
+         {"/api/asm/scan?target=192.0.2.7", "/api/tool?kind=ports&target=127.0.0.1&ports=1",
+          "/api/advisor/plan?scope=test+192.0.2.7+please"}) {
+        const std::string text = asked;
+        const auto mark = text.find('?');
+        const auto answer = tried(f, text.substr(0, mark), text.substr(mark + 1));
+        require(has(answer, "Outside the authorised scope"), text + ": " + answer);
+    }
+    require(has(get("/api/audit", ""), "\"state\":\"blocked\""), "refusals are on record");
+    require(has(tried(f, "/api/scope/add", "target=192.0.2.7"), "who gave permission"),
+            "a note for an outside address");
+    require(has(tried(f, "/api/scope/add", "target=127.0.0.1&note=mine"), "127.0.0.1"), "declared");
+    require(has(get("/api/scope", "check=127.0.0.1"), "\"allowed\":true"), "check");
+    require(has(tried(f, "/api/tool", "kind=ports&target=127.0.0.1&ports=1"), "\"ports\""),
+            "a declared target is checked");
+    require(has(get("/api/export", "name=audit"), "scope-add"), "CSV");
+    require(has(get("/api/export", "name=audit-log"), "\"hash\""), "original");
+    get("/api/advisor/incident", "address=127.0.0.1");
+    const auto log = get("/api/audit", "lang=en");
+    require(has(log, "Incident dossier") && has(log, "\"intact\":true"), log);
+    tried(f, "/api/scope/remove", "target=127.0.0.1");
+    require(has(get("/api/scope", "check=127.0.0.1"), "\"allowed\":false"), "removed");
+    auto guest = Fixture::request("GET", "/api/audit");
+    require(f.console.guestView(guest).status == 403, "invited people do not see the log");
+}
 void zerotrustCase() {
     Fixture f;
     const auto answer = f.console.handle(Fixture::request("GET", "/api/advisor/zerotrust"));
@@ -455,6 +495,8 @@ int main(int argc, char** argv) {
             share();
         else if (name == "asm")
             asmCase();
+        else if (name == "scope")
+            scopeCase();
         else if (name == "zerotrust")
             zerotrustCase();
         else if (name == "evidence")

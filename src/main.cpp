@@ -9,6 +9,7 @@
 #include "SimulationMonitor.h"
 #include "Types.h"
 #include "WifiTelemetry.h"
+#include "eye_horus/AuditLog.h"
 
 #include <chrono>
 #include <exception>
@@ -425,6 +426,7 @@ int main(int argc, char** argv) {
             std::cerr << "Warning: devices.csv not found in " << controller.getDataDir()
                       << " (starting with 0 devices).\n";
         }
+        eyehorus::AuditLog::setVia("terminal");
         Dashboard dashboard(controller);
         return dashboard.run();
     } catch (const std::exception& ex) {

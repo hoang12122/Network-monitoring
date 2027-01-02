@@ -27,6 +27,7 @@ public:
     std::string reasonVi, reasonEn;  // the implicit trust that breaks the principle
     std::string fixVi, fixEn;        // the Zero Trust way to remove that trust
     std::vector<CaseAttack> attacks; // authorized tests; placeholders, never run
+    bool outsideScope = false;       // tests are left out: nobody allowed them
 };
 // A Zero Trust reading of what Eye Horus has seen: a posture score, the weak points most
 // severe first, and the attack paths they open across the network.

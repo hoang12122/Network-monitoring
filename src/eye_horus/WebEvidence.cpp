@@ -83,12 +83,14 @@ void WebConsole::registerEvidence() {
             root(), subject, person(r),
             {{"ho-so.md", report.markdown(true)}, {"ho-so.json", report.json()}},
             EvidencePackage::records(controller_.getDataDir()));
+        record("evidence", subject, "new " + package.id());
         writeCheck(json, package, package.verify());
     };
     actions_["evidence/note"] = [this, open, person](const HttpRequest& r, Json& json) {
         const std::lock_guard<std::mutex> lock(evidenceMutex_);
         auto package = open(r);
         package.note(person(r), r.value("note"));
+        record("evidence", package.id(), "note");
         writeCheck(json, package, package.verify());
     };
     actions_["evidence/capture"] = [this, open, person](const HttpRequest& r, Json& json) {
@@ -100,12 +102,14 @@ void WebConsole::registerEvidence() {
         auto package = open(r);
         package.collect(std::filesystem::path(controller_.getDataDir()) / "captures" / name,
                         person(r));
+        record("evidence", package.id(), "add " + name);
         writeCheck(json, package, package.verify());
     };
     actions_["evidence/export"] = [this, root, open, person](const HttpRequest& r, Json& json) {
         const std::lock_guard<std::mutex> lock(evidenceMutex_);
         auto package = open(r);
         const auto file = package.exportTo(root() / "exports", person(r));
+        record("evidence", package.id(), "export");
         json.field("file", file.file.filename().u8string()).field("sha256", file.sha256);
         json.field("fingerprint", file.fingerprint);
     };

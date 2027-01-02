@@ -33,10 +33,11 @@ Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chu
 **Phát hiện**
 
 - **Cảnh báo** của Eye Horus.
-- **Nhật ký bảo mật**: SIEM nhỏ, tìm dấu hiệu dò mật khẩu, dò cổng, đăng nhập lạ. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md#nhật-ký-bảo-mật-siem).
+- **Nhật ký bảo mật**: SIEM nhỏ, tìm dấu hiệu dò mật khẩu, dò cổng, đăng nhập lạ. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md#nhật-ký-bảo-mật-siem). Để bớt báo nhầm, bật học nền: [BASELINE_VI.md](BASELINE_VI.md).
 
 **Đánh giá lỗ hổng**
 
+- **Phạm vi, nhật ký**: khai báo máy và dải được phép quét, xem ai đã quét gì, khi nào, tải nhật ký. Xem [AUTHORIZATION_VI.md](AUTHORIZATION_VI.md).
 - **Quét lỗ hổng**: quét một máy của bạn bằng nmap, naabu, nuclei; chấm điểm mạng theo Zero Trust.
 
 **Điều tra, phản ứng**

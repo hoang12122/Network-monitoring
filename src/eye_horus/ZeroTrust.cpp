@@ -210,7 +210,8 @@ ZeroTrustReport ZeroTrust::assess() const {
             describe(role, host.first, finding.reasonVi, finding.reasonEn, finding.fixVi,
                      finding.fixEn);
             const CaseAttack attack = attackForPort(advisor_, port);
-            if (!attack.command.empty())
+            finding.outsideScope = !context_.allows(host.first);
+            if (!attack.command.empty() && !finding.outsideScope)
                 finding.attacks.push_back(attack);
             out.findings.push_back(std::move(finding));
         }
@@ -259,7 +260,9 @@ ZeroTrustReport ZeroTrust::assess() const {
                          "xem các cổng quản trị có trả lời xuyên suốt không (chỉ địa chỉ nội bộ).";
         probe.command = "nmap -sn <subnet> && nmap -p 22,445,3389,2375 <subnet>";
         probe.installed = advisor_.has("nmap");
-        finding.attacks.push_back(std::move(probe));
+        finding.outsideScope = !context_.allows(finding.subject);
+        if (!finding.outsideScope)
+            finding.attacks.push_back(std::move(probe));
         const std::string zone = finding.subject;
         out.findings.push_back(std::move(finding));
 

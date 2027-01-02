@@ -387,7 +387,7 @@ std::string EvidencePackage::defaultPerson() {
 std::vector<fs::path> EvidencePackage::records(const fs::path& dataDir) {
     std::vector<fs::path> out;
     for (const char* name : {"devices.csv", "probes.csv", "events.csv", "events.jsonl",
-                             "cases.json", "asm.db", "asm.json"})
+                             "baseline.jsonl", "cases.json", "asm.db", "asm.json", "audit.jsonl"})
         if (plainFile(dataDir / name))
             out.push_back(dataDir / name);
     return out;

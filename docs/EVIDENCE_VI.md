@@ -31,7 +31,7 @@ Trong giao diện đồ họa: trang điều tra, mở thiết bị, bấm **T�
 | `custody.jsonl` | Nhật ký bàn giao, mỗi dòng một bước |
 | `SHA256SUMS` | Danh sách mã băm cho `sha256sum -c` |
 
-Dữ liệu của Eye Horus được chép nguyên file: danh sách thiết bị, kết quả kiểm tra, cảnh báo, nhật ký bảo mật, vụ việc và kết quả quét. Các file này **có cả thông tin của thiết bị khác trong mạng**; hãy xem lại trước khi đưa gói cho người ngoài. Khóa và mật khẩu không được chép.
+Dữ liệu của Eye Horus được chép nguyên file: danh sách thiết bị, kết quả kiểm tra, cảnh báo, nhật ký bảo mật, vụ việc, kết quả quét và [nhật ký ai quét gì, khi nào](AUTHORIZATION_VI.md). Các file này **có cả thông tin của thiết bị khác trong mạng**; hãy xem lại trước khi đưa gói cho người ngoài. Khóa và mật khẩu không được chép.
 
 Mỗi bước trong nhật ký ghi: giờ UTC đến mili giây, tình trạng đồng hồ, việc đã làm, tên người làm, tài khoản và tên máy tính, phiên bản phần mềm. Với file còn có đường dẫn gốc, lần sửa cuối của bản gốc, kích thước và SHA-256. Trường `prev` là SHA-256 của nguyên dòng trước đó.
 

@@ -1,8 +1,10 @@
 #include "AiAssistant.h"
 #include "StorageService.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/AuditLog.h"
 #include "eye_horus/IncidentReport.h"
 #include "eye_horus/LocalAsm.h"
+#include "eye_horus/ScanScope.h"
 #include "eye_horus/ZeroTrust.h"
 
 #include <iostream>
@@ -39,8 +41,11 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
     const std::string mode = args.empty() ? "suggest" : args[0];
     const auto count = args.empty() ? std::size_t{1} : args.size();
     const auto observed = [&](std::size_t index) {
-        const StorageService storage(count > index ? args[index] : "data");
-        return advisorContext(storage.loadProbes(), storage.loadEvents());
+        const auto folder = count > index ? args[index] : "data";
+        const StorageService storage(folder);
+        auto context = advisorContext(storage.loadProbes(), storage.loadEvents());
+        context.authorised = ScanScope::checker(folder);
+        return context;
     };
     if (mode == "suggest" && count <= 2) {
         const ToolAdvisor advisor;
@@ -94,7 +99,9 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         const ToolAdvisor advisor;
         const Investigation work(advisor, observed(2), ThisComputer::look(),
                                  withLocal(count > 2 ? args[2] : "data"));
-        printLines(std::cout, investigationLines(advisor, {work.trace(args[1])}, vi));
+        const auto item = work.trace(args[1]);
+        AuditLog(count > 2 ? args[2] : "data").write("trace", item.subject, "done");
+        printLines(std::cout, investigationLines(advisor, {item}, vi));
         return 0;
     }
     if (mode == "incident" && (count == 2 || count == 3)) {
@@ -103,7 +110,9 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         const ToolAdvisor advisor;
         const Investigation work(advisor, observed(2), ThisComputer::look(),
                                  withLocal(count > 2 ? args[2] : "data"));
-        std::cout << IncidentReport(work.trace(args[1])).markdown(vi);
+        const auto item = work.trace(args[1]);
+        AuditLog(count > 2 ? args[2] : "data").write("incident", item.subject, "done");
+        std::cout << IncidentReport(item).markdown(vi);
         return 0;
     }
     if (mode == "zerotrust" && count <= 2) {
@@ -143,6 +152,11 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         return 0;
     }
     if (mode == "ask" && (count == 2 || count == 3)) {
+        // Questions are not refused, but targets they name go on record.
+        std::string named;
+        for (const auto& target : ScanScope::targetsIn(args[1]))
+            named += (named.empty() ? "" : ", ") + target;
+        AuditLog(count > 2 ? args[2] : "data").write("ask", named, "done");
         std::cout << netops::AiAssistant::ask(args[1],
                                               aiContext(ToolAdvisor(), observed(2),
                                                         withLocal(count > 2 ? args[2] : "data")))
@@ -152,6 +166,14 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
     if (mode == "plan" && (count == 2 || count == 3)) {
         // A step-by-step pentest plan for a target given in words. The operator runs each
         // command; Eye Horus only plans and suggests, using what it has already scanned.
+        try {
+            ScanScope::authoriseText(count > 2 ? args[2] : "data", "plan", args[1]);
+        } catch (const OutsideScope& e) {
+            std::cerr << (vi ? e.vi() : e.what())
+                      << (vi ? "\nKhai báo bằng: eye_horus --scope add <mục tiêu> \"ai cho phép\"\n"
+                             : "\nDeclare it: eye_horus --scope add <target> \"who allowed it\"\n");
+            return 4;
+        }
         std::cout << netops::AiAssistant::ask(netops::AiAssistant::planQuestion(args[1]),
                                               aiContext(ToolAdvisor(), observed(2),
                                                         withLocal(count > 2 ? args[2] : "data")))

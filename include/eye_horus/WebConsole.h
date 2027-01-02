@@ -92,6 +92,11 @@ private:
     void writeAdvisor(const HttpRequest& request, Json& json) const;
     void writeAsm(const HttpRequest& request, Json& json) const;
     void scanAsm(const HttpRequest& request, Json& json) const;
+    void writeScope(const HttpRequest& request, Json& json) const;
+    void writeAudit(const HttpRequest& request, Json& json) const;
+    // Puts what was done on record, for actions that send nothing to the target.
+    void record(const std::string& action, const std::string& target,
+                const std::string& detail = "") const;
     void writeCaptures(const HttpRequest& request, Json& json) const;
     void saveDevice(const HttpRequest& request, Json& json);
     void startCapture(const HttpRequest& request, Json& json);

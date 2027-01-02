@@ -28,6 +28,8 @@ Mở trang Trợ lý bảo mật, nhấn `O` trong giao diện terminal, hoặc 
 - Bộ cài Windows và hai bản giải nén: thư mục `data` cạnh chương trình. Gỡ cài đặt trên Windows không xóa thư mục này.
 - `.deb` và `.rpm`: `~/.local/share/eye-horus`.
 
+Trước lần quét đầu tiên, khai báo máy được phép quét ở trang **Phạm vi, nhật ký**. Hướng dẫn: `AUTHORIZATION_VI.md`.
+
 ## English
 
 Everything is built in; nothing else has to be installed. Open `eye-horus.cmd` (Windows), `./eye-horus.sh` (extracted Linux archive) or `eye-horus` (`.deb`, `.rpm`). The interface opens in a window of its own, or in the browser with `--browser`; `--terminal` keeps the old one. Packet capture needs an administrator window on Windows and `sudo` on Linux. Licences of the built-in libraries are in `licenses`.

@@ -94,6 +94,8 @@ Chưa có SIEM thì dùng trang **Nhật ký bảo mật**. Trang này mặc đ�
 | Quyền quản trị | 3 lần sai `sudo`, hoặc người không có quyền dùng `sudo` |
 | Tài khoản mới | `useradd` tạo người dùng |
 
+Đây là ngưỡng chung khi chưa học. Nên cho Eye Horus **học nền** vài ngày để nó so với thói quen của từng máy và bớt báo nhầm; cách bật và tinh chỉnh ở [BASELINE_VI.md](BASELINE_VI.md).
+
 ### Tấn công tự động
 
 Công cụ tấn công dùng nhiều tác tử AI, như ARTEX, làm việc nhanh và tự đổi cách. Chúng [không có dấu hiệu riêng](https://www.sophos.com/en-us/cybersecurity-explained/what-is-artex), nên Eye Horus tìm theo hành vi:
@@ -109,9 +111,9 @@ Công cụ tấn công dùng nhiều tác tử AI, như ARTEX, làm việc nhanh
 | Gửi nhiều dữ liệu ra ngoài | 500 MB trong 1 giờ | Suricata (`flow`) |
 
 - Việc máy nạn nhân làm sau đó được nối vào cùng chuỗi với kẻ tấn công ban đầu.
-- Máy dùng AI hoặc sao lưu bình thường: bấm **Cho phép**. Máy đó vẫn bị báo nếu dính tới một cuộc tấn công.
+- Máy dùng AI hoặc sao lưu bình thường: bấm **Bình thường** hoặc **Cho phép**. Máy đó vẫn bị báo nếu dính tới một cuộc tấn công.
 - Trang chat mở bằng trình duyệt không bị tính, chỉ tính API. Kẻ tấn công dùng mô hình AI chạy tại chỗ hoặc DNS mã hóa thì dấu hiệu này không thấy được; các dấu hiệu còn lại vẫn có tác dụng.
-- Chính bạn quét mạng cũng có thể bị báo. Khi đó bấm **Đã xử lý**.
+- Chính bạn quét mạng cũng có thể bị báo. Thêm máy quét vào **Ngoại lệ** trong lúc quét.
 - Trang Nhật ký bảo mật cho biết đang có loại nhật ký nào, cách gửi loại còn thiếu, và việc nên làm trước: MFA, quyền tối thiểu, WAF và giới hạn số lần thử, kiểm soát kết nối ra ngoài.
 
 Eye Horus chỉ báo và đề nghị cách xử lý, không tự chặn. Nhật ký chỉ được nhận khi giao diện đang chạy. 3000 sự kiện gần nhất nằm trong `events.jsonl` ở thư mục dữ liệu.
@@ -143,6 +145,7 @@ eye_horus --hub map       # sơ đồ dạng cây
 eye_horus --hub next      # việc cần làm tiếp cho từng máy
 eye_horus --hub cases     # vụ việc đang mở, kèm bằng chứng
 eye_horus --hub events    # cuộc tấn công đang mở
+eye_horus --hub baseline  # đã học được gì về mạng của bạn
 eye_horus --hub csv > tai-san.csv
 eye_horus --hub metrics   # số liệu dạng Prometheus
 ```
