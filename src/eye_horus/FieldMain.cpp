@@ -3,8 +3,10 @@
 #include "PcapInspector.h"
 #include "PcapWriter.h"
 #include "WifiTelemetry.h"
+#include "eye_horus/Readiness.h"
 #include "eye_horus/Topology.h"
 #ifdef EYE_HORUS_EMBEDDED_OPS
+#include "HttpCall.h"
 #include "SnmpMonitor.h"
 #endif
 
@@ -37,6 +39,8 @@ void help() {
     std::cout
         << "Eye Horus field tools (use only on networks you are allowed to examine)\n\n"
            "  eye_horus --field check                      What this computer can do right now\n"
+           "  eye_horus --field doctor [--en]              What is missing here, and the command "
+           "that fixes it\n"
            "  eye_horus --field wifi                       Access points in range (new scan)\n"
            "  eye_horus --field wifi-cached                Access points already known to the OS\n"
            "  eye_horus --field interfaces                 Interfaces usable for capture\n"
@@ -257,6 +261,7 @@ int check() {
         std::cout << problem << '\n';
     else {
         std::cout << found.size() << " interfaces\n";
+        bool refused = false;
         constexpr std::size_t kProbed = 12; // up to one second each
         for (std::size_t i = 0; i < std::min(found.size(), kProbed); ++i) {
             const auto& item = found[i];
@@ -267,12 +272,16 @@ int check() {
             options.frameLimit = 1;
             const auto report = netops::PacketTelemetry::capture(item.name, options);
             const bool opened = report.error().empty() || report.frames() != 0;
+            refused = refused || report.error().find("ermi") != std::string::npos;
             std::cout << "  " << i + 1 << ". " << item.name
                       << (item.description.empty() ? "" : " (" + item.description + ")") << ": "
                       << (opened ? report.frames() != 0 ? "receives frames" : "opens, no traffic"
                                  : "cannot open - " + report.error())
                       << " [" << report.source() << "]\n";
         }
+        if (refused)
+            std::cout << "  Capture needs administrator rights: run this command again with sudo "
+                         "(Windows: as Administrator)\n";
     }
     std::cout << "\nPhysical links: listen on a wired interface above, or read a switch by SNMP (";
 #ifdef EYE_HORUS_EMBEDDED_OPS
@@ -282,6 +291,28 @@ int check() {
 #endif
     std::cout << ")\n";
     return 0;
+}
+// 0: everything is ready; 3: something is missing or limited.
+int doctor(bool vietnamese) {
+    auto facts = Readiness::gather();
+#ifdef EYE_HORUS_EMBEDDED_OPS
+    facts.snmpBuilt = netops::nativeSnmpSupported();
+    facts.httpsBuilt = netops::HttpCall::supported();
+#endif
+#ifdef EYE_HORUS_PERSISTENCE
+    facts.storeBuilt = true;
+#endif
+#ifdef EYE_HORUS_FIELD_PCAP
+    facts.captureBuilt = true;
+#endif
+    const auto items = Readiness::judge(facts);
+    std::cout << "Eye Horus 2.0.0 RC15 - "
+              << (vietnamese ? "máy này còn thiếu gì" : "what this computer lacks") << "\n\n"
+              << Readiness::format(items, vietnamese);
+    return std::all_of(items.begin(), items.end(),
+                       [](const auto& item) { return item.state == ReadyState::Ready; })
+               ? 0
+               : 3;
 }
 } // namespace
 
@@ -298,6 +329,8 @@ int eyeHorusFieldMain(int argc, char** argv) {
     }
     if (mode == "check" && count == 1)
         return check();
+    if (mode == "doctor" && (count == 1 || (count == 2 && args[1] == "--en")))
+        return doctor(count == 1);
     if (mode == "wifi" && count == 1)
         return wifi(true);
     if (mode == "wifi-cached" && count == 1)

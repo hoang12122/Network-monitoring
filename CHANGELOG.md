@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Acceptance kit for real equipment (`scripts/accept/accept.py`, `docs/ACCEPTANCE_VI.md`): ten checks that let Eye Horus do one real thing each (Wi-Fi scan, capture, failed SSH logins on this computer, Suricata, cable, switch over SNMP, Wazuh, OpManager, 8 hours of running) and compare it with an independent program. It says whether this build may be called Stable and packs a redacted report. It never scans or attacks another device.
+- `eye_horus --field doctor`: what this computer and this build lack for each feature, with the command that fixes it.
 - Ransomware response (`Ransomware` page, `eye_horus --ransom plan|done|seal|identify`): isolate, collect evidence from memory to disk, identify the family, then respond. It shows commands for a person to run, records who did what, and seals collected files in an evidence package. Computers marked as infected are not contacted by a trace. The Windows commands were not tried on a real computer.
 - Ransomware trace (`Ransomware` page, `eye_horus --ransom`): looks on the shares of every computer of a private network, or in a local folder, for ransom notes, encrypted files and traces of LockBit, InternalTool2M (which poses as LockBit) and others. Shows the earliest trace and the account that wrote the note. Reads file names only. The result marks devices in the asset inventory, opens a case and joins evidence packages; the security log also recognises deleted shadow copies, cleared event logs and similar lines. Signs can be added without an update. See `docs/RANSOMWARE_VI.md`. Tried with a real Samba server and sample files, not with real malware.
 - Authorised scope (`Phạm vi, nhật ký` page, `eye_horus --scope`): the addresses, ranges and host names that may be scanned, each with who gave permission. A public target needs that note and may be a /24 at most. See `docs/AUTHORIZATION_VI.md`.
@@ -48,6 +50,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Builds on Linux use libcurl when the system has it (`NETMON_AUTO_HTTPS`), so OASM, AI and the new links work without an extra option.
 - The packaged launchers open the graphical interface. The terminal interface stays available with `--terminal` and is used when there is no desktop.
 - "Eye Horus (Administrator)" on Windows opens the graphical interface; `eye-horus-admin.cmd --prompt` still opens a command window.
+
+### Fixed
+- Started with `sudo`, Eye Horus read the system journal as the person without their groups, so it saw no failed logins, `sudo` use or firewall lines of this computer and did not say so. It now keeps its rights for `journalctl`.
+- Logins that happen while `journalctl` is still opening a large system journal are no longer missed on the security log page.
 
 ## [2.0.0-rc15] - 2027-01-01
 
