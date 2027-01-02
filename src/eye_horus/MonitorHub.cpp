@@ -71,8 +71,8 @@ constexpr const char* kLevels[] = {"info", "low", "medium", "high", "critical"};
 MonitorHub::MonitorHub(AppController& controller)
     : controller_(controller),
       metricsServer_([this](const HttpRequest& request) { return metricsPage(request); }),
-      siem_(controller.getDataDir()), snmp_(controller.getDataDir()),
-      discovery_(controller.getDataDir()) {
+      siem_(controller.getDataDir()), desk_(controller.getDataDir()),
+      snmp_(controller.getDataDir()), discovery_(controller.getDataDir()) {
     std::ifstream in(std::filesystem::path(controller_.getDataDir()) / "integrations.conf");
     for (std::string line; std::getline(in, line);) {
         const auto sign = line.find('=');
@@ -194,6 +194,12 @@ void MonitorHub::work() {
         refresh();
         forwardAlerts();
         siem_.save();
+        try {
+            desk_.update(graph().assets(), now());
+            desk_.save();
+        } catch (const std::exception&) {
+            // Tried again in a minute; the pages show a reason when they need the cases.
+        }
         lock.lock();
         wake_.wait_for(lock, std::chrono::minutes(1), [this] { return stopping_; });
     }
@@ -368,6 +374,71 @@ std::vector<OasmReport> MonitorHub::attackReports(bool vi) const {
 }
 std::size_t MonitorHub::sendAisoc(const std::vector<OasmReport>& reports) const {
     return HubClients::sendAisoc(values(), reports);
+}
+
+std::vector<SecuritySign> MonitorHub::signs(const OasmResult& more) const {
+    std::vector<SecuritySign> out;
+    const auto joined = graph(more); // knows the address of a device that is only named
+    for (const auto& asset : joined.assets())
+        for (const auto& problem : asset.problems) {
+            if (!SocDesk::securitySource(problem.source) || problem.severity == Severity::Info ||
+                asset.address.empty())
+                continue;
+            const auto from = problem.source == "siem" ? std::string("SIEM")
+                                                       : HubClients::find(problem.source)->title;
+            const auto& vi = problem.textVi.empty() ? problem.text : problem.textVi;
+            out.push_back(
+                {asset.address, from + ": " + vi, from + ": " + problem.text, problem.severity});
+        }
+    return out;
+}
+void MonitorHub::writeCases(Json& json, const OasmResult& more) {
+    desk_.update(graph(more).assets(), now());
+    desk_.save();
+    json.key("cases").open('[');
+    for (const auto& item : desk_.cases()) {
+        json.open('{');
+        SocDesk::write(json, item);
+        json.key("next").open('[');
+        for (const auto status : SocDesk::next(item.status))
+            json.value(SocDesk::statusName(status));
+        json.close(']').key("techniques").open('[');
+        for (const auto& one : item.techniques())
+            json.open('{')
+                .field("id", one.id)
+                .field("name", one.name)
+                .field("vi", one.tacticVi)
+                .field("en", one.tacticEn)
+                .close('}');
+        json.close(']').key("doubts").open('[');
+        for (const auto& text : SocDesk::opinionIssues(item))
+            json.value(text);
+        json.close(']').close('}');
+    }
+    json.close(']');
+}
+void MonitorHub::writeFlow(Json& json, const OasmResult& more) {
+    const auto joined = graph(more);
+    desk_.update(joined.assets(), now());
+    desk_.save();
+    flow(joined).write(json);
+}
+Workflow MonitorHub::flow(const AssetGraph& joined) const {
+    const auto all = values();
+    WorkflowState state;
+    for (const auto& system : HubClients::systems())
+        if (HubClients::configured(system, all))
+            state.connected.insert(system.id);
+    for (const auto& reading : readings())
+        if (!reading.error.empty())
+            state.failing.insert(reading.system);
+    state.siem = siem_.running();
+    state.snmp = !snmp_.reading().hosts.empty();
+    state.scanner = false;
+    for (const auto& tool : LocalAsm::tools())
+        state.scanner = state.scanner || tool.installed;
+    state.oasm = OasmClient::supported() && OasmClient::configured();
+    return Workflow(joined.assets(), desk_.cases(), state);
 }
 
 // --- Joining ---

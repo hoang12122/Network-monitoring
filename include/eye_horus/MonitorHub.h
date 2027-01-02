@@ -5,6 +5,9 @@
 #include "eye_horus/Json.h"
 #include "eye_horus/SiemCenter.h"
 #include "eye_horus/SnmpWatch.h"
+#include "eye_horus/SocDesk.h"
+#include "eye_horus/ToolAdvisor.h"
+#include "eye_horus/Workflow.h"
 #include <condition_variable>
 #include <mutex>
 #include <set>
@@ -45,6 +48,16 @@ public:
     std::vector<OasmReport> attackReports(bool vi) const;
     // Sends reports the user has seen to AiSOC. Returns how many were accepted.
     std::size_t sendAisoc(const std::vector<OasmReport>& reports) const;
+    SocDesk& desk() {
+        return desk_;
+    }
+    // Takes in what every source says now, and writes the cases with their next states.
+    void writeCases(Json& json, const OasmResult& more);
+    // The five functions of Eye Horus, what is on in each, and what to do next.
+    void writeFlow(Json& json, const OasmResult& more);
+    Workflow flow(const AssetGraph& joined) const;
+    // Open security alerts of every source, for the investigation steps.
+    std::vector<SecuritySign> signs(const OasmResult& more) const;
     SnmpWatch& snmp() {
         return snmp_;
     }
@@ -79,6 +92,7 @@ private:
     std::string metricsProblem_, siemProblem_;
     SiemCenter siem_;
     std::set<std::string> forwarded_;
+    SocDesk desk_;
     SnmpWatch snmp_;
     MapDiscovery discovery_;
 };

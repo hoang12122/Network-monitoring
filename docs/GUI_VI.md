@@ -18,12 +18,37 @@ Bắt gói cần quyền quản trị: `sudo eye-horus` trên Linux, **Eye Horus
 
 ## Các trang
 
+Thanh bên xếp theo năm nhóm việc, đúng thứ tự của [quy trình chung](SYSTEM_DESIGN_VI.md).
+
 - **Tổng quan**: lưu lượng trực tiếp, độ trễ, tình trạng thiết bị, cảnh báo.
-- **Lưu lượng**: tải xuống và tải lên từ 1 phút đến 7 ngày. Số liệu là của máy chạy Eye Horus, không phải của cả mạng. Muốn xem từng cổng của switch hoặc router, thêm nó ở phần **Thiết bị mạng (SNMP)** cuối trang, xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
+- **Quy trình**: năm nhóm đang chạy ra sao, và danh sách việc cần làm tiếp của mọi máy, gấp nhất trước. Mỗi việc có một nút dẫn tới đúng chỗ xử lý.
+
+**Thu thập**
+
 - **Thiết bị**: thêm, sửa, xóa, tìm, quét mạng, biểu đồ và lịch sử từng máy, tải CSV.
+- **Lưu lượng**: tải xuống và tải lên từ 1 phút đến 7 ngày. Số liệu là của máy chạy Eye Horus, không phải của cả mạng. Muốn xem từng cổng của switch hoặc router, thêm nó ở phần **Thiết bị mạng (SNMP)** cuối trang, xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
+- **Sơ đồ mạng** (tự vẽ bằng SNMP, tô màu theo rủi ro), **Wi-Fi**, **Bắt gói** (biểu đồ trực tiếp, máy dùng nhiều nhất, tải PCAP), **Chẩn đoán** (ping, cổng, DNS, dò đường, tuyến đi, MAC).
 - **Liên kết**: nối Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic, AiSOC; gộp thiết bị, lỗ hổng và cảnh báo thành một danh mục, rủi ro cao trước. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
+
+**Phát hiện**
+
+- **Cảnh báo** của Eye Horus.
 - **Nhật ký bảo mật**: SIEM nhỏ, tìm dấu hiệu dò mật khẩu, dò cổng, đăng nhập lạ. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md#nhật-ký-bảo-mật-siem).
-- **Cảnh báo**, **Sơ đồ mạng** (tự vẽ bằng SNMP, tô màu theo rủi ro), **Bắt gói** (biểu đồ trực tiếp, máy dùng nhiều nhất, tải PCAP), **Wi-Fi**, **Chẩn đoán** (ping, cổng, DNS, dò đường, tuyến đi, MAC), **Trợ lý bảo mật**.
+
+**Đánh giá lỗ hổng**
+
+- **Quét lỗ hổng**: quét một máy của bạn bằng nmap, naabu, nuclei; chấm điểm mạng theo Zero Trust.
+
+**Điều tra, phản ứng**
+
+- **Vụ việc**: cảnh báo của mọi nguồn về một máy gộp thành một vụ. Xem [SYSTEM_DESIGN_VI.md](SYSTEM_DESIGN_VI.md#vụ-việc).
+- **Điều tra từng bước**: các bước và lệnh cho từng máy, lần theo một IP, tải hồ sơ sự cố.
+
+**Trợ lý, tư vấn**
+
+- **Trợ lý bảo mật**: gợi ý theo mạng của bạn, danh mục công cụ, hỏi AI. Xem [TOOL_ASSISTANT_VI.md](TOOL_ASSISTANT_VI.md).
+
+Người xem online không thấy Quy trình, Vụ việc và các trang bảo mật.
 
 Tự giám sát bật sẵn, mỗi 15 giây. Với danh sách mẫu, máy sẽ ping `1.1.1.1` và `8.8.8.8`; tắt ở góc trên bên phải.
 

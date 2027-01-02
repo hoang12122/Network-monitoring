@@ -1,4 +1,5 @@
 #pragma once
+#include "eye_horus/OasmClient.h" // Severity
 #include <cstdint>
 #include <functional>
 #include <iosfwd>
@@ -34,11 +35,18 @@ public:
         return message.rfind("High RTT", 0) == 0; // otherwise the device does not answer
     }
 };
+// A security alert of another source: the security log, Wazuh, Elastic or AiSOC.
+class SecuritySign {
+public:
+    std::string address, textVi, textEn;
+    Severity severity = Severity::Medium;
+};
 class AdvisorContext {
 public:
     std::vector<OpenService> services; // answered in the latest check of each port
     unsigned activeAlerts = 0;
     std::vector<OpenAlert> alerts; // the active ones
+    std::vector<SecuritySign> signs;
 };
 // What an open port means and which tool looks closer.
 class PortAdvice {

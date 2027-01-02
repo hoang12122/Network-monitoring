@@ -86,7 +86,7 @@ eye_horus --advisor zerotrust        # chấm điểm từ dữ liệu đã có
 eye_horus --advisor zerotrust data   # chỉ định thư mục dữ liệu
 ```
 
-Trong giao diện đồ họa, trang **Trợ lý bảo mật** có panel **Zero Trust: kiến trúc lỗ hổng** với nút **Đánh giá Zero Trust**. Hãy **quét mục tiêu ở panel trên trước** (`--asm scan`) để Eye Horus có nhiều dữ liệu hơn.
+Trong giao diện đồ họa, trang **Quét lỗ hổng** có panel **Zero Trust: kiến trúc lỗ hổng** với nút **Đánh giá Zero Trust**. Hãy **quét mục tiêu ở panel trên trước** (`--asm scan`) để Eye Horus có nhiều dữ liệu hơn.
 
 Eye Horus đọc những gì nó đã thấy (thiết bị, cổng mở, luồng từ `--asm`, OASM và các lần kiểm tra gần nhất) và cho:
 
@@ -166,7 +166,7 @@ Trước khi quét, lệnh in ra đúng những dòng lệnh sẽ chạy để k
 
 ### Quét máy mục tiêu ngay trong giao diện đồ họa
 
-Mở `eye_horus --gui`, vào **Trợ lý bảo mật**, phần **Quét máy mục tiêu**: nhập IP, tên máy hoặc dải (ví dụ `192.168.1.0/24`) của máy bạn được phép quét rồi bấm **Quét máy này**. Eye Horus chạy các bộ quét đã cài, hiện cổng mở và lỗ hổng của máy đó, kèm gợi ý công cụ và cách kiểm thử tấn công cho từng lỗ hổng. Phần này cũng cho biết bộ quét nào chưa cài. Kết quả lưu vào `data/asm.db` nên phần điều tra và "Nghi ngờ một địa chỉ khác?" cũng dùng lại được.
+Mở `eye_horus --gui`, vào trang **Quét lỗ hổng**: nhập IP, tên máy hoặc dải (ví dụ `192.168.1.0/24`) của máy bạn được phép quét rồi bấm **Quét máy này**. Eye Horus chạy các bộ quét đã cài, hiện cổng mở và lỗ hổng của máy đó, kèm gợi ý công cụ và cách kiểm thử tấn công cho từng lỗ hổng. Phần này cũng cho biết bộ quét nào chưa cài. Kết quả lưu vào `data/asm.db` nên phần điều tra và "Nghi ngờ một địa chỉ khác?" cũng dùng lại được.
 
 ## Tự cài và chạy OASM thật (Docker, trên Kali/Linux)
 

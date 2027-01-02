@@ -96,7 +96,8 @@ private:
     void startCapture(const HttpRequest& request, Json& json);
     void runTool(const HttpRequest& request, Json& json) const;
     AdvisorContext observed() const;
-    OasmResult weaknesses() const; // read from OASM
+    AdvisorContext evidence() const; // also the security alerts of every other source
+    OasmResult weaknesses() const;   // read from OASM
     void readOasm(Json& json);
     void previewReports(const HttpRequest& request, Json& json);
     void sendReports(Json& json);

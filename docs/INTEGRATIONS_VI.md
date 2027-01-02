@@ -63,6 +63,8 @@ Chép API key trong phần **Settings** của OpManager (tìm "API Key"). Địa
 
 [AiSOC](https://github.com/beenuar/AiSOC) là trung tâm an ninh mã nguồn mở dùng AI để phân loại cảnh báo. Nó là chương trình riêng, giấy phép AGPL-3.0; Eye Horus chỉ gọi API và không chứa mã của nó.
 
+Không cần cài AiSOC để có vụ việc và nhận định: Eye Horus có sẵn một bàn xử lý như vậy, xem [SYSTEM_DESIGN_VI.md](SYSTEM_DESIGN_VI.md#vụ-việc). Chỉ nối khi bạn đã chạy một máy chủ AiSOC; cảnh báo của nó sẽ vào cùng vụ việc.
+
 1. Cài AiSOC theo hướng dẫn của dự án. Nó cần Docker và khoảng 8 GB RAM.
 2. Tạo API key với hai quyền `alerts:read` và `cases:read` (`POST /api/v1/api-keys`, hoặc trang cài đặt của AiSOC).
 3. Địa chỉ là API, không phải trang web, ví dụ `http://192.168.1.15:8000`. Mặc định AiSOC chỉ nghe trên chính máy nó; đặt `AISOC_BIND_ADDR` nếu Eye Horus chạy ở máy khác.
@@ -138,6 +140,8 @@ Màu viền là điểm rủi ro của máy. Sơ đồ này cũng được dùng
 eye_horus --hub systems   # hệ nào đã nối, cần đặt gì
 eye_horus --hub assets    # mọi thiết bị, rủi ro cao trước, kèm lý do
 eye_horus --hub map       # sơ đồ dạng cây
+eye_horus --hub next      # việc cần làm tiếp cho từng máy
+eye_horus --hub cases     # vụ việc đang mở, kèm bằng chứng
 eye_horus --hub events    # cuộc tấn công đang mở
 eye_horus --hub csv > tai-san.csv
 eye_horus --hub metrics   # số liệu dạng Prometheus
