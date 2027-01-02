@@ -379,6 +379,18 @@ void child() {
     process.stop();
     require(!process.running(), "stopped");
 }
+void asmCase() {
+    Fixture f;
+    const auto read = f.console.handle(Fixture::request("GET", "/api/asm")).body;
+    require(has(read, "\"scanners\""), "asm read lists scanners");
+    bool refused = false;
+    try {
+        f.post("/api/asm/scan", "target=bad%3Brm%20-rf");
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    require(refused, "asm scan refuses an invalid target");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -402,6 +414,8 @@ int main(int argc, char** argv) {
             server();
         else if (name == "share")
             share();
+        else if (name == "asm")
+            asmCase();
         else if (name == "child")
             child();
         else

@@ -85,6 +85,8 @@ private:
     void writeWifi(const HttpRequest& request, Json& json) const;
     void writeTopology(const HttpRequest& request, Json& json) const;
     void writeAdvisor(const HttpRequest& request, Json& json) const;
+    void writeAsm(const HttpRequest& request, Json& json) const;
+    void scanAsm(const HttpRequest& request, Json& json) const;
     void writeCaptures(const HttpRequest& request, Json& json) const;
     void saveDevice(const HttpRequest& request, Json& json);
     void startCapture(const HttpRequest& request, Json& json);

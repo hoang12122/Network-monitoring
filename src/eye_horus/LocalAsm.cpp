@@ -115,7 +115,7 @@ public:
 std::vector<PlannedRun> plannedRuns(const std::string& target, bool installedOnly) {
     const std::string q = "'" + target + "'";
     const std::array<PlannedRun, 3> all{{
-        {"nmap", "nmap -Pn -sV --open -T4 -oG - " + q + " 2>/dev/null"},
+        {"nmap", "nmap -Pn -sV --open -T4 --host-timeout 300s -oG - " + q + " 2>/dev/null"},
         {"naabu", "naabu -host " + q + " -silent 2>/dev/null"},
         {"nuclei", "nuclei -u " + q + " -jsonl -silent 2>/dev/null"},
     }};

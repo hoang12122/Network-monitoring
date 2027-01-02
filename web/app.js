@@ -804,6 +804,7 @@ pages.advisor = root => {
   root.append(h('div.head', h('h1', t('Trợ lý bảo mật', 'Security assistant'))), h('p.note', t('Chỉ dùng trên hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử bằng văn bản. Trợ lý chỉ gợi ý, không tự chạy công cụ nào.', 'Use these only on systems you own or may test with written permission. The assistant suggests; it runs no tool by itself.')), body);
   doing(null, async () => {
     const data = await read('advisor');
+    const asm = await read('asm').catch(() => ({ scanners: [] }));
     const pickText = (o, name) => o[name + (lang === 'vi' ? 'Vi' : 'En')];
     let only = 'all', search = '';
     const tools = h('div'), count = h('span.soft.small');
@@ -842,7 +843,33 @@ pages.advisor = root => {
     paintCases(data.cases);
     const question = h('textarea', { rows: '3', maxlength: '4000', 'aria-label': t('Câu hỏi', 'Question') }), reply = h('div');
     const ask = h('button.main', { onclick: () => doing(ask, async () => { reply.replaceChildren(h('p.soft', t('Đang hỏi…', 'Asking…'))); try { reply.replaceChildren(h('pre', (await act('advisor/ask', { question: question.value })).answer)); } catch (e) { reply.replaceChildren(h('p.error', e.message)); } }) }, t('Hỏi AI', 'Ask AI'));
+    const asmTarget = h('input', { placeholder: '192.168.1.66', autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('Máy hoặc dải cần quét', 'Target host or range') });
+    const asmResult = h('div');
+    const asmScanners = asm.scanners || [];
+    const asmHave = asmScanners.filter(x => x.installed).map(x => x.name);
+    const asmMiss = asmScanners.filter(x => !x.installed);
+    const asmStatus = asmScanners.length
+      ? h('div.soft.small', t(`Bộ quét đã cài: ${asmHave.length ? asmHave.join(', ') : 'chưa có'}.`, `Scanners installed: ${asmHave.length ? asmHave.join(', ') : 'none'}.`),
+          asmMiss.length ? ' ' + t(`Chưa cài: ${asmMiss.map(x => x.name).join(', ')} (sudo apt install ${asmMiss.map(x => x.package).join(' ')}).`, `Not installed: ${asmMiss.map(x => x.name).join(', ')} (sudo apt install ${asmMiss.map(x => x.package).join(' ')}).`) : '')
+      : h('div.soft.small', t('Bản build này không có phần quét.', 'This build has no scanning part.'));
+    const asmButton = h('button.main', { onclick: () => doing(asmButton, async () => {
+      const target = asmTarget.value.trim();
+      if (!target) { asmResult.replaceChildren(h('p.error', t('Nhập một máy hoặc dải để quét.', 'Enter a host or range to scan.'))); return; }
+      asmResult.replaceChildren(h('p.soft', t('Đang quét… có thể mất một lúc tùy mạng.', 'Scanning… this can take a while depending on the network.')));
+      try {
+        const r = await act('asm/scan', { target });
+        const head = h('p.soft', t(`Đã quét ${r.target}: ${r.services} cổng mở, ${r.findings} lỗ hổng. Chi tiết và gợi ý tấn công bên dưới.`, `Scanned ${r.target}: ${r.services} open ports, ${r.findings} vulnerabilities. Detail and attack advice below.`));
+        const adv = await read('advisor', { trace: target });
+        asmResult.replaceChildren(head, caseView(adv.case, true));
+        paintCases((await read('advisor')).cases);
+      } catch (e) { asmResult.replaceChildren(h('p.error', e.message)); }
+    }) }, t('Quét máy này', 'Scan this target'));
     body.replaceChildren(
+      panel(t('Quét máy mục tiêu', 'Scan a target machine'), null,
+        h('p.soft', t('Nhập IP, tên máy hoặc dải (ví dụ 192.168.1.0/24) của máy bạn được phép quét. Eye Horus chạy các bộ quét đã cài (nmap, naabu, nuclei), hiện cổng mở và lỗ hổng của máy đó, rồi gợi ý công cụ và cách kiểm thử cho từng lỗ hổng. Eye Horus chỉ quét, không tự khai thác.', 'Enter the IP, host name or range (e.g. 192.168.1.0/24) of a machine you are allowed to scan. Eye Horus runs the installed scanners (nmap, naabu, nuclei), shows that machine\u2019s open ports and vulnerabilities, then suggests a tool and a test method for each. Eye Horus only scans; it never exploits.')),
+        asmStatus,
+        h('div.form', h('div.grow', h('label', t('Máy hoặc dải cần quét', 'Target host or range'), asmTarget)), asmButton),
+        asmResult),
       panel(t('Điều tra từng bước', 'Step-by-step investigation'), data.oasm ? h('div.row', oasmButton, data.oasmReports ? sendButton : null) : null, h('p.soft', t('Làm theo thứ tự: giữ bằng chứng trước, chỉ chặn sau khi đã phân tích.', 'Follow the order: keep evidence first, and block only after the analysis.')), oasmNote, sendNote, cases,
         h('div.form', h('div.grow', h('label', t('Nghi ngờ một địa chỉ khác?', 'Suspicious of another address?'), suspect)), traceButton), traced,
         data.oasm ? null : h('p.soft.small', data.oasmBuilt ? t('Có máy chủ OASM? Đặt EYE_HORUS_OASM_URL và EYE_HORUS_OASM_KEY rồi mở lại Eye Horus để đưa lỗ hổng vào đây. Xem docs/TOOL_ASSISTANT_VI.md.', 'Have an OASM server? Set EYE_HORUS_OASM_URL and EYE_HORUS_OASM_KEY and start Eye Horus again to include its vulnerabilities. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không đọc được OASM. Các gói cài sẵn có phần này.', 'This build cannot read OASM. The ready-made packages can.'))),

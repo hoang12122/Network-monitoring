@@ -313,6 +313,7 @@ void WebConsole::registerReads() {
     reads_["wifi"] = [this](const HttpRequest& r, Json& json) { writeWifi(r, json); };
     reads_["topology"] = [this](const HttpRequest& r, Json& json) { writeTopology(r, json); };
     reads_["advisor"] = [this](const HttpRequest& r, Json& json) { writeAdvisor(r, json); };
+    reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
     reads_["capture"] = [this](const HttpRequest& r, Json& json) { writeCaptures(r, json); };
     reads_["history"] = [this](const HttpRequest& r, Json& json) {
         const auto port = static_cast<std::uint16_t>(number(r, "port", 0, 1, 65535));
@@ -640,6 +641,39 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     }
     json.close(']');
 }
+namespace {
+// The scanners the native attack-surface module drives, and whether each is
+// installed on this machine, as a JSON array under "scanners".
+void writeScanners(Json& json) {
+    json.key("scanners").open('[');
+    for (const auto& tool : LocalAsm::tools()) {
+        json.open('{').field("name", tool.name).field("installed", tool.installed);
+        json.field("package", tool.package).close('}');
+    }
+    json.close(']');
+}
+} // namespace
+void WebConsole::writeAsm(const HttpRequest&, Json& json) const {
+    writeScanners(json);
+    json.field("sqlite", LocalAsm::sqliteBacked());
+}
+void WebConsole::scanAsm(const HttpRequest& request, Json& json) const {
+    const auto target = request.value("target");
+    if (!LocalAsm::validTarget(target))
+        throw std::invalid_argument("Target: a host name, IPv4 or IPv4/CIDR only");
+    const auto planned = LocalAsm::commandsFor(target);
+    if (planned.empty())
+        throw std::runtime_error("No scanner is installed (nmap, naabu or nuclei)");
+    OasmResult result = LocalAsm::scan(target);
+    LocalAsm::save(LocalAsm::defaultPath(controller_.getDataDir()), target, result);
+    json.field("target", target);
+    json.field("findings", result.findings.size()).field("services", result.services.size());
+    json.key("commands").open('[');
+    for (const auto& command : planned)
+        json.value(command);
+    json.close(']');
+    writeScanners(json);
+}
 void WebConsole::writeCaptures(const HttpRequest& request, Json& json) const {
     json.key("job");
     capture_.write(json);
@@ -729,6 +763,7 @@ void WebConsole::registerActions() {
             .field("links", links.front().remote.id.empty() ? 0U : links.size());
     };
     actions_["tool"] = [this](const HttpRequest& r, Json& json) { runTool(r, json); };
+    actions_["asm/scan"] = [this](const HttpRequest& r, Json& json) { scanAsm(r, json); };
     actions_["advisor/oasm"] = [this](const HttpRequest&, Json& json) { readOasm(json); };
     actions_["advisor/oasm/preview"] = [this](const HttpRequest& r, Json& json) {
         previewReports(r, json);

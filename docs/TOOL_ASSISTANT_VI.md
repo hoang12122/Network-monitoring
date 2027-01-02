@@ -132,6 +132,10 @@ Quan trọng về an toàn:
 
 Trước khi quét, lệnh in ra đúng những dòng lệnh sẽ chạy để không giấu gì.
 
+### Quét máy mục tiêu ngay trong giao diện đồ họa
+
+Mở `eye_horus --gui`, vào **Trợ lý bảo mật**, phần **Quét máy mục tiêu**: nhập IP, tên máy hoặc dải (ví dụ `192.168.1.0/24`) của máy bạn được phép quét rồi bấm **Quét máy này**. Eye Horus chạy các bộ quét đã cài, hiện cổng mở và lỗ hổng của máy đó, kèm gợi ý công cụ và cách kiểm thử tấn công cho từng lỗ hổng. Phần này cũng cho biết bộ quét nào chưa cài. Kết quả lưu vào `data/asm.db` nên phần điều tra và "Nghi ngờ một địa chỉ khác?" cũng dùng lại được.
+
 ## Tự cài và chạy OASM thật (Docker, trên Kali/Linux)
 
 Nếu bạn muốn có một OASM thật để quét thật, Eye Horus tự lo phần hạ tầng cho bạn. Trên máy Kali/Linux có Docker và Git:
