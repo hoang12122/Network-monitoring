@@ -161,18 +161,44 @@ Console OASM mở ở `http://localhost:3000`. `--oasm up` mặc định clone m
 - Lệnh gửi gói tin tới thiết bị chỉ được điền sẵn địa chỉ nội bộ (10.x, 172.16-31.x, 192.168.x). Với địa chỉ ngoài Internet, trợ lý không gợi ý quét; các bước điều tra chỉ có lệnh không chạm tới địa chỉ đó: xem kết nối sẵn có, ghi lưu lượng, tra chủ sở hữu và chặn trên máy này.
 - Công cụ tấn công như Metasploit, Hydra, sqlmap, Aircrack-ng được giải thích kèm cách phòng và tài liệu chính thức, nhưng không có lệnh nhắm vào mục tiêu. Hãy tập trên máy ảo làm ra để luyện, như Metasploitable hoặc DVWA, trong mạng cách ly.
 
-## Hỏi AI (tắt mặc định)
+## Hỏi AI — trợ lý bảo mật (tắt mặc định)
 
-Các gợi ý ở trên dùng bảng quy tắc có sẵn và không cần Internet. Nếu muốn hỏi tự do bằng Claude, bạn cần khóa API riêng (có tính phí):
+Các gợi ý ở trên dùng bảng quy tắc có sẵn và không cần Internet. Nếu muốn một trợ lý hỏi-đáp tự do, bạn bật phần "Hỏi AI" bằng khóa API riêng (có tính phí). Trợ lý đọc đúng những gì Eye Horus đang thấy — công cụ đã cài, cổng mở, lỗ hổng và CVE từ lần quét `--asm`, số cảnh báo — để tư vấn theo từng tình huống: với mỗi điểm yếu, nên dùng công cụ nào và cách nào để kiểm thử, rồi cách phát hiện và khắc phục.
+
+### Chọn nhà cung cấp và khóa
+
+Eye Horus hỗ trợ hai loại nhà cung cấp:
+
+| Nhà cung cấp | `EYE_HORUS_AI_PROVIDER` | Khóa cần đặt | Endpoint mặc định |
+| --- | --- | --- | --- |
+| Anthropic (Claude) | `anthropic` (mặc định) | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1/messages` |
+| OpenAI / tương thích OpenAI | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1/chat/completions` |
+
+- Đặt `EYE_HORUS_AI_MODEL` là tên model (ví dụ một model trong [danh sách của Anthropic](https://platform.claude.com/docs/en/about-claude/models), hoặc một model OpenAI).
+- Muốn dùng endpoint tương thích OpenAI khác (máy chủ nội bộ, Ollama, v.v.) thì đặt `EYE_HORUS_AI_URL`. Khóa cũng có thể đặt chung ở `EYE_HORUS_AI_KEY` nếu muốn một tên biến duy nhất cho mọi nhà cung cấp.
 
 ```bash
 export ANTHROPIC_API_KEY=<khóa của bạn>
 export EYE_HORUS_AI_MODEL=<tên model>
-eye_horus --advisor ask "Cổng 445 đang mở, tôi nên kiểm tra và khóa lại thế nào?"
+eye_horus --advisor ask "Cổng 445 đang mở, tôi nên kiểm thử và khóa lại thế nào?"
 ```
 
-Tên model nằm ở [danh sách của Anthropic](https://platform.claude.com/docs/en/about-claude/models).
+Ví dụ với một endpoint tương thích OpenAI:
 
-Mỗi lần hỏi, chương trình gửi câu hỏi của bạn, tên hệ điều hành, tên các công cụ đã cài, số cổng đang mở và số cảnh báo. Địa chỉ IP, tên thiết bị và gói tin không được gửi, trừ khi bạn tự viết chúng vào câu hỏi. Câu trả lời của AI có thể sai: hãy đọc kỹ trước khi chạy lệnh.
+```bash
+export EYE_HORUS_AI_PROVIDER=openai
+export OPENAI_API_KEY=<khóa của bạn>
+export EYE_HORUS_AI_MODEL=<tên model>
+export EYE_HORUS_AI_URL=https://máy-chủ-của-bạn/v1/chat/completions   # tùy chọn
+eye_horus --advisor ask "Lỗ hổng vừa tìm được nên xử lý theo thứ tự nào?"
+```
+
+### Trong giao diện đồ họa
+
+Mở trang "Trợ lý bảo mật", kéo xuống khung **Hỏi AI (trợ lý bảo mật)**. Khi đã bật, khung này là một ô chat nhiều lượt: bạn hỏi tiếp dựa trên câu trả lời trước, và Eye Horus tự đính kèm ngữ cảnh mới nhất (cổng mở, lỗ hổng, CVE) vào mỗi câu hỏi. Khung cũng hiển thị đang dùng nhà cung cấp và model nào. Khi tắt, khung ghi rõ cần đặt biến nào (model và đúng tên khóa theo nhà cung cấp).
+
+### An toàn
+
+Mỗi lần hỏi, chương trình gửi câu hỏi của bạn, các lượt chat gần đây, tên hệ điều hành, tên các công cụ đã cài, số cổng đang mở, danh sách lỗ hổng/CVE (theo tên, không kèm địa chỉ) và số cảnh báo. Địa chỉ IP, tên thiết bị và gói tin không được gửi, trừ khi bạn tự viết chúng vào câu hỏi. Dữ liệu chỉ đi tới đúng nhà cung cấp bạn chọn, không đi đâu khác; khóa chỉ nằm ở máy bạn (biến môi trường). Trợ lý không tự chạy công cụ và không tự khai thác. Câu trả lời của AI có thể sai: hãy đọc kỹ trước khi chạy lệnh.
 
 Bản tự build cần thêm `-DNETMON_ENABLE_WEBHOOKS=ON` và libcurl để hỏi AI. Các gói tải về đã có sẵn.

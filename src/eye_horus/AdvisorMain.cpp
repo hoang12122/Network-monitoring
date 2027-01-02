@@ -119,7 +119,9 @@ int eyeHorusAdvisorMain(int argc, char** argv) {
         return 0;
     }
     if (mode == "ask" && (count == 2 || count == 3)) {
-        std::cout << netops::AiAssistant::ask(args[1], aiContext(ToolAdvisor(), observed(2)))
+        std::cout << netops::AiAssistant::ask(args[1],
+                                              aiContext(ToolAdvisor(), observed(2),
+                                                        withLocal(count > 2 ? args[2] : "data")))
                   << '\n';
         return 0;
     }

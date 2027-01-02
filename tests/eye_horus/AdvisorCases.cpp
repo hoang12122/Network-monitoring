@@ -3,6 +3,7 @@
 #include "eye_horus/Investigation.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -382,6 +383,32 @@ void assistant() {
         deep = true;
     }
     require(deep, "nesting limit");
+    // An OpenAI-compatible answer is parsed too, and its error shape is rejected.
+    require(
+        AiAssistant::answerText(
+            "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"hi there\"}}]}") ==
+            "hi there",
+        "text of an OpenAI answer");
+    bool openAiError = false;
+    try {
+        (void)AiAssistant::answerText("{\"error\":{\"message\":\"bad key\"}}");
+    } catch (const std::runtime_error&) {
+        openAiError = true;
+    }
+    require(openAiError, "rejected an OpenAI error");
+#ifndef _WIN32
+    // Provider and key-name selection follows the environment.
+    setenv("EYE_HORUS_AI_PROVIDER", "openai", 1);
+    require(AiAssistant::provider() == "openai" && AiAssistant::keyName() == "OPENAI_API_KEY",
+            "openai provider and key name");
+    setenv("EYE_HORUS_AI_PROVIDER", "anthropic", 1);
+    require(AiAssistant::provider() == "anthropic" && AiAssistant::keyName() == "ANTHROPIC_API_KEY",
+            "anthropic provider and key name");
+    setenv("EYE_HORUS_AI_KEY", "stub", 1);
+    require(AiAssistant::keyName() == "EYE_HORUS_AI_KEY", "generic key name wins");
+    unsetenv("EYE_HORUS_AI_KEY");
+    unsetenv("EYE_HORUS_AI_PROVIDER");
+#endif
 }
 } // namespace
 int main(int argc, char** argv) {
