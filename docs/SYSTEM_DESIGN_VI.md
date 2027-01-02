@@ -86,6 +86,7 @@ Vụ việc chỉ được lập và cập nhật khi giao diện đang chạy, 
 | Lớp | Việc |
 |---|---|
 | `HubClients`, `SiemCenter`, `SnmpWatch`, `LocalAsm`, `OasmClient` | đọc từng nguồn |
+| `Baseline` | thói quen của từng máy, để `SiemCenter` bớt báo nhầm |
 | `AssetGraph` | ghép thành một danh mục, tính rủi ro |
 | `ZeroTrust` | chấm mạng theo nguyên tắc Zero Trust |
 | `SocDesk` | vụ việc, nhận định, lịch sử |

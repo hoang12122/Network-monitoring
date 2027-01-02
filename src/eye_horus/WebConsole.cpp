@@ -1008,6 +1008,52 @@ void WebConsole::registerActions() {
         hub_.siem().save();
         ok(json, found);
     };
+    actions_["siem/normal"] = [this, ok](const HttpRequest& r, Json& json) {
+        const bool found = hub_.siem().normal(r.value("id"));
+        hub_.siem().save();
+        ok(json, found);
+    };
+    actions_["siem/learn"] = [this, ok](const HttpRequest& r, Json& json) {
+        const auto what = r.value("do");
+        if (what == "start")
+            hub_.siem().learn(number(r, "days", Baseline::kUsual, 1, Baseline::kLongest));
+        else if (what == "finish" || what == "cancel")
+            hub_.siem().stopLearning(what == "finish");
+        else
+            throw std::invalid_argument("Unknown action");
+        hub_.siem().save();
+        ok(json, true);
+    };
+    actions_["siem/habit"] = [this, ok](const HttpRequest& r, Json& json) {
+        const bool found = r.value("accept") == "1" ? hub_.siem().acceptRepeated(r.value("name"))
+                                                    : hub_.siem().forget(r.value("name"));
+        hub_.siem().save();
+        ok(json, found);
+    };
+    actions_["siem/tune"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.siem().tune(r.values);
+        hub_.siem().save();
+        ok(json, true);
+    };
+    actions_["siem/except"] = [this, ok](const HttpRequest& r, Json& json) {
+        bool done = true;
+        if (r.value("remove") == "1") {
+            done =
+                hub_.siem().removeException(r.value("rule"), r.value("source"), r.value("address"));
+        } else {
+            Exception exception;
+            exception.rule = r.value("rule");
+            exception.source = r.value("source");
+            exception.address = r.value("address");
+            exception.note = r.value("note");
+            if (const auto hours = number(r, "hours", 0, 0, 24 * 366))
+                exception.until =
+                    static_cast<std::uint64_t>(std::time(nullptr)) + std::uint64_t{hours} * 3600;
+            hub_.siem().except(exception);
+        }
+        hub_.siem().save();
+        ok(json, done);
+    };
     actions_["siem/allow"] = [this, ok](const HttpRequest& r, Json& json) {
         hub_.siem().allow(r.value("rule"), r.value("address"), r.value("on") == "1");
         hub_.siem().save();
