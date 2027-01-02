@@ -751,7 +751,7 @@ pages.flow = root => {
   async function load() { const r = await read('flow'); if (!alive) return; data = r; if (only !== 'all' && !data.tasks.some(x => x.stage === only)) only = 'all'; paint(); }
   async function follow() { clearTimeout(timer); if (!dialog.open) await load().catch(() => {}); if (alive) timer = setTimeout(follow, 15000); }
   root.append(h('div.head', h('h1', t('Quy trình', 'Workflow'))), h('p.soft', t('Mọi nguồn được gộp vào một danh mục thiết bị, rồi đi qua năm nhóm theo thứ tự. Eye Horus tự đọc và phân loại; quét, chặn hay sửa là do bạn bấm.', 'Every source goes into one inventory of devices and then through five functions in order. Eye Horus reads and sorts by itself; scanning, blocking and fixing wait for you.')),
-    stages, panel(t('Việc cần làm tiếp, gấp nhất trước', 'What to do next, most urgent first'), null, h('div.form', filter), list));
+    stages, panel(t('Việc cần làm tiếp, gấp nhất trước', 'What to do next, most urgent first'), null, filter, list));
   doing(null, load).then(() => { timer = setTimeout(follow, 15000); });
   return { leave() { alive = false; clearTimeout(timer); } };
 };
