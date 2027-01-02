@@ -355,6 +355,18 @@ std::vector<Incident> SiemCenter::open(std::uint64_t time) const {
             out.push_back(item);
     return out;
 }
+namespace {
+// The technique of MITRE ATT&CK a rule stands for. Rules that say how an attack is made, and
+// not what it does (automated, chain), have none.
+std::vector<std::string> techniquesOf(const std::string& rule) {
+    static const std::map<std::string, std::string> known{
+        {"bruteforce", "T1110"}, {"spray", "T1110.003"}, {"breach", "T1078"},
+        {"portscan", "T1046"},   {"webscan", "T1595"},   {"exposed", "T1190"},
+        {"sudo", "T1548"},       {"account", "T1136"},   {"egress", "T1567"}};
+    const auto found = known.find(rule);
+    return found == known.end() ? std::vector<std::string>() : std::vector{found->second};
+}
+} // namespace
 std::vector<HubProblem> SiemCenter::problems(std::uint64_t time) const {
     std::vector<HubProblem> out;
     for (const auto& item : open(time)) {
@@ -367,11 +379,13 @@ std::vector<HubProblem> SiemCenter::problems(std::uint64_t time) const {
         problem.severity = item.severity;
         problem.since = item.first;
         problem.breach = item.severity == Severity::Critical;
+        problem.techniques = techniquesOf(item.rule);
         if (!problem.host.empty() || !problem.address.empty())
             out.push_back(problem);
         // The attacker is a device of this network: it may be infected itself.
         if (ToolAdvisor::localAddress(item.source) && item.source != item.address &&
             item.source.rfind("127.", 0) != 0) {
+            problem.outgoing = true;
             problem.host.clear();
             problem.address = item.source;
             problem.text = "Attacks from this device: " + item.textEn;

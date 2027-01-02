@@ -1,6 +1,7 @@
 #include "HttpCall.h"
 #include "JsonReader.h"
 #include "SimulationMonitor.h"
+#include "eye_horus/Investigation.h"
 #include "eye_horus/MonitorHub.h"
 #include "eye_horus/OutboundLog.h"
 
@@ -371,6 +372,191 @@ void aisoc() {
                 "AiSOC is no inventory");
     require(graph.assets().front().id == "10.0.0.5" && graph.assets().front().problems.size() == 1,
             "the alert is on the device");
+}
+HubProblem sign(const std::string& source, const std::string& text, Severity severity,
+                std::vector<std::string> techniques = {}) {
+    HubProblem out;
+    out.source = source;
+    out.text = text;
+    out.severity = severity;
+    out.techniques = std::move(techniques);
+    return out;
+}
+LinkedAsset machine(const std::string& address, std::vector<HubProblem> problems) {
+    LinkedAsset out;
+    out.id = out.address = address;
+    out.name = "web";
+    out.state = HostState::Up;
+    out.managed = true;
+    out.problems = std::move(problems);
+    return out;
+}
+bool refuses(const std::function<void()>& what) {
+    try {
+        what();
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+void desk() {
+    const Folder folder;
+    const auto dir = folder.text();
+    SocDesk desk(dir);
+    const auto guess = sign("siem", "Guessing passwords: 5 tries", Severity::High, {"T1110"});
+    desk.update({machine("10.0.0.5", {guess}), machine("10.0.0.6", {})}, 1000);
+    require(desk.cases().size() == 1, "one case, none for the quiet device");
+    auto item = desk.cases().front();
+    require(item.id == "EH-0001" && item.verdict == CaseVerdict::Unsure && item.confidence == 25,
+            "one alert alone does not decide");
+    // The same alert with another number is no second alert.
+    desk.update({machine("10.0.0.5",
+                         {sign("siem", "Guessing passwords: 9 tries", Severity::High, {"T1110"})})},
+                1060);
+    require(desk.find("EH-0001").alerts.size() == 1, "the alert only grew");
+
+    auto shell = sign("aisoc", "Web shell", Severity::Critical, {"T1505.003"});
+    shell.confirmed = true;
+    auto web = machine("10.0.0.5", {guess, shell});
+    OasmFinding hole;
+    hole.severity = Severity::High;
+    hole.cves = {"CVE-2024-4577"};
+    web.findings.push_back(hole);
+    desk.update({web}, 1120);
+    item = desk.find("EH-0001");
+    require(item.verdict == CaseVerdict::Attack && item.confidence == 100 &&
+                desk.cases().size() == 1,
+            "two sources, a verdict and a weakness: " + std::to_string(item.confidence));
+    unsigned sum = 0;
+    for (const auto& receipt : item.receipts)
+        sum += receipt.points;
+    require(sum == 35 + 20 + 30 + 10 + 10, "every point has its reason");
+    require(item.techniques().front().id == "T1505.003" && item.techniques().back().id == "T1110",
+            "in the order of an attack");
+    // The evidence stays when the alerts end.
+    desk.update({machine("10.0.0.5", {})}, 1180);
+    item = desk.find("EH-0001");
+    require(item.verdict == CaseVerdict::Attack && !item.alerts.begin()->second.active,
+            "an ended alert does not clear the case");
+
+    // The AI gets no address or name, and what it makes up is pointed out.
+    const auto question = SocDesk::question(item, true);
+    require(question.find("10.0.0.5") == std::string::npos &&
+                question.find("Web shell") == std::string::npos &&
+                question.find("T1110") != std::string::npos,
+            question);
+    desk.opinion("EH-0001", "T1110 and T1505 used CVE-2024-4577, later CVE-2021-44228 and T1041",
+                 1200);
+    const auto doubts = SocDesk::opinionIssues(desk.find("EH-0001"));
+    require(doubts == std::vector<std::string>{"CVE-2021-44228", "T1041"}, "made up details");
+
+    // States only change as allowed.
+    require(refuses([&] { desk.move("EH-0001", "closed", "", 1210); }), "no closing from new");
+    require(refuses([&] { desk.move("EH-9", "closed", "", 1210); }), "unknown case");
+    require(refuses([&] { desk.step("EH-0001", "x", "x", "run", 1210); }), "unknown step state");
+    desk.move("EH-0001", "investigating", "", 1210);
+    desk.step("EH-0001", "Giữ bằng chứng", "Keep evidence", "done", 1220);
+    desk.comment("EH-0001", "Called the owner", 1230);
+    desk.update({web}, 1240);
+    desk.move("EH-0001", "resolved", "", 1250);
+    desk.move("EH-0001", "closed", "patched", 1260);
+    desk.update({web}, 1300);
+    require(desk.cases().size() == 1, "alerts that were closed with the case open no new one");
+    desk.save();
+
+    SocDesk again(dir);
+    item = again.find("EH-0001");
+    require(!item.open() && item.steps.at("Keep evidence") == "done" && item.confidence == 100 &&
+                item.cves.count("CVE-2024-4577") == 1 &&
+                item.history.size() == desk.find("EH-0001").history.size(),
+            "kept in the data folder");
+    again.update({web}, 1360);
+    require(again.cases().size() == 1, "also after a restart");
+    again.update({machine("10.0.0.5", {})}, 1420);
+    again.update({web}, 1480);
+    require(again.cases().size() == 2 && again.cases().front().id == "EH-0002", "it came back");
+    require(refuses([&] { again.move("EH-0001", "investigating", "again", 1490); }),
+            "one open case for each device");
+    const auto report = SocDesk::report(item, false);
+    require(report.find("Called the owner") != std::string::npos &&
+                report.find("Not in the evidence: T1041") != std::string::npos,
+            report);
+
+    // A device that stopped: an outage, not an attack. It closes by itself when nobody took it.
+    for (const char* name : {"/other", "/calm"})
+        std::filesystem::create_directory(folder.text() + name);
+    SocDesk outage(folder.text() + "/other");
+    auto dead = machine("10.0.0.9", {});
+    dead.state = HostState::Down;
+    auto behind = machine("10.0.0.10", {});
+    behind.state = HostState::Down;
+    behind.cause = "10.0.0.9";
+    dead.affected = {"10.0.0.10"};
+    outage.update({dead, behind}, 1000);
+    require(outage.cases().size() == 1 && outage.cases().front().verdict == CaseVerdict::Outage,
+            "only the root cause has a case");
+    dead.state = HostState::Up;
+    outage.update({dead}, 1060);
+    require(outage.cases().front().open(), "not at once");
+    outage.update({dead}, 1700);
+    require(!outage.cases().front().open(), "closed by itself");
+
+    // What AiSOC found harmless opens nothing.
+    SocDesk calm(folder.text() + "/calm");
+    calm.update({machine("10.0.0.5", {sign("aisoc", "Scan", Severity::Info)})}, 1000);
+    require(calm.cases().empty(), "harmless");
+    std::ofstream(folder.text() + "/cases.json") << "{broken";
+    SocDesk broken(dir);
+    require(broken.cases().empty() &&
+                std::filesystem::exists(folder.text() + "/cases.json.damaged"),
+            "a damaged file is kept aside");
+}
+void workflow() {
+    SocCase open;
+    open.id = "EH-0001";
+    open.asset = "10.0.0.5";
+    open.severity = Severity::High;
+    open.verdict = CaseVerdict::Attack;
+    auto weak = machine("10.0.0.6", {});
+    OasmFinding hole;
+    hole.name = "Old TLS";
+    hole.severity = Severity::Critical;
+    weak.findings.push_back(hole);
+    weak.sources.insert("scan");
+    auto stranger = machine("10.0.0.7", {});
+    stranger.managed = false;
+    auto done = machine("10.0.0.8", {});
+    done.sources.insert("scan");
+    const std::vector<LinkedAsset> assets{stranger, done, machine("10.0.0.5", {}), weak,
+                                          machine("10.0.0.9", {})};
+    WorkflowState state;
+    state.connected = {"aisoc", "zabbix"};
+    state.failing = {"zabbix"};
+    const Workflow flow(assets, {open}, state);
+    std::string order;
+    for (const auto& task : flow.tasks())
+        order += task.action + ":" + task.address.substr(7) + " ";
+    require(order == "fix:6 case:5 scan:9 monitor:7 ", order);
+    open.status = CaseStatus::Investigating;
+    require(Workflow({machine("10.0.0.5", {})}, {open}, state).tasks().front().action == "scan",
+            "an attack under investigation on a device that was never scanned");
+    bool aisoc = false, zabbix = false;
+    for (const auto& part : flow.parts(FlowStage::Detect))
+        aisoc = aisoc || (part.titleEn == "AiSOC" && part.state == FlowPart::State::On);
+    for (const auto& part : flow.parts(FlowStage::Collect))
+        zabbix = zabbix || (part.titleEn == "Zabbix" && part.state == FlowPart::State::Failing);
+    require(aisoc && zabbix, "what is connected, and what fails");
+
+    // The alerts of other sources lead to investigation steps.
+    AdvisorContext context;
+    context.signs.push_back({"10.0.0.5", "AiSOC: x", "AiSOC: x", Severity::Critical});
+    ThisComputer computer;
+    computer.card = [](const std::string&) { return std::string(); };
+    const ToolAdvisor advisor;
+    const auto cases = Investigation(advisor, context, computer).cases();
+    require(cases.size() == 1 && cases.front().subject == "10.0.0.5" &&
+                cases.front().severity == Severity::Critical && !cases.front().steps.empty(),
+            "investigated");
 }
 SecurityEvent event(const std::string& line, const std::string& sender = "10.0.0.5") {
     SecurityEvent out;
@@ -752,12 +938,13 @@ void switches() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
-        {"addresses", addresses}, {"zabbix", zabbix},         {"prometheus", prometheus},
-        {"checkmk", checkmk},     {"opmanager", opmanager},   {"graph", graph},
-        {"outage", outage},       {"notes", notes},           {"settings", settings},
-        {"elastic", elastic},     {"aisoc", aisoc},           {"logs", logs},
-        {"attacks", attacks},     {"automation", automation}, {"receiver", receiver},
-        {"snmp", snmp},           {"switches", switches}};
+        {"addresses", addresses},   {"zabbix", zabbix},       {"prometheus", prometheus},
+        {"checkmk", checkmk},       {"opmanager", opmanager}, {"graph", graph},
+        {"outage", outage},         {"notes", notes},         {"settings", settings},
+        {"elastic", elastic},       {"aisoc", aisoc},         {"desk", desk},
+        {"workflow", workflow},     {"logs", logs},           {"attacks", attacks},
+        {"automation", automation}, {"receiver", receiver},   {"snmp", snmp},
+        {"switches", switches}};
     const std::string name = argc == 2 ? argv[1] : "";
     try {
         cases.at(name)();

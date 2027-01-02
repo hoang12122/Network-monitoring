@@ -166,6 +166,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 
 - `Enter` rồi `M`: tra cứu MAC thiết bị cùng Layer 2 qua ARP/Neighbor.
 - **Trợ lý công cụ bảo mật** cho Kali và các bản Linux khác: xem [docs/TOOL_ASSISTANT_VI.md](docs/TOOL_ASSISTANT_VI.md).
+- **Kiến trúc và quy trình chung: thu thập, phát hiện, đánh giá, điều tra, trợ lý**: xem [docs/SYSTEM_DESIGN_VI.md](docs/SYSTEM_DESIGN_VI.md).
 - **Liên kết với Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic và OASM, kèm SIEM nhỏ**: xem [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md).
 - **Dùng với thiết bị thật** (quét Wi-Fi, bắt gói trong lab, sơ đồ dây vật lý): xem [docs/FIELD_GUIDE_VI.md](docs/FIELD_GUIDE_VI.md), bắt đầu bằng `eye_horus --field check`.
 - `W`: thông số Wi-Fi của máy local. `F`: mở màn hình RF Diagnostics (Hardware / Wi-Fi).
@@ -307,6 +308,8 @@ It uses [FTXUI](https://github.com/ArthurSonzogni/FTXUI) (fetched by CMake), nat
 Pick a file from the [releases page](https://github.com/hoang12122/Network-monitoring/releases); nothing else has to be installed. Windows: the `-setup.exe` installer, or the `.zip` and its `eye-horus.cmd`. Linux: `.deb` or `.rpm`, then `eye-horus`; or the `.tar.gz`, then `./eye-horus.sh`.
 
 A graphical interface opens in a window of its own (or in the browser with `--browser`). It can be shown to invited people online through a Cloudflare Tunnel, view only. Details: [docs/GUI_VI.md](docs/GUI_VI.md) (Vietnamese).
+
+Everything goes through one workflow: collect, detect, assess, respond, advise. Alerts of all sources about one device become one case, judged by fixed evidence rules. Design: [docs/SYSTEM_DESIGN_VI.md](docs/SYSTEM_DESIGN_VI.md) (Vietnamese).
 
 It reads Zabbix, Prometheus, Checkmk, OpManager, Wazuh and Elastic Security and joins them with its own data and OASM into one asset inventory ranked by risk. It also has a small SIEM for syslog, and can export its own metrics to Prometheus. Details: [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md) (Vietnamese).
 

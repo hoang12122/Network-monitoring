@@ -38,6 +38,7 @@ main:focus { outline: none; }
 .brand[data-state="warn"] .iris { fill: var(--warn); }
 .brand[data-state="bad"] .iris { fill: var(--bad); }
 .nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; color: var(--ink2); text-decoration: none; white-space: nowrap; }
+.group { padding: 12px 10px 4px; font-size: 12px; color: var(--ink2); }
 .nav svg { width: 18px; height: 18px; flex: none; }
 .nav:hover { color: var(--ink); background: var(--raised); }
 .nav[aria-current] { color: var(--ink); background: var(--raised); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
@@ -205,6 +206,7 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
   #side { position: static; width: auto; height: auto; flex-flow: row wrap; align-items: center; gap: 6px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
   .brand { padding: 0; }
   #side nav { order: 1; flex: 0 0 100%; display: flex; gap: 2px; overflow-x: auto; }
+  .group { display: none; }
   .nav[aria-current] { box-shadow: inset 0 -3px var(--accent); }
   .side-end { margin: 0 0 0 auto; padding: 0; } .side-end, .side-end .row { display: flex; }
   .side-end button { padding: 5px 9px; font-size: 13px; }
@@ -222,3 +224,15 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 .incident .head .acts { margin-left: auto; display: flex; gap: 8px; }
 .feeds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .incident p { margin: 4px 0 0; }
+.stages { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.stages .panel { margin: 0; }
+.stages .stage { display: flex; gap: 8px; align-items: baseline; }
+.stages ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.stages ul .state { margin-right: 6px; }
+.history { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.history li { display: grid; grid-template-columns: 120px 90px 1fr; gap: 10px; align-items: baseline; }
+.steps .over { opacity: .6; }
+.steps .actions { margin-top: 6px; }
+.pre { white-space: pre-wrap; }
+@media (max-width: 720px) { .segments { max-width: 100%; overflow-x: auto; } }
+@media (max-width: 720px) { .history li { grid-template-columns: 1fr; gap: 0; } }

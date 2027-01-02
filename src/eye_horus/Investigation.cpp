@@ -138,6 +138,8 @@ std::vector<InvestigationCase> Investigation::cases() const {
     std::set<std::string> subjects;
     for (const auto& alert : context_.alerts)
         subjects.insert(alert.address);
+    for (const auto& sign : context_.signs)
+        subjects.insert(sign.address);
     for (const auto& service : context_.services)
         if (ToolAdvisor::adviceFor(service.port).risky)
             subjects.insert(service.address);
@@ -205,6 +207,11 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         reason("Cảnh báo từ " + alert.time + ": " + alert.message,
                "Alert since " + alert.time + ": " + alert.message, Severity::Medium);
     }
+    for (const auto& sign : context_.signs)
+        if (sign.address == subject) {
+            security = true;
+            reason(sign.textVi, sign.textEn, sign.severity);
+        }
     std::vector<std::uint16_t> ports;
     for (const auto& service : context_.services) {
         if (service.address != subject)

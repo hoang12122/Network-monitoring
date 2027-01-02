@@ -24,8 +24,11 @@ public:
     std::string textVi;           // empty: the same in Vietnamese
     std::string detail, detailVi; // what an analyst or an AI on the other side added
     Severity severity = Severity::Medium;
-    std::uint64_t since = 0; // UTC seconds, 0: not known
-    bool breach = false;     // somebody may already be inside
+    std::uint64_t since = 0;             // UTC seconds, 0: not known
+    bool breach = false;                 // somebody may already be inside
+    bool outgoing = false;               // the attack comes from this device
+    bool confirmed = false;              // another system already judged it a real attack
+    std::vector<std::string> techniques; // MITRE ATT&CK, such as T1110
 };
 class HubReading {
 public:

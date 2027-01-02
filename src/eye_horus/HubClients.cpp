@@ -865,7 +865,8 @@ std::vector<HubProblem> HubClients::aisocProblems(const std::vector<std::string>
                      "Case " + found->second.name + " (" + found->second.status + ")");
             }
             const auto verdict = plain(item, "disposition");
-            if (verdict == "true_positive")
+            problem.confirmed = verdict == "true_positive";
+            if (problem.confirmed)
                 note("AiSOC kết luận: tấn công thật", "AiSOC verdict: a real attack");
             else if (verdict == "false_positive" || verdict == "benign" ||
                      verdict == "benign_true_positive" || verdict == "duplicate") {
@@ -876,8 +877,10 @@ std::vector<HubProblem> HubClients::aisocProblems(const std::vector<std::string>
             }
             std::string techniques;
             if (const auto* all = item.field("mitre_techniques"))
-                for (std::size_t i = 0; i < all->items.size() && i < 5; ++i)
-                    techniques += (i == 0 ? "" : ", ") + all->items[i].text;
+                for (std::size_t i = 0; i < all->items.size() && i < 5; ++i) {
+                    problem.techniques.push_back(shortText(all->items[i].text));
+                    techniques += (i == 0 ? "" : ", ") + problem.techniques.back();
+                }
             if (!techniques.empty())
                 note("MITRE ATT&CK: " + techniques, "MITRE ATT&CK: " + techniques);
             if (const auto summary = plain(item, "ai_summary"); !summary.empty())

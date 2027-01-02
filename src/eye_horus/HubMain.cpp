@@ -17,6 +17,8 @@ void help() {
            "  --hub map [data]       Sơ đồ tự dựng, dạng cây / the map as a tree\n"
            "  --hub csv [data]       Danh mục tài sản dạng CSV / asset inventory as CSV\n"
            "  --hub events [data]    Cuộc tấn công đang mở trong nhật ký bảo mật / open attacks\n"
+           "  --hub next [data]      Việc cần làm tiếp cho từng máy / what to do next\n"
+           "  --hub cases [data]     Vụ việc đang mở, kèm bằng chứng / open cases with evidence\n"
            "  --hub metrics [data]   Số liệu cho Prometheus, một lần / metrics, once\n"
            "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
            "  Zabbix, Checkmk, AiSOC và các hệ khác chỉ được đọc.\n"
@@ -81,6 +83,26 @@ void assets(const AssetGraph& graph, bool vi) {
             std::cout << "     - " << (vi ? reason.vi : reason.en) << '\n';
     }
 }
+void next(const Workflow& flow, bool vi) {
+    for (const auto& task : flow.tasks())
+        std::cout << '[' << Workflow::stageName(task.stage, vi) << "] " << task.name
+                  << (task.address.empty() || task.address == task.name ? ""
+                                                                        : " (" + task.address + ")")
+                  << ": " << (vi ? task.vi : task.en) << '\n';
+    if (flow.tasks().empty())
+        std::cout << (vi ? "Không có việc nào cần làm.\n" : "Nothing to do.\n");
+}
+void cases(MonitorHub& hub, bool vi) {
+    bool any = false;
+    for (const auto& item : hub.desk().cases())
+        if (item.open()) {
+            any = true;
+            std::cout << SocDesk::report(item, vi) << '\n';
+        }
+    if (!any)
+        std::cout << (vi ? "Không có vụ nào đang mở. Vụ việc được lập khi giao diện đang chạy.\n"
+                         : "No open case. Cases are made while the graphical interface runs.\n");
+}
 void branch(const AssetGraph& graph, const std::string& id, std::size_t depth) {
     for (const auto& asset : graph.assets())
         if (asset.id == id)
@@ -104,8 +126,9 @@ int eyeHorusHubMain(int argc, char** argv) {
         help();
         return 0;
     }
-    if (args.size() > 2 || (mode != "systems" && mode != "assets" && mode != "map" &&
-                            mode != "csv" && mode != "metrics" && mode != "events")) {
+    if (args.size() > 2 ||
+        (mode != "systems" && mode != "assets" && mode != "map" && mode != "csv" &&
+         mode != "metrics" && mode != "events" && mode != "next" && mode != "cases")) {
         help();
         return 2;
     }
@@ -116,6 +139,10 @@ int eyeHorusHubMain(int argc, char** argv) {
         events(hub, vi);
         return 0;
     }
+    if (mode == "cases") {
+        cases(hub, vi);
+        return 0;
+    }
     hub.refresh();
     for (const auto& reading : hub.readings())
         if (!reading.error.empty() && mode != "systems")
@@ -124,6 +151,8 @@ int eyeHorusHubMain(int argc, char** argv) {
         systems(hub, vi);
     else if (mode == "assets")
         assets(hub.graph(), vi);
+    else if (mode == "next")
+        next(hub.flow(hub.graph()), vi);
     else if (mode == "map")
         branch(hub.graph(), "127.0.0.1", 0);
     else if (mode == "csv")

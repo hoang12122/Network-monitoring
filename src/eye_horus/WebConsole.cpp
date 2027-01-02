@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -330,7 +331,7 @@ void WebConsole::registerReads() {
             oasm = oasm_;
         }
         LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
-        const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
+        const Investigation work(advisor, evidence(), ThisComputer::look(), std::move(oasm));
         const IncidentReport dossier(work.trace(target));
         json.field("subject", dossier.subject());
         json.field("markdownVi", dossier.markdown(true));
@@ -347,6 +348,12 @@ void WebConsole::registerReads() {
         json.close(']');
     };
     reads_["siem"] = [this](const HttpRequest&, Json& json) { hub_.writeSiem(json); };
+    reads_["flow"] = [this](const HttpRequest&, Json& json) { hub_.writeFlow(json, weaknesses()); };
+    reads_["soc"] = [this](const HttpRequest&, Json& json) { hub_.writeCases(json, weaknesses()); };
+    reads_["soc/report"] = [this](const HttpRequest& r, Json& json) {
+        const auto item = hub_.desk().find(r.value("id"));
+        json.field("vi", SocDesk::report(item, true)).field("en", SocDesk::report(item, false));
+    };
     reads_["hub"] = [this](const HttpRequest&, Json& json) { hub_.write(json, weaknesses()); };
     reads_["capture"] = [this](const HttpRequest& r, Json& json) { writeCaptures(r, json); };
     reads_["history"] = [this](const HttpRequest& r, Json& json) {
@@ -573,6 +580,11 @@ AdvisorContext WebConsole::observed() const {
     const auto snapshot = controller_.getSnapshot();
     return advisorContext(snapshot.getRecentProbes(), snapshot.getAlerts());
 }
+AdvisorContext WebConsole::evidence() const {
+    auto context = observed();
+    context.signs = hub_.signs(weaknesses());
+    return context;
+}
 void WebConsole::readOasm(Json& json) {
     auto result = OasmClient::fetch();
     json.field("count", result.findings.size()).field("complete", result.complete);
@@ -663,7 +675,7 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     }
     // Findings from a local scan (eye_horus --asm scan) stored on disk.
     LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
-    const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
+    const Investigation work(advisor, evidence(), ThisComputer::look(), std::move(oasm));
     if (request.values.count("trace")) {
         json.key("case");
         writeCase(json, advisor, work.trace(request.value("trace")));
@@ -887,6 +899,30 @@ void WebConsole::registerActions() {
     };
     actions_["hub/disconnect"] = [this, ok](const HttpRequest& r, Json& json) {
         hub_.disconnect(r.value("system"));
+        ok(json, true);
+    };
+    const auto seconds = [] { return static_cast<std::uint64_t>(std::time(nullptr)); };
+    actions_["soc/move"] = [this, ok, seconds](const HttpRequest& r, Json& json) {
+        hub_.desk().move(r.value("id"), r.value("status"), r.value("reason"), seconds());
+        hub_.desk().save();
+        ok(json, true);
+    };
+    actions_["soc/step"] = [this, ok, seconds](const HttpRequest& r, Json& json) {
+        hub_.desk().step(r.value("id"), r.value("vi"), r.value("en"), r.value("state"), seconds());
+        hub_.desk().save();
+        ok(json, true);
+    };
+    actions_["soc/note"] = [this, ok, seconds](const HttpRequest& r, Json& json) {
+        hub_.desk().comment(r.value("id"), r.value("text"), seconds());
+        hub_.desk().save();
+        ok(json, true);
+    };
+    actions_["soc/ai"] = [this, ok, seconds](const HttpRequest& r, Json& json) {
+        const auto item = hub_.desk().find(r.value("id"));
+        const auto text =
+            netops::AiAssistant::ask(SocDesk::question(item, r.value("lang") != "en"), "");
+        hub_.desk().opinion(item.id, text, seconds());
+        hub_.desk().save();
         ok(json, true);
     };
     actions_["hub/aisoc/preview"] = [this](const HttpRequest& r, Json& json) {
