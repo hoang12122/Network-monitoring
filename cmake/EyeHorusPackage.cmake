@@ -38,20 +38,22 @@ if(TARGET netmonitor_core)
         VERBATIM)
     add_library(eye_horus_web STATIC
         src/eye_horus/HttpServer.cpp src/eye_horus/TrafficRecorder.cpp
-        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp src/eye_horus/WebEvidence.cpp
+        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp src/eye_horus/WebEvidence.cpp src/eye_horus/WebRansom.cpp
         src/eye_horus/LocalPrograms.cpp src/eye_horus/OnlineShare.cpp
         src/eye_horus/HubClients.cpp src/eye_horus/AssetGraph.cpp src/eye_horus/MonitorHub.cpp
         src/eye_horus/SecurityEvents.cpp src/eye_horus/OutboundLog.cpp src/eye_horus/SiemCenter.cpp
         src/eye_horus/Baseline.cpp
         src/eye_horus/SocDesk.cpp src/eye_horus/Workflow.cpp
+        src/eye_horus/RansomSigns.cpp src/eye_horus/RansomTrace.cpp src/eye_horus/RansomPlan.cpp src/eye_horus/ShareReader.cpp
         src/eye_horus/SnmpWatch.cpp ${_eye_horus_web})
     target_link_libraries(eye_horus_web PUBLIC netmonitor_core eye_horus_layer2)
     if(WIN32)
         target_compile_definitions(eye_horus_web PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
-        target_link_libraries(eye_horus_web PRIVATE ws2_32 shell32)
+        target_link_libraries(eye_horus_web PRIVATE ws2_32 shell32 netapi32 advapi32)
     endif()
     netmon_apply_warnings(eye_horus_web)
-    target_sources(eye_horus PRIVATE src/eye_horus/WebMain.cpp src/eye_horus/HubMain.cpp)
+    target_sources(eye_horus PRIVATE src/eye_horus/WebMain.cpp src/eye_horus/HubMain.cpp
+                                      src/eye_horus/RansomMain.cpp)
     target_link_libraries(eye_horus PRIVATE eye_horus_web)
 endif()
 if(TARGET netmonitor)
@@ -121,7 +123,7 @@ if(TARGET netmonitor AND NETMON_BUILD_TESTS)
     add_test(NAME unified_dashboard_version COMMAND eye_horus --dashboard --version)
     set_tests_properties(unified_dashboard_version PROPERTIES PASS_REGULAR_EXPRESSION "Eye Horus" TIMEOUT 10)
 endif()
-foreach(_doc LICENSE README.md docs/GUI_VI.md docs/INTEGRATIONS_VI.md docs/BASELINE_VI.md docs/SYSTEM_DESIGN_VI.md docs/FIELD_GUIDE_VI.md docs/TOOL_ASSISTANT_VI.md docs/AUTHORIZATION_VI.md docs/EVIDENCE_VI.md docs/EYE_HORUS_RC8.md docs/EYE_HORUS_RC9.md docs/EYE_HORUS_RC10.md docs/EYE_HORUS_RC11.md docs/EYE_HORUS_RC12.md docs/EYE_HORUS_RC13.md docs/EYE_HORUS_RC14.md docs/ACCEPTANCE_RC14.md tests/eye_horus/replay.tsv tests/eye_horus/replay_continue.tsv tests/eye_horus/mac_evidence.tsv tests/eye_horus/mac_sample.pcap)
+foreach(_doc LICENSE README.md docs/GUI_VI.md docs/INTEGRATIONS_VI.md docs/BASELINE_VI.md docs/SYSTEM_DESIGN_VI.md docs/FIELD_GUIDE_VI.md docs/TOOL_ASSISTANT_VI.md docs/AUTHORIZATION_VI.md docs/EVIDENCE_VI.md docs/RANSOMWARE_VI.md docs/EYE_HORUS_RC8.md docs/EYE_HORUS_RC9.md docs/EYE_HORUS_RC10.md docs/EYE_HORUS_RC11.md docs/EYE_HORUS_RC12.md docs/EYE_HORUS_RC13.md docs/EYE_HORUS_RC14.md docs/ACCEPTANCE_RC14.md tests/eye_horus/replay.tsv tests/eye_horus/replay_continue.tsv tests/eye_horus/mac_evidence.tsv tests/eye_horus/mac_sample.pcap)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_doc}")
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/${_doc}" DESTINATION ${CMAKE_INSTALL_DOCDIR})
     endif()
@@ -231,10 +233,19 @@ if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_executable(eye_horus_web_checks tests/eye_horus/WebCases.cpp)
     target_link_libraries(eye_horus_web_checks PRIVATE eye_horus_web)
     netmon_apply_warnings(eye_horus_web_checks)
-    foreach(case json requests access devices traffic journal capture server share child asm scope zerotrust evidence)
+    foreach(case json requests access devices traffic journal capture server share child asm scope zerotrust evidence ransom)
         add_test(NAME web_${case} COMMAND eye_horus_web_checks ${case})
         set_tests_properties(web_${case} PROPERTIES TIMEOUT 30)
     endforeach()
+    add_executable(eye_horus_ransom_checks tests/eye_horus/RansomCases.cpp)
+    target_link_libraries(eye_horus_ransom_checks PRIVATE eye_horus_web)
+    netmon_apply_warnings(eye_horus_ransom_checks)
+    foreach(case signs listing targets hosts folder store logs spare plan)
+        add_test(NAME ransom_${case} COMMAND eye_horus_ransom_checks ${case})
+        set_tests_properties(ransom_${case} PROPERTIES TIMEOUT 30)
+    endforeach()
+    add_test(NAME ransom_guide COMMAND eye_horus --ransom guide --en)
+    set_tests_properties(ransom_guide PROPERTIES PASS_REGULAR_EXPRESSION "Do not pay" TIMEOUT 15)
     add_executable(eye_horus_hub_checks tests/eye_horus/HubCases.cpp)
     target_link_libraries(eye_horus_hub_checks PRIVATE eye_horus_web)
     netmon_apply_warnings(eye_horus_hub_checks)

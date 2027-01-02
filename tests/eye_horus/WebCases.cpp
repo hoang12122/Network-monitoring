@@ -439,6 +439,43 @@ void zerotrustCase() {
                 has(answer.body, "\"pathsEn\""),
             "zero trust read carries score, findings and paths");
 }
+void ransomCase() {
+    Fixture f;
+    const auto read = [&] { return f.console.handle(Fixture::request("GET", "/api/ransom")).body; };
+    require(has(read(), "\"running\":false") && has(read(), "\"hosts\":[]"), "empty at first");
+    f.post("/api/ransom/mark", "address=192.168.1.66&note=server");
+    require(has(read(), "\"verdict\":\"hit\"") && has(read(), "192.168.1.66"), "marked");
+    const auto hub = f.console.handle(Fixture::request("GET", "/api/hub")).body;
+    require(has(hub, "\"ransom\":\"hit\""), "known to the map");
+    bool refused = false;
+    try {
+        f.post("/api/ransom/scan", "targets=8.8.8.8");
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    require(refused && has(read(), "\"total\":0"), "private addresses only");
+    require(f.console.guestView(Fixture::request("GET", "/api/ransom")).status == 403,
+            "not for online viewers");
+    f.post("/api/ransom/step", "address=192.168.1.66&step=offline&done=1");
+    const auto plan = f.console.handle(Fixture::request("GET", "/api/ransom/plan")).body;
+    require(has(plan, "\"phase\":\"isolate\"") && has(plan, "\"done\":false"), "the response");
+    require(has(read(), "\"plans\":[\"192.168.1.66\"]"), "kept for the computer");
+    require(f.console.guestView(Fixture::request("GET", "/api/ransom/plan")).status == 403,
+            "not for online viewers either");
+    auto name = Fixture::request("GET", "/api/ransom/identify");
+    name.values["name"] = ".lockbit";
+    require(has(f.console.handle(name).body, "LockBit"), "recognised by extension");
+    name.values["name"] = "/etc/passwd";
+    bool opened = true;
+    try {
+        opened = f.console.handle(name).status == 200;
+    } catch (const std::invalid_argument&) {
+        opened = false;
+    }
+    require(!opened, "a name, never a path");
+    f.post("/api/ransom/clear", "address=192.168.1.66");
+    require(has(read(), "\"hosts\":[]"), "cleared");
+}
 void evidenceCase() {
     Fixture f;
     const auto made = f.post("/api/evidence/create", "address=192.168.1.66&person=Lan");
@@ -501,6 +538,8 @@ int main(int argc, char** argv) {
             zerotrustCase();
         else if (name == "evidence")
             evidenceCase();
+        else if (name == "ransom")
+            ransomCase();
         else if (name == "child")
             child();
         else

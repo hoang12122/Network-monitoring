@@ -117,10 +117,11 @@ WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std:
       key_(std::move(key)),
       share_(controller.getDataDir(),
              [this](const HttpRequest& request) { return guestView(request); }),
-      hub_(controller) {
+      hub_(controller), ransom_(controller.getDataDir()) {
     registerReads();
     registerActions();
     registerEvidence();
+    registerRansom();
     controller_.setOnStateChanged([this] {
         ++revision_;
         changed_ = true;
