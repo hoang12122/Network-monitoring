@@ -16,9 +16,14 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <array>
+#include <unistd.h>
+#endif
 #ifdef EYE_HORUS_EMBEDDED_OPS
 int eyeHorusOperationsMain(int argc, char** argv);
 int eyeHorusAdvisorMain(int argc, char** argv);
+int eyeHorusAsmMain(int argc, char** argv);
 int eyeHorusWebMain(int argc, char** argv);
 #endif
 #ifdef EYE_HORUS_EMBEDDED_DASHBOARD
@@ -118,6 +123,60 @@ int localWifi() {
     }
     return 0;
 }
+#ifndef _WIN32
+// Find the bundled oasm.sh. Eye Horus never runs a security scanner; this
+// helper only hands Docker/Git infrastructure work to the script, which
+// clones and operates a local OASM on a machine the user controls.
+std::string locateOasmScript(const char* argv0) {
+    // An explicit override is authoritative: if it is set we use it, and if it
+    // is unreadable we report not-found rather than silently pick another path.
+    if (const char* env = std::getenv("EYE_HORUS_OASM_SCRIPT"); env && *env)
+        return ::access(env, R_OK) == 0 ? std::string(env) : std::string();
+    std::string exe;
+    std::array<char, 4096> buf{};
+    const auto n = ::readlink("/proc/self/exe", buf.data(), buf.size() - 1);
+    if (n > 0)
+        exe.assign(buf.data(), static_cast<std::size_t>(n));
+    else if (argv0)
+        exe = argv0;
+    std::string dir = ".";
+    if (const auto slash = exe.find_last_of('/'); slash != std::string::npos)
+        dir = exe.substr(0, slash);
+    std::vector<std::string> candidates{
+        dir + "/oasm.sh",
+        dir + "/scripts/oasm/oasm.sh",
+        dir + "/../share/eye-horus/oasm.sh",
+        dir + "/../scripts/oasm/oasm.sh",
+        dir + "/../../scripts/oasm/oasm.sh",
+        "/usr/share/eye-horus/oasm.sh",
+        "/usr/local/share/eye-horus/oasm.sh",
+    };
+    for (const auto& path : candidates)
+        if (::access(path.c_str(), R_OK) == 0)
+            return path;
+    return {};
+}
+
+int runOasmScript(int argc, char** argv) {
+    const std::string script = locateOasmScript(argv[0]);
+    if (script.empty()) {
+        std::cerr << "Không tìm thấy oasm.sh. Đặt biến EYE_HORUS_OASM_SCRIPT tới đường dẫn "
+                     "scripts/oasm/oasm.sh, hoặc chạy trực tiếp script đó.\n"
+                     "oasm.sh not found. Set EYE_HORUS_OASM_SCRIPT to scripts/oasm/oasm.sh, or "
+                     "run that script directly.\n";
+        return 3;
+    }
+    std::vector<char*> args;
+    args.push_back(const_cast<char*>("bash"));
+    args.push_back(const_cast<char*>(script.c_str()));
+    for (int i = 2; i < argc; ++i)
+        args.push_back(argv[i]);
+    args.push_back(nullptr);
+    ::execvp("bash", args.data());
+    std::cerr << "Eye Horus: cannot run bash for oasm.sh\n";
+    return 1;
+}
+#endif
 } // namespace
 int main(int argc, char** argv) {
     try {
@@ -135,9 +194,20 @@ int main(int argc, char** argv) {
             return runEmbedded(eyeHorusAdminMain);
         if (argc >= 2 && std::string(argv[1]) == "--field")
             return runEmbedded(eyeHorusFieldMain);
+        if (argc >= 2 && std::string(argv[1]) == "--oasm") {
+#ifndef _WIN32
+            return runOasmScript(argc, argv);
+#else
+            std::cerr << "--oasm khởi chạy OASM (Docker) chỉ hỗ trợ trên Linux/Kali.\n"
+                         "--oasm (Docker-based OASM bring-up) runs on Linux/Kali only.\n";
+            return 3;
+#endif
+        }
 #ifdef EYE_HORUS_EMBEDDED_OPS
         if (argc >= 2 && std::string(argv[1]) == "--advisor")
             return runEmbedded(eyeHorusAdvisorMain);
+        if (argc >= 2 && std::string(argv[1]) == "--asm")
+            return runEmbedded(eyeHorusAsmMain);
         if (argc >= 2 && std::string(argv[1]) == "--gui")
             return runEmbedded(eyeHorusWebMain);
 #endif
@@ -338,8 +408,13 @@ int main(int argc, char** argv) {
                      "remote listener. Demo is synthetic.\n  --check --help (offline diagnosis)\n  "
                      "--admin --help (synthetic management)\n  --field --help (Wi-Fi survey, lab "
                      "capture, physical link map)\n";
+#ifndef _WIN32
+        std::cout << "  --oasm up|status|key|down (clone and run a local OASM for real scans; "
+                     "Linux/Kali)\n";
+#endif
 #ifdef EYE_HORUS_EMBEDDED_OPS
         std::cout << "  --gui [--help] (graphical interface in the browser)\n";
+        std::cout << "  --asm --help (native attack-surface scanning with real scanners)\n";
         std::cout << "  --ops --help (Core operations)\n  --advisor --help (security tool "
                      "assistant)\n";
 #endif

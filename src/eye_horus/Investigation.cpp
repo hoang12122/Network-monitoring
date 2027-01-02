@@ -3,6 +3,7 @@
 #include "NetworkOperations.h"
 
 #include <algorithm>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -439,6 +440,37 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         "đã làm và mã băm của bằng chứng",
         "Check again with Eye Horus (key S) and watch for 24 hours; note the times, what you "
         "did and the hash of the evidence");
+
+    // --- Authorized testing: which tools and methods probe each weakness ---
+    // Only as advice, and only where traffic to the subject is already in scope: the user's own
+    // device, a local address, or an address they asked to trace. Commands keep their <host>
+    // placeholder, so nothing here is aimed at a real address and nothing is run.
+    if (security && (local || own || asked)) {
+        std::set<std::string> seen;
+        const auto attack = [&](const std::string& vi, const std::string& en,
+                                const std::string& tool, const std::string& command) {
+            if (vi.empty() || !seen.insert(command.empty() ? vi : command).second)
+                return;
+            out.attacks.push_back({vi, en, tool, command, tool.empty() || advisor_.has(tool)});
+        };
+        for (const auto port : ports) {
+            const auto& advice = ToolAdvisor::adviceFor(port);
+            if (advice.risky)
+                attack(advice.attackVi, advice.attackEn, advice.attackTool, advice.attackCommand);
+        }
+        for (const auto* finding : found)
+            if (!finding->cves.empty()) {
+                const auto& cve = finding->cves.front();
+                attack("Tra " + cve +
+                           " trong Metasploit và chạy action check để xác minh khả năng khai "
+                           "thác; chỉ chạy exploit trên hệ thống của bạn",
+                       "Look " + cve +
+                           " up in Metasploit and run the check action to verify it is "
+                           "exploitable; only run the exploit on your own system",
+                       "metasploit", "msfconsole -q -x 'search cve:" + cve + "; exit'");
+                break;
+            }
+    }
     return out;
 }
 } // namespace eyehorus

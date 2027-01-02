@@ -823,7 +823,10 @@ pages.advisor = root => {
       return h('details', opened ? { open: '' } : null, h('summary', h('b', known === item.subject ? item.subject : `${known} (${item.subject})`), ' ', h(`span.chip.${kind}`, mark(kind), level), ' ', h('span.soft.small', pickText(item, 'reasons')[0])),
         h('div.inside', h('ul.reasons', pickText(item, 'reasons').map(x => h('li', x))), h('ol.steps', groups.map(g => h('li', h('b', g.name), g.steps.map(s => h('div.step', h('span', pickText(s, 'text')), s.command ? copyLine(s.command) : null,
           s.undo ? [h('span.soft.small', t('Lệnh trên thay đổi máy này. Hoàn tác:', 'The command above changes this computer. Undo:')), copyLine(s.undo)] : null,
-          s.tool && !s.installed ? [h('span.soft.small', t(`${s.tool} chưa cài.`, `${s.tool} is not installed.`)), s.install ? copyLine(s.install) : null] : null)))))));
+          s.tool && !s.installed ? [h('span.soft.small', t(`${s.tool} chưa cài.`, `${s.tool} is not installed.`)), s.install ? copyLine(s.install) : null] : null))))),
+        (item.attacks && item.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
+          h('ul.reasons', item.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
+            a.tool && !a.installed ? [h('span.soft.small', t(`${a.tool} chưa cài.`, `${a.tool} is not installed.`)), a.install ? copyLine(a.install) : null] : null))))] : null));
     }
     const cases = h('div'), oasmNote = h('div');
     const paintCases = list => cases.replaceChildren(...(list.length ? list.map((x, i) => caseView(x, i === 0)) : [empty(t('Không có cảnh báo, cổng rủi ro hay phát hiện nào cần điều tra.', 'No alert, risky port or finding needs an investigation.'))]));

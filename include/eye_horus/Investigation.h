@@ -17,6 +17,15 @@ public:
     std::string undo;          // not empty: the command changes this computer
     bool installed = true;
 };
+// An offensive check to run only on a system the user is allowed to test. The command keeps
+// its <host>/<port> placeholders, so Eye Horus never aims it at a real address: the user fills
+// them in. Eye Horus runs none of these.
+class CaseAttack {
+public:
+    std::string methodVi, methodEn;
+    std::string tool, command; // tool may be empty: the method is a command of its own
+    bool installed = true;
+};
 class InvestigationCase {
 public:
     std::string subject; // an IPv4 address, or a host name that only OASM knows
@@ -24,7 +33,8 @@ public:
     std::vector<std::string> reasonsVi, reasonsEn;
     std::vector<CaseStep> steps;
     std::vector<std::uint16_t> riskyPorts;
-    bool weakness = false; // more than a lost or slow connection
+    std::vector<CaseAttack> attacks; // authorized testing; placeholders, never run
+    bool weakness = false;           // more than a lost or slow connection
 
     // For OASM: what was seen and how to fix it, without any command.
     OasmReport report(bool vi) const;

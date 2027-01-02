@@ -9,6 +9,7 @@
 #include "TcpPortMonitor.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/LocalAsm.h"
 #include "eye_horus/Topology.h"
 
 #include <algorithm>
@@ -582,6 +583,14 @@ void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const Investi
         json.field("installed", step.installed);
         json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
     }
+    json.close(']').key("attacks").open('[');
+    for (const auto& attack : item.attacks) {
+        const auto* tool = ToolAdvisor::find(attack.tool);
+        json.open('{').field("methodVi", attack.methodVi).field("methodEn", attack.methodEn);
+        json.field("tool", attack.tool).field("command", attack.command);
+        json.field("installed", attack.installed);
+        json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
+    }
     json.close(']').close('}');
 }
 void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
@@ -591,6 +600,8 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
         const std::lock_guard<std::mutex> lock(oasmMutex_);
         oasm = oasm_;
     }
+    // Findings from a local scan (eye_horus --asm scan) stored on disk.
+    LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
     const Investigation work(advisor, observed(), ThisComputer::look(), std::move(oasm));
     if (request.values.count("trace")) {
         json.key("case");
