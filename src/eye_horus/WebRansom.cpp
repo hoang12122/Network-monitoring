@@ -3,6 +3,7 @@
 #include "eye_horus/EvidencePackage.h"
 #include "eye_horus/RansomPlan.h"
 #include "eye_horus/RansomTrace.h"
+#include "eye_horus/RemoteHelp.h"
 #include "eye_horus/WebConsole.h"
 
 #include <ctime>
@@ -65,6 +66,26 @@ void WebConsole::registerRansom() {
         for (const auto& item : found.advice)
             json.open('{').field("vi", item.vi).field("en", item.en).close('}');
         json.close(']');
+    };
+    reads_["ransom/remote"] = [this](const HttpRequest&, Json& json) {
+        const auto now = remote_.progress();
+        json.field("running", now.running).field("done", now.done).field("error", now.error);
+        json.field("action", now.action).field("address", now.address);
+        json.field("login", ShareReader::takesLogin()).field("tool", RemoteWindows::available());
+        json.key("lines").open('[');
+        for (const auto& line : now.lines)
+            json.open('{').field("vi", line.vi).field("en", line.en).close('}');
+        json.close(']');
+    };
+    actions_["ransom/remote"] = [this](const HttpRequest& r, Json& json) {
+        RemoteHelp::Order order;
+        order.action = r.value("action");
+        order.address = r.value("address");
+        order.allow = r.value("allow");
+        order.login = {r.value("user"), r.value("password")};
+        order.person = EvidencePackage::defaultPerson();
+        remote_.start(std::move(order));
+        json.field("ok", true);
     };
     actions_["ransom/step"] = [this](const HttpRequest& r, Json& json) {
         const RansomPlan plan(controller_.getDataDir());

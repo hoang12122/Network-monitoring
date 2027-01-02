@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Remote help for an infected Windows computer (`Ransomware` page, `eye_horus --ransom isolate|collect|release`), for when nobody can go there: its firewall lets only the chosen computers through, connections, processes, registry and logs are taken and sealed, and the old firewall can be put back. Each action is started by a person for one computer, needs an administrator account and is written to the audit log.
 - Acceptance kit for real equipment (`scripts/accept/accept.py`, `docs/ACCEPTANCE_VI.md`): ten checks that let Eye Horus do one real thing each (Wi-Fi scan, capture, failed SSH logins on this computer, Suricata, cable, switch over SNMP, Wazuh, OpManager, 8 hours of running) and compare it with an independent program. It says whether this build may be called Stable and packs a redacted report. It never scans or attacks another device.
 - `eye_horus --field doctor`: what this computer and this build lack for each feature, with the command that fixes it.
 - Ransomware response (`Ransomware` page, `eye_horus --ransom plan|done|seal|identify`): isolate, collect evidence from memory to disk, identify the family, then respond. It shows commands for a person to run, records who did what, and seals collected files in an evidence package. Computers marked as infected are not contacted by a trace. The Windows commands were not tried on a real computer.
