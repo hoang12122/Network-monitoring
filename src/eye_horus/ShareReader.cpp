@@ -15,7 +15,6 @@
 namespace eyehorus {
 namespace {
 constexpr std::size_t kShares = 64;
-constexpr std::size_t kDeepest = 40;
 
 bool has(const std::string& text, const char* part) {
     return text.find(part) != std::string::npos;
@@ -25,6 +24,8 @@ bool skipped(const std::string& share) {
     return share == "IPC$" || share == "ADMIN$" || share == "print$" || share == "PRINT$";
 }
 #if defined(_WIN32)
+constexpr std::size_t kDeepest = 40;
+
 std::wstring wide(const std::string& text) {
     const auto size =
         MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
