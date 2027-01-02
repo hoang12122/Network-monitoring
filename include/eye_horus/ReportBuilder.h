@@ -1,9 +1,11 @@
 #pragma once
 #include "AppController.h"
+#include "eye_horus/CaptureJob.h"
 #include "eye_horus/MonitorHub.h"
 #include "eye_horus/Report.h"
 #include "eye_horus/TrafficRecorder.h"
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace eyehorus {
@@ -28,6 +30,10 @@ public:
     // weaknesses: read from OASM; the local scans are added here.
     ReportBuilder(AppController& controller, MonitorHub& hub, const TrafficRecorder& traffic,
                   OasmResult weaknesses = {});
+    // The newest capture of the interface. Without one the newest saved file is read.
+    void setCapture(CaptureJob::Result captured) {
+        captured_ = std::move(captured);
+    }
 
     static const std::vector<ReportModule>& modules(); // in reading order
     // Throws std::invalid_argument for an unknown module, target or number of days.
@@ -38,6 +44,8 @@ private:
     ReportSection devices() const;
     ReportSection alerts() const;
     ReportSection traffic() const;
+    ReportSection capture(); // ReportRecords.cpp
+    ReportSection audit() const;
     ReportSection wifi() const;
     ReportSection map() const;
     ReportSection linked() const;
@@ -57,6 +65,7 @@ private:
     MonitorHub& hub_;
     const TrafficRecorder& traffic_;
     OasmResult weaknesses_;
+    CaptureJob::Result captured_;
     AppSnapshot snapshot_;
     AssetGraph graph_;
     std::uint64_t now_ = 0;

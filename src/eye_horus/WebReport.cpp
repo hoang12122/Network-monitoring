@@ -37,7 +37,9 @@ HttpResponse WebConsole::report(const HttpRequest& request) {
     const std::lock_guard<std::mutex> lock(reportMutex_); // one browser at a time for a PDF
     const auto known = weaknesses();
     hub_.desk().update(hub_.graph(known).assets(), static_cast<std::uint64_t>(std::time(nullptr)));
-    const auto made = ReportBuilder(controller_, hub_, traffic_, known).build(order);
+    ReportBuilder builder(controller_, hub_, traffic_, known);
+    builder.setCapture(capture_.result());
+    const auto made = builder.build(order);
     HttpResponse response;
     if (format == "json") {
         response.body = made.json();

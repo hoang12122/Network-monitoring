@@ -8,6 +8,8 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace eyehorus {
 // One capture at a time in the background, counted while it runs. Addresses are kept
@@ -40,10 +42,10 @@ public:
     void count(const unsigned char* bytes, std::size_t captured, std::size_t wire, int linkType,
                std::uint64_t unixMicros);
 
+    static constexpr std::size_t kTop = 12;   // rows of the "who talks most" tables
     static constexpr std::size_t kGroups = 6; // TCP, UDP, ICMP, ARP, IPv6, other
     static constexpr std::size_t kApps = static_cast<std::size_t>(netops::AppProtocol::Count);
 
-private:
     class Volume {
     public:
         std::uint64_t frames = 0, bytes = 0;
@@ -65,6 +67,18 @@ private:
         std::int64_t dropped = -1, links = -1;
         bool started = false;
     };
+    // A copy of the newest result, also while it still runs.
+    Result result() const;
+    // The result of a capture file made earlier.
+    static Result read(const std::string& path);
+    // The largest first.
+    static std::vector<std::pair<std::string, Volume>> top(const Volumes& volumes);
+    // The newest file in the captures folder; empty when there is none.
+    static std::string newestFile(const std::string& dataDir);
+    // "capture-1767225600.pcap": made here, never a path.
+    static bool validName(const std::string& name);
+
+private:
     void run(Request request, netops::CaptureInterface chosen);
     static void writeTop(Json& json, const std::string& name, const Volumes& volumes);
 

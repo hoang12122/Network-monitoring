@@ -345,7 +345,7 @@ const names = () => ({
 // --- Reports ----------------------------------------------------------------------
 
 // The report each page offers first; any other can be chosen in the dialog.
-const reportOf = { overview: 'all', flow: 'all', devices: 'devices', traffic: 'traffic', map: 'map', wifi: 'wifi', hub: 'hub', alerts: 'alerts', siem: 'siem', ransom: 'ransom', assess: 'assess', soc: 'soc', investigate: 'all' };
+const reportOf = { overview: 'all', flow: 'all', devices: 'devices', traffic: 'traffic', capture: 'capture', scope: 'audit', map: 'map', wifi: 'wifi', hub: 'hub', alerts: 'alerts', siem: 'siem', ransom: 'ransom', assess: 'assess', soc: 'soc', investigate: 'all' };
 const saveBlob = (name, blob) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 // target: an address for "incident", a case number for "case". notes: gives the dossier in Markdown.
 async function reportDialog(module, target, notes) {
@@ -357,11 +357,11 @@ async function reportDialog(module, target, notes) {
   const organisation = h('input', { maxlength: '120', value: store.get('report-organisation', ''), placeholder: t('Tên công ty, phòng ban', 'Company or department') });
   const person = h('input', { maxlength: '120', value: store.get('report-person', '') || info.person });
   const days = h('select', [1, 7, 30].map(n => h('option', { value: String(n) }, n === 1 ? t('24 giờ', '24 hours') : t(`${n} ngày`, `${n} days`))));
-  const period = h('label.field', t('Cảnh báo và lưu lượng trong', 'Alerts and traffic of the last'), days), explain = h('p.soft.small'), error = h('p.error', { role: 'alert' });
+  const period = h('label.field', t('Cảnh báo, lưu lượng, nhật ký trong', 'Alerts, traffic and log of the last'), days), explain = h('p.soft.small'), error = h('p.error', { role: 'alert' });
   const view = h('button', { type: 'button' }, t('Mở để xem', 'Open to read')), save = h('button.main', t('Lưu báo cáo', 'Save report'));
   const describe = () => {
     explain.textContent = { pdf: t('Để gửi và in.', 'To send and to print.'), html: t('Một file mở được bằng mọi trình duyệt.', 'One file that every browser opens.'), json: t('Đủ mọi dữ liệu, cho phần mềm khác đọc.', 'All the data, for other programs.'), csv: t('Mở bằng Excel: bảng dữ liệu của tính năng này, hoặc danh sách phát hiện.', 'For Excel: the data table of this feature, or the list of findings.'), md: t('Hồ sơ dạng văn bản và JSON, như các bản trước.', 'The dossier as text and JSON, as in earlier versions.') }[format];
-    period.hidden = Boolean(target) || !['all', 'alerts', 'traffic'].includes(what.value);
+    period.hidden = Boolean(target) || !['all', 'alerts', 'traffic', 'audit'].includes(what.value);
   };
   const values = kind => ({ module: target ? module : what.value, target: target || '', format: kind, lang, organisation: organisation.value.trim(), person: person.value.trim(), days: days.value });
   const keep = () => { store.set('report-format', format); store.set('report-organisation', organisation.value.trim()); if (person.value.trim() !== info.person) store.set('report-person', person.value.trim()); };
@@ -1782,7 +1782,7 @@ pages.scope = root => {
     log.replaceChildren(rows.length ? table([t('Lúc', 'When'), t('Ai', 'Who'), t('Việc', 'Action'), t('Mục tiêu', 'Target'), t('Kết quả', 'Result'), t('Chi tiết', 'Detail')], rows.map(x => [when(x.time), h('span', { title: x.host }, `${x.user}, ${sources[x.via] || x.via}`), x.action, x.target, h(`span.chip.${colors[x.state] || 'idle'}`, mark(colors[x.state] || 'idle'), x.result), say(x.detail)])) : empty(t('Chưa có dòng nào.', 'No entries yet.')));
   }
   const add = h('button.main', t('Thêm vào phạm vi', 'Add to the scope'));
-  root.append(h('div.head', h('h1', names().scope), h('a.button', { href: '/api/export?name=audit' }, t('Tải nhật ký CSV', 'Download log as CSV')), h('a.button', { href: '/api/export?name=audit-log' }, t('Tải bản gốc có hash', 'Download original with hashes'))),
+  root.append(h('div.head', h('h1', names().scope), h('a.button', { href: '/api/export?name=audit-log' }, t('Tải bản gốc có hash', 'Download original with hashes'))),
     panel(t('Phạm vi được phép quét', 'Authorised scope'), null, h('p.soft', t('Eye Horus chỉ quét, lập kế hoạch pentest và gợi ý tấn công cho các mục tiêu trong bảng này. Mọi thứ khác bị chặn và ghi lại. Chỉ khai báo máy của bạn hoặc máy mà chủ sở hữu cho phép bằng văn bản.', 'Eye Horus scans, plans pentests and suggests attacks only for the targets in this table. Everything else is blocked and logged. Declare only what is yours or what its owner allowed in writing.')), own,
       h('form.form', { onsubmit: e => { e.preventDefault(); doing(add, async () => { await act('scope/add', { target: target.value.trim(), note: note.value.trim() }); target.value = note.value = ''; await load(); }); } },
         h('label.field', t('IP, dải hoặc tên máy', 'Address, network or host name'), target), h('div.grow', h('label.field', t('Ai cho phép, văn bản nào', 'Who gave permission, which document'), note)), add)),

@@ -4,6 +4,7 @@
 #include "OperationsRuntime.h"
 #include "WifiTelemetry.h"
 #include "eye_horus/AdvisorReport.h"
+#include "eye_horus/AuditLog.h"
 #include "eye_horus/EvidencePackage.h"
 #include "eye_horus/IncidentReport.h"
 #include "eye_horus/Investigation.h"
@@ -145,8 +146,10 @@ const std::vector<ReportModule>& ReportBuilder::modules() {
         {"devices", {"Giám sát thiết bị", "Device monitoring"}},
         {"alerts", {"Cảnh báo giám sát", "Monitoring alerts"}},
         {"traffic", {"Lưu lượng mạng", "Network traffic"}},
+        {"capture", {"Bắt gói", "Packets"}},
         {"wifi", {"Wi-Fi", "Wi-Fi"}},
-        {"map", {"Sơ đồ mạng", "Network map"}}};
+        {"map", {"Sơ đồ mạng", "Network map"}},
+        {"audit", {"Phạm vi và nhật ký kiểm toán", "Scope and audit log"}}};
     return all;
 }
 std::string ReportBuilder::nameOf(const std::string& address) const {
@@ -188,9 +191,9 @@ Report ReportBuilder::build(const ReportOrder& order) {
         Proof::clean(order.person.empty() ? EvidencePackage::defaultPerson() : order.person, 120);
     report.computer = localHostEnd("", "").name;
     report.period = {"Trạng thái lúc lập", "The state at that time"};
-    if (whole || order.module == "traffic" || order.module == "alerts")
-        report.period = {"Trạng thái lúc lập; cảnh báo và lưu lượng trong " + period().vi,
-                         "The state at that time; alerts and traffic of " + period().en};
+    if (whole || order.module == "traffic" || order.module == "alerts" || order.module == "audit")
+        report.period = {"Trạng thái lúc lập; cảnh báo, lưu lượng và nhật ký trong " + period().vi,
+                         "The state at that time; alerts, traffic and log of " + period().en};
     if (whole) {
         report.title = {"Báo cáo an ninh và giám sát mạng", "Network security and monitoring"};
         for (const auto& one : all)
@@ -219,6 +222,8 @@ ReportSection ReportBuilder::section(const std::string& module) {
                         : module == "devices"   ? devices()
                         : module == "alerts"    ? alerts()
                         : module == "traffic"   ? traffic()
+                        : module == "capture"   ? capture()
+                        : module == "audit"     ? audit()
                         : module == "wifi"      ? wifi()
                                                 : map();
     out.id = module;
@@ -1356,6 +1361,14 @@ std::vector<ReportTable> ReportBuilder::appendix(const std::string& module) cons
             }
         add({"Lưu lượng từng phút của các card", "Traffic of the cards, minute by minute"}, minutes,
             latest);
+    }
+    if (module == "all" || module == "capture")
+        add({"Gói tin của lượt bắt gần nhất", "Packets of the newest capture"}, captured_.frames,
+            captured_.startedMs / 1000);
+    if (module == "all" || module == "audit") {
+        const auto entries = AuditLog(controller_.getDataDir()).entries();
+        add({"Nhật ký kiểm toán", "Audit log"}, entries.size(),
+            entries.empty() ? 0 : Proof::seconds(entries.back().time));
     }
     if (module == "wifi")
         add({"Mạng Wi-Fi hệ điều hành đã quét", "Wi-Fi networks scanned by the system"},

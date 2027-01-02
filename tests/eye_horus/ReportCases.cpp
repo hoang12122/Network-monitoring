@@ -1,14 +1,17 @@
 // Exported reports: what they say, that text from the network stays text, and every format.
 #include "JsonReader.h"
+#include "PcapWriter.h"
 #include "SimulationMonitor.h"
 #include "eye_horus/AuditLog.h"
 #include "eye_horus/LocalAsm.h"
 #include "eye_horus/RansomTrace.h"
 #include "eye_horus/ReportBuilder.h"
+#include "eye_horus/ScanScope.h"
 #include "eye_horus/WebConsole.h"
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -193,6 +196,52 @@ void ransom() {
     const auto incident = desk.build("incident", "192.168.7.40");
     require(has(incident.html(false), "What to do"), "the dossier is part of it");
 }
+void records() {
+    Desk desk;
+    require(!desk.build("capture").sections[0].known && !desk.build("audit").sections[0].known,
+            "no records yet");
+    // IPv4 TCP 192.168.7.10:50000 to 192.168.7.20:23.
+    std::vector<unsigned char> frame{
+        2, 0,  0, 0, 0,  1, 2, 0, 0,   0,   0,    2,  8,    0,    0x45, 0,  0,   40,
+        0, 0,  0, 0, 64, 6, 0, 0, 192, 168, 7,    10, 192,  168,  7,    20, 195, 80,
+        0, 23, 0, 0, 0,  1, 0, 0, 0,   0,   0x50, 2,  0xff, 0xff, 0,    0,  0,   0};
+    const auto folder = std::filesystem::path(desk.folder.text()) / "captures";
+    std::filesystem::create_directory(folder);
+    {
+        netops::PcapWriter writer((folder / "capture-1798800000.pcap").string());
+        for (std::uint64_t second = 0; second < 3; ++second)
+            require(writer.write(frame.data(), frame.size(), frame.size(), 1,
+                                 (1798800000U + second) * 1000000U),
+                    "write");
+        require(writer.finish(), "finish");
+    }
+    require(CaptureJob::newestFile(desk.folder.text()) == "capture-1798800000.pcap", "newest");
+    const auto captured = desk.build("capture");
+    const auto html = captured.html(true);
+    require(captured.sections[0].known && has(captured.summary.vi, "3 gói"), captured.summary.vi);
+    require(has(html, "Telnet không mã hóa") && has(html, "192.168.7.10 - 192.168.7.20 TCP 23") &&
+                has(html, "Kết luận là suy đoán"),
+            "a guess from the port, with its evidence");
+    require(has(captured.csv(false), "\"192.168.7.10 - 192.168.7.20 TCP 23\",\"3\""), "csv");
+
+    ScanScope::add(desk.folder.text(), "192.168.7.0/24", "my network");
+    bool refused = false;
+    try {
+        ScanScope::authorise(desk.folder.text(), "scan", "10.9.9.9");
+    } catch (const OutsideScope&) {
+        refused = true;
+    }
+    require(refused, "outside");
+    const auto log = desk.build("audit");
+    require(has(log.summary.vi, "1 bị chặn. Nhật ký nguyên vẹn."), log.summary.vi);
+    require(log.sections[0].findings.size() == 1 &&
+                log.sections[0].findings[0].device == "10.9.9.9" &&
+                has(log.html(false), "my network"),
+            "blocked attempt and scope");
+    std::ofstream(std::filesystem::path(desk.folder.text()) / "audit.jsonl", std::ios::trunc)
+        << "{}\n";
+    require(has(desk.build("audit").summary.en, "The log was changed."), "tampering shows");
+}
 void web() {
     Desk desk;
     desk.scanned();
@@ -255,6 +304,8 @@ int main(int argc, char** argv) {
             nothing();
         else if (name == "ransom")
             ransom();
+        else if (name == "records")
+            records();
         else if (name == "web")
             web();
         else

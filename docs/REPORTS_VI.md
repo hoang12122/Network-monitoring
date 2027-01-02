@@ -33,8 +33,10 @@ Thêm `--org "Tên đơn vị"`, `--by "Người lập"`, `--en` cho bản tiế
 | `devices` | Giám sát thiết bị |
 | `alerts` | Cảnh báo giám sát |
 | `traffic` | Lưu lượng mạng |
+| `capture` | Bắt gói: lượt vừa bắt trên giao diện, hoặc file PCAP lưu gần nhất |
 | `wifi` | Wi-Fi |
 | `map` | Sơ đồ mạng |
+| `audit` | Phạm vi được phép quét và nhật ký kiểm toán |
 
 ## Trong báo cáo có gì
 
@@ -52,4 +54,4 @@ Phần chưa có dữ liệu được ghi là chưa kết luận được, khôn
 - **JSON**: đủ mọi dữ liệu, cả tiếng Việt và tiếng Anh, giờ UTC.
 - **CSV**: mở bằng Excel; bảng dữ liệu của tính năng, hoặc danh sách phát hiện.
 
-Lập báo cáo không quét thiết bị nào và không gửi gì ra ngoài. Mỗi lần xuất từ giao diện được ghi vào nhật ký kiểm toán. Báo cáo có địa chỉ máy, dòng nhật ký và điểm yếu: chỉ gửi cho người cần xem. Người được mời xem online không xuất được báo cáo.
+Lập báo cáo không quét thiết bị nào và không gửi gì ra ngoài. Mỗi lần xuất được ghi vào nhật ký kiểm toán. Báo cáo có địa chỉ máy, dòng nhật ký và điểm yếu: chỉ gửi cho người cần xem. Người được mời xem online không xuất được báo cáo.
