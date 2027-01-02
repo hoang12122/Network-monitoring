@@ -50,13 +50,13 @@ Vào **Liên kết**, bấm **Nối** ở hệ cần dùng, nhập địa chỉ 
 
 ### OpManager
 
-Chép API key trong phần **Settings** của OpManager (tìm "API Key"). Địa chỉ ví dụ `http://192.168.1.13:8060`. Phần này viết theo tài liệu của ManageEngine và **chưa thử trên OpManager thật**.
+Chép API key trong phần **Settings** của OpManager (tìm "API Key"). Địa chỉ ví dụ `http://192.168.1.13:8060`. Phần này viết theo tài liệu của ManageEngine và **chưa thử trên OpManager thật**; bạn có thể kiểm tra bằng [ACCEPTANCE_VI.md](ACCEPTANCE_VI.md).
 
 ### Wazuh hoặc Elastic Security
 
 - Địa chỉ là Elasticsearch hoặc **Wazuh indexer**, thường là cổng 9200, ví dụ `https://192.168.1.14:9200`. Không phải trang web của Wazuh.
 - Tạo người dùng chỉ có quyền đọc các index cảnh báo. Với Elastic có thể dùng API key thay cho mật khẩu.
-- Eye Horus đọc cảnh báo 24 giờ qua: Wazuh 4 từ mức 7, Wazuh 5 trừ mức `informational`, Elastic trừ cảnh báo đã đóng. Cảnh báo giống nhau trên một máy được gộp lại.
+- Eye Horus đọc cảnh báo 24 giờ qua: Wazuh 4 từ mức 7, Wazuh 5 trừ mức `informational`, Elastic trừ cảnh báo đã đóng. Cảnh báo giống nhau trên một máy được gộp lại. Các mục cấu hình chưa đạt (SCA) không phải là tấn công, nên mỗi máy chỉ hiện một dòng với số mục.
 - Wazuh indexer thường dùng chứng chỉ tự ký: xem phần An toàn bên dưới.
 
 ### AiSOC
@@ -225,4 +225,4 @@ Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev`
 
 ## Đã thử gì
 
-Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Phần tấn công tự động đã thử với nhật ký thật của nginx và dnsmasq trên một máy; Squid, unbound, BIND và Suricata mới thử bằng dòng mẫu. Chưa thử với một cuộc tấn công thật hay với chính ARTEX. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Phần AiSOC viết theo tài liệu API và mã nguồn bản 25.4, mới thử với máy chủ giả lập, chưa thử với AiSOC thật. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
+Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; đã thử thêm với Wazuh 4.14.1 và Suricata 7.0.3 thật trên máy chủ đám mây; chưa thử với Elastic Security hay MikroTik thật. Phần tấn công tự động đã thử với nhật ký thật của nginx và dnsmasq trên một máy; Squid, unbound, BIND và Suricata mới thử bằng dòng mẫu. Chưa thử với một cuộc tấn công thật hay với chính ARTEX. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Phần AiSOC viết theo tài liệu API và mã nguồn bản 25.4, mới thử với máy chủ giả lập, chưa thử với AiSOC thật. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.

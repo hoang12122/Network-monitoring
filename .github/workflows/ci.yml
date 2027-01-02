@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev libpcap-dev libsnmp-dev lldpd snmpd iproute2
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libsqlite3-dev libssl-dev libpcap-dev libsnmp-dev lldpd snmpd iproute2 snmp tcpdump suricata
       - run: cmake --preset unix-full -DNETMON_ENABLE_PCAP=ON -DNETMON_REQUIRE_PCAP=ON -DNETMON_ENABLE_NETSNMP=ON
       - run: cmake --build --preset unix-full
       - run: ctest --preset unix-full
@@ -86,6 +86,8 @@ jobs:
         run: |
           sudo aa-teardown || true
           sudo ./tests/lab/lldp_lab.sh ./build/unix-full/eye_horus
+      - name: Acceptance kit against tcpdump, Suricata and the journal
+        run: sudo ./tests/lab/accept_lab.sh ./build/unix-full/eye_horus
   full-macos:
     runs-on: macos-latest
     steps:
@@ -279,7 +281,7 @@ jobs:
           $env:EYE_HORUS_SMB_PASSWORD = $secret
           $env:WSLENV = 'EYE_HORUS_SMB_PASSWORD'
           ./tests/lab/remote_help.ps1 wsl -Before '-d','eh','-u','root','--','eye_horus' -Login '--user','ehadmin' -Data /root/data
-          wsl -d eh -u root -- bash -c "find /root/data/evidence -type f | xargs ls -l; for t in /root/data/evidence/*/items/*.tar; do tar -tf `$t | head -12; done"
+          wsl -d eh -u root -- bash -c "find /root/data/evidence -type f | xargs ls -l"
 
   release:
     # A "v*" tag publishes what the jobs above built and tested.

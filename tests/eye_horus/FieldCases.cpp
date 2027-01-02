@@ -3,6 +3,7 @@
 #include "PcapInspector.h"
 #include "PcapWriter.h"
 #include "WifiTelemetry.h"
+#include "eye_horus/Readiness.h"
 #include "eye_horus/Topology.h"
 
 #include <cstring>
@@ -380,12 +381,54 @@ void store() {
     }
     require(rejected, "damaged file reported");
 }
+void readiness() {
+    const auto state = [](const ReadinessFacts& facts, const std::string& id) {
+        for (const auto& item : Readiness::judge(facts))
+            if (item.id == id) {
+                require(!item.detailVi.empty() && !item.detailEn.empty(), id + " explains itself");
+                return item.state;
+            }
+        throw std::runtime_error("no item " + id);
+    };
+    ReadinessFacts facts;
+    facts.linuxSystem = true;
+    for (const char* id : {"wifi", "cable", "snmp", "https", "store", "ids"})
+        require(state(facts, id) == ReadyState::Missing, std::string(id) + " missing");
+    require(state(facts, "compare") == ReadyState::Limited, "tools missing");
+
+    facts.cards = {{"eth0", false, false}, {"wlan0", true, true}};
+    require(state(facts, "wifi") == ReadyState::Limited, "a new scan needs root");
+    require(state(facts, "cable") == ReadyState::Missing, "Wi-Fi is not a cable");
+    require(state(facts, "capture") == ReadyState::Limited, "capture needs root");
+    facts.netAdmin = facts.rawCapture = facts.cards[0].carrier = true;
+    require(state(facts, "wifi") == ReadyState::Ready && state(facts, "cable") == ReadyState::Ready,
+            "both cards usable");
+    facts.virtualMachine = true;
+    require(state(facts, "cable") == ReadyState::Limited, "virtual switch");
+
+    facts.snmpBuilt = facts.httpsBuilt = facts.storeBuilt = facts.journalReadable = true;
+    require(state(facts, "snmp") == ReadyState::Limited, "no SNMP account");
+    facts.snmpCredentials = true;
+    facts.syslogPortFree = false;
+    require(state(facts, "siem") == ReadyState::Limited, "port in use");
+    facts.syslogPortFree = true;
+    facts.virtualMachine = false;
+    facts.tools = Readiness::usefulTools();
+    for (const auto& item : Readiness::judge(facts))
+        require(item.state == ReadyState::Ready && item.fix.empty(), item.id + " ready");
+
+    facts.linuxSystem = false;
+    for (const auto& item : Readiness::judge(facts))
+        require(item.id != "siem" && item.id != "ids", "not examined on other systems");
+    (void)Readiness::gather(); // only reads; works on every system
+}
 } // namespace
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
-        {"channels", channels},     {"nl80211", nl80211}, {"capture", capture}, {"pktmon", pktmon},
-        {"times", times},           {"lldp", lldp},       {"cdp", cdp},         {"walk", walk},
-        {"reciprocal", reciprocal}, {"store", store}};
+        {"channels", channels}, {"nl80211", nl80211},    {"capture", capture},
+        {"pktmon", pktmon},     {"times", times},        {"lldp", lldp},
+        {"cdp", cdp},           {"walk", walk},          {"reciprocal", reciprocal},
+        {"store", store},       {"readiness", readiness}};
     try {
         cases.at(argc == 2 ? argv[1] : "")();
         return 0;

@@ -60,6 +60,7 @@ Cần biết trước khi dùng:
 - **Cổng:** cổng 445 của máy đó phải mở cho máy bạn.
 - **Dấu vết để lại:** một lần đăng nhập, một dịch vụ tạm tên `EyeHorus…` và hai thư mục `C:\Windows\EyeHorus-isolation`, `C:\Windows\EyeHorus-evidence`. Chỉ quản trị viên đọc được hai thư mục này. Phần mềm diệt virus có thể cảnh báo hoặc chặn.
 - **Giới hạn:** mã độc có quyền quản trị có thể gỡ tường lửa. Chính sách tường lửa từ máy chủ miền (GPO) có thể vẫn cho qua một số kết nối. Hãy rút mạng ngay khi có người tới.
+- **Đã thử:** cả ba lệnh trên Windows Server 2022 và 2025 thật (máy thử của GitHub), chạy từ Windows và từ Linux. Máy điều khiển và máy bị điều khiển khi đó là một, nên chưa chứng minh được đường vào còn giữ qua mạng thật. Chưa thử bước chụp RAM và máy chịu GPO tường lửa. Nếu có thể, hãy thử trước với một máy Windows sạch trong mạng.
 
 ## Truy vết cả mạng
 

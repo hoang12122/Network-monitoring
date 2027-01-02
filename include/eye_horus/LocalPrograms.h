@@ -20,10 +20,12 @@ public:
     ChildProcess(const ChildProcess&) = delete;
     ChildProcess& operator=(const ChildProcess&) = delete;
 
-    // command[0] is a full path. Under sudo the program runs as the person, not as root.
+    // command[0] is a full path. Under sudo the program runs as the person, not as root, unless
+    // it keeps the rights of Eye Horus (only for what the person may not read, such as logs).
     // lines receives what the program prints, from another thread; without it that is dropped.
     bool start(const std::vector<std::string>& command,
-               const std::map<std::string, std::string>& environment = {}, Lines lines = {});
+               const std::map<std::string, std::string>& environment = {}, Lines lines = {},
+               bool keepRights = false);
     bool running();
     void stop();
 

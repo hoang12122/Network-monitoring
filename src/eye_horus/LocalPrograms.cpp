@@ -65,7 +65,7 @@ HANDLE handle(std::intptr_t value) {
     return reinterpret_cast<HANDLE>(value);
 }
 #else
-// The person behind sudo. Browsers refuse root, and nothing else here needs it either.
+// The person behind sudo. Browsers refuse root, and little else here needs it.
 class Person {
 public:
     Person() {
@@ -90,8 +90,10 @@ public:
 class Prepared {
 public:
     Prepared(const std::vector<std::string>& command,
-             const std::map<std::string, std::string>& extra)
+             const std::map<std::string, std::string>& extra, bool keepRights)
         : arguments_(command) {
+        if (keepRights)
+            person_.other = false;
         auto changed = extra;
         if (person_.other) {
             const auto runtime = "/run/user/" + std::to_string(person_.uid);
@@ -185,7 +187,8 @@ void ChildProcess::read(Lines lines) {
 }
 #if defined(_WIN32)
 bool ChildProcess::start(const std::vector<std::string>& command,
-                         const std::map<std::string, std::string>& environment, Lines lines) {
+                         const std::map<std::string, std::string>& environment, Lines lines,
+                         bool /*keepRights*/) {
     stop();
     HANDLE reading = nullptr, writing = nullptr;
     STARTUPINFOA startup{};
@@ -254,7 +257,8 @@ void ChildProcess::stop() {
 }
 #else
 bool ChildProcess::start(const std::vector<std::string>& command,
-                         const std::map<std::string, std::string>& environment, Lines lines) {
+                         const std::map<std::string, std::string>& environment, Lines lines,
+                         bool keepRights) {
     stop();
     int ends[2] = {-1, -1};
     if (lines) {
@@ -263,7 +267,7 @@ bool ChildProcess::start(const std::vector<std::string>& command,
         fcntl(ends[0], F_SETFD, FD_CLOEXEC);
         fcntl(ends[1], F_SETFD, FD_CLOEXEC);
     }
-    const Prepared prepared(command, environment);
+    const Prepared prepared(command, environment, keepRights);
     const pid_t child = fork();
     if (child == 0) {
         setpgid(0, 0); // Ctrl+C reaches Eye Horus, which then stops the program in order
@@ -366,7 +370,7 @@ bool LocalPrograms::openBrowser(const std::string& url) {
 #endif
 }
 bool LocalPrograms::launch(const std::vector<std::string>& command) {
-    const Prepared prepared(command, {});
+    const Prepared prepared(command, {}, false);
     const pid_t child = fork();
     if (child < 0)
         return false;
