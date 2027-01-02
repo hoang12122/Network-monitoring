@@ -82,6 +82,7 @@ private:
     HttpResponse download(const HttpRequest& request);
     void registerReads();
     void registerActions();
+    void registerEvidence(); // WebEvidence.cpp
 
     void writeState(const HttpRequest& request, Json& json) const;
     void writeTraffic(const HttpRequest& request, Json& json) const;
@@ -118,6 +119,7 @@ private:
     std::atomic<bool> changed_{false}, quit_{false}, second_{false};
     Clock::time_point saved_ = Clock::now();
     std::atomic<Clock::rep> asked_{0};
+    std::mutex evidenceMutex_;
     mutable std::mutex oasmMutex_;
     OasmResult oasm_; // from the last time the user asked for them
     // As shown to the user; only these can be sent.
