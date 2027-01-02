@@ -23,11 +23,15 @@ option(NETMON_ENABLE_JOURNAL "Enable long-term SQLite journal when installed" ON
 option(NETMON_OFFLINE "Require local dependency source trees; never download" OFF)
 option(NETMON_BUILD_TESTS "Build unit tests" ON)
 option(NETMON_WARNINGS_AS_ERRORS "Treat compiler warnings as errors on project targets" OFF)
+option(NETMON_HARDENED "Compiler and linker protections for a build that is installed (Linux)" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(FetchContent)
 find_package(Threads REQUIRED)
+if(NETMON_HARDENED)
+    include(cmake/Hardening.cmake)
+endif()
 
 function(netmon_apply_warnings target_name)
     if(MSVC)

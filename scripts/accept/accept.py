@@ -3,7 +3,8 @@
 
 Mỗi bài cho Eye Horus làm một việc thật, rồi đối chiếu với một công cụ độc lập. Không bài nào
 quét hay tấn công máy khác: chỉ nghe, đọc, ping gateway, và thử đăng nhập sai vào chính máy này.
-Hướng dẫn: docs/ACCEPTANCE_VI.md
+Kết luận Stable chỉ dành cho gói đã cài và dịch vụ eye-horus đang chạy, không dành cho bản trong
+thư mục build. Hướng dẫn: docs/ACCEPTANCE_VI.md
 
 Each test lets Eye Horus do one real thing and compares it with an independent program. Only
 the Python standard library is used.
@@ -36,9 +37,13 @@ PASS, FAIL, SKIP, REVIEW = "ĐẠT", "LỖI", "BỎ QUA", "CẦN XEM"
 SIEM_PORT = 5514
 MARK = "EYE HORUS NGHIEM THU"
 LONG_SOAK = 8 * 60
+SERVICE, SERVICE_APP = "eye-horus.service", pathlib.Path("/usr/bin/eye_horus")
+SERVICE_DATA = pathlib.Path("/var/lib/eye-horus")
+NET_RAW, NET_ADMIN = 1 << 13, 1 << 12
 # What "Stable" needs. The second group depends on what the user owns.
 REQUIRED = {
     "app": "Chương trình chạy và tự kiểm tra",
+    "service": "Dịch vụ ít quyền, tự phục hồi, giữ dữ liệu",
     "wifi": "Quét Wi-Fi bằng card thật",
     "capture": "Bắt gói trên card thật",
     "login": "Thấy đăng nhập sai thật trên máy này",
@@ -335,9 +340,24 @@ def judge_soak(samples, failures, minutes):
     raise Outcome(PASS, f"Ổn định trong {minutes / 60:.1f} giờ", **measures)
 
 
+def service_rights(status):
+    """What the service may do, from /proc/<pid>/status: (problem or "", may change the network)."""
+    value = {m[1]: m[2].split() for m in re.finditer(r"^(\w+):\s*(.*)$", status, re.M)}
+    rights = int(value["CapEff"][0], 16) | int(value["CapBnd"][0], 16)
+    problem = ""
+    if "0" in value["Uid"]:
+        problem = "Dịch vụ chạy bằng root"
+    elif rights & ~(NET_RAW | NET_ADMIN):
+        problem = f"Dịch vụ có quyền thừa (mã {rights:x})"
+    elif value.get("NoNewPrivs") != ["1"] or value.get("Seccomp") != ["2"]:
+        problem = "Dịch vụ không bị giới hạn lời gọi hệ thống hoặc có thể xin thêm quyền"
+    return problem, bool(rights & NET_ADMIN)
+
+
 def verdict(results, waived):
-    """(stable, rows) from the newest result of each test."""
-    rows, stable = [], True
+    """(stable, rows) from the newest result of each test. Only an installed package counts."""
+    rows = []
+    stable = all(r.get("production") for r in results.values() if r["status"] == PASS)
     for group, tests in (("bắt buộc", REQUIRED), ("theo thiết bị", EQUIPMENT)):
         for name, title in tests.items():
             status = results.get(name, {}).get("status", "CHƯA CHẠY")
@@ -359,6 +379,7 @@ class Bench:
         self.redactor = Redactor(private_words())
         self.temp = pathlib.Path(tempfile.mkdtemp(prefix="eye-horus-nghiem-thu-"))
         self.logs, self.children = {}, []
+        self.production = installed(self.app)
 
     def log(self, name, text):
         self.logs[name] = self.logs.get(name, "") + self.redactor.clean(hide_names(text))
@@ -400,17 +421,42 @@ class Bench:
         return default_route()[0] or skip("Không tìm thấy card mạng; thêm --interface <card>")
 
 
+def installed(app):
+    """Did the package manager install this program?"""
+    for command in (["dpkg", "-S", app], ["rpm", "-qf", app]):
+        try:
+            if subprocess.run([str(c) for c in command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              check=False).returncode == 0:
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def unit(*names):
+    """Properties of the service, from systemd."""
+    try:
+        done = subprocess.run(["systemctl", "show", SERVICE, "-p", ",".join(names)], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, check=False)
+    except OSError:
+        return {name: "" for name in names}
+    found = dict(line.split("=", 1) for line in done.stdout.decode("utf-8", "replace").splitlines() if "=" in line)
+    return {name: found.get(name, "") for name in names}
+
+
 def find_app(given):
     here = pathlib.Path(__file__).resolve()
     places = [given] if given else []
     if not given:
+        if installed(SERVICE_APP):  # what people use comes before a build folder
+            places.append(SERVICE_APP)
         for root in here.parents:
             places += [root / "build/unix-full/eye_horus", root / "bin/eye_horus"]
         places += [shutil.which("eye_horus")]
     for place in places:
         if place and os.access(place, os.X_OK) and os.path.isfile(place):
             return pathlib.Path(place).resolve()
-    sys.exit("Không tìm thấy eye_horus. Build trước, hoặc thêm --app <đường dẫn>.")
+    sys.exit("Không tìm thấy eye_horus. Cài gói trước, hoặc thêm --app <đường dẫn>.")
 
 
 def default_route():
@@ -454,6 +500,16 @@ def ping_target(bench, interface):
     return target
 
 
+def open_gui(bench):
+    """The running service for an installed package, else an interface of our own for developers."""
+    if bench.app != SERVICE_APP or not installed(bench.app):
+        return Gui(bench)
+    bench.root()
+    if unit("ActiveState")["ActiveState"] != "active":
+        skip("Dịch vụ chưa chạy: sudo systemctl enable --now eye-horus")
+    return ServiceGui(bench)
+
+
 class Gui:
     """The graphical interface with an empty data directory of its own."""
 
@@ -471,6 +527,7 @@ class Gui:
         self.data = bench.temp / "gui"
         self.data.mkdir(exist_ok=True)
         self.process = bench.start([bench.app, "--gui", "--no-open", "--port", self.port, "--data-dir", self.data])
+        self.pid = self.process.pid
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
         self.key = ""
@@ -513,9 +570,55 @@ class Gui:
                 return None, state
             time.sleep(1)
 
+    def died(self):
+        """Exit code of the program, or None while it runs."""
+        return self.process.poll()
+
     def close(self):
         stop(self.process)
         self.bench.log("giao-dien.txt", re.sub(r"[0-9a-f]{32}", "<khóa>", "\n".join(self.lines)))
+
+
+class ServiceGui(Gui):
+    """The interface of the running service, with the real data of the user. Only the security log
+    is turned on for the test, and put back afterwards."""
+
+    def __init__(self, bench, siem=True):
+        self.bench, self.data, self.forward, self.was_on = bench, SERVICE_DATA, "", True
+        self.connect()
+        bench.production = True
+        if siem:
+            now = self.call("siem")
+            self.was_on, self.forward = now["on"], now.get("forward", "")
+            if not self.was_on:
+                self.call("siem/set", on="1", forward=self.forward)
+
+    def connect(self, seconds=30):
+        """Reads the address again: every start of the service makes a new key."""
+        deadline = time.time() + seconds
+        while True:
+            state = unit("ActiveState", "MainPID")
+            try:
+                port, self.key = (self.data / "gui-session").read_text().split()
+                self.port, self.pid = int(port), int(state["MainPID"])
+                if state["ActiveState"] == "active" and self.pid:
+                    self.call("state")
+                    return
+            except (OSError, ValueError, urllib.error.URLError):
+                pass
+            if time.time() > deadline:
+                raise Outcome(FAIL, f"Dịch vụ không trả lời sau {seconds} giây")
+            time.sleep(0.5)
+
+    def died(self):
+        return None if unit("MainPID")["MainPID"] == str(self.pid) else "dịch vụ đã khởi động lại"
+
+    def close(self):
+        if not self.was_on:
+            try:
+                self.call("siem/set", on="", forward=self.forward)
+            except (urllib.error.URLError, OSError, ValueError):
+                print("  Không tắt lại được Nhật ký bảo mật; hãy tắt trong giao diện.")
 
 
 # --- Tests ---
@@ -542,6 +645,92 @@ def test_app(bench):
         raise Outcome(FAIL, f"Giao diện thoát với mã {gui.process.returncode}")
     raise Outcome(PASS, "Chạy được" + (f"; máy này thiếu: {', '.join(missing)}" if missing else ""),
                   thieu=missing, han_che=limited)
+
+
+def test_service(bench):
+    """The installed service: few rights, nothing open to the network, back after a crash."""
+    bench.root()
+    if not installed(bench.app) or bench.app != SERVICE_APP:
+        skip("Cài gói .deb hoặc .rpm trước; bản trong thư mục build không phải thứ người dùng chạy")
+    state = unit("ActiveState", "MainPID", "WatchdogUSec")
+    if state["ActiveState"] != "active":
+        skip("Dịch vụ chưa chạy: sudo systemctl enable --now eye-horus")
+    for check in (["dpkg", "-V", "eye-horus"], ["rpm", "-V", "eye-horus"]):
+        if shutil.which(check[0]) and (check[0] != "rpm" or not shutil.which("dpkg")):
+            changed = [line for line in bench.run(check)[1].splitlines() if " c " not in line and "/" in line
+                       and not ("missing" in line and "/usr/share/doc/" in line)]  # small systems leave documents out
+            if changed:
+                raise Outcome(FAIL, "File của gói đã bị sửa sau khi cài: " + changed[0].split()[-1])
+    problem, admin = service_rights(read_text(f"/proc/{state['MainPID']}/status"))
+    if problem:
+        raise Outcome(FAIL, problem)
+    exposure = re.search(r"exposure level for \S+: ([\d.]+)",
+                         bench.run(["systemd-analyze", "security", SERVICE, "--no-pager"])[1])
+    score = float(exposure[1]) if exposure else 10.0
+    if score > 4:
+        raise Outcome(FAIL, f"systemd chấm mức phơi bày {score}, cần không quá 4", muc_phoi_bay=score)
+
+    gui = ServiceGui(bench, siem=False)
+    journal = bench.run(["journalctl", "--quiet", "--no-pager", "-u", SERVICE], quiet=True)[1]
+    if gui.key in journal:
+        raise Outcome(FAIL, "Khóa mở giao diện nằm trong nhật ký hệ thống")
+    loose = [p.name for p in SERVICE_DATA.resolve().rglob("*") if p.stat().st_mode & 0o077]
+    if loose or SERVICE_DATA.resolve().stat().st_mode & 0o077:
+        raise Outcome(FAIL, "Người dùng khác đọc được dữ liệu của dịch vụ", file=len(loose))
+    address = interface_address(default_route()[0]) if default_route()[0] else ""
+    if address:
+        try:
+            socket.create_connection((address, gui.port), 2).close()
+            raise Outcome(FAIL, "Máy khác trong mạng mở được giao diện")
+        except OSError:
+            pass
+
+    def devices():
+        return sorted(item["ip"] for item in gui.call("state", timeout=10).get("devices", []))
+
+    before, pid, measures = devices(), gui.pid, {"muc_phoi_bay": score}
+    print("  Dừng đột ngột rồi khởi động lại dịch vụ, mất khoảng 20 giây...", flush=True)
+    for name, act in (("tu_phuc_hoi_giay", lambda: os.kill(pid, signal.SIGKILL)),
+                      ("khoi_dong_lai_giay", lambda: bench.run(["systemctl", "restart", SERVICE], timeout=90))):
+        began = time.time()
+        act()
+        time.sleep(0.5)
+        gui.connect(60)
+        measures[name] = round(time.time() - began, 1)
+        if gui.pid == pid or devices() != before:
+            raise Outcome(FAIL, "Dịch vụ mất dữ liệu sau khi khởi động lại", **measures)
+        pid = gui.pid
+    stopped = bench.run(["journalctl", "--quiet", "--no-pager", "-u", SERVICE, "-n", "30"])[1]
+    if "State 'stop-sigterm' timed out" in stopped:
+        raise Outcome(FAIL, "Dịch vụ không tự dừng, systemd phải ép dừng", **measures)
+    measures["thiet_bi"] = len(before)
+    if bench.run(["systemctl", "is-enabled", SERVICE])[0]:
+        raise Outcome(REVIEW, "Dịch vụ tốt nhưng chưa tự chạy khi mở máy: sudo systemctl enable eye-horus, rồi "
+                      "chạy lại", **measures)
+    raise Outcome(PASS, f"Không chạy bằng root, mức phơi bày {score}, tự phục hồi sau "
+                  f"{measures['tu_phuc_hoi_giay']} giây, giữ đủ {len(before)} thiết bị"
+                  + ("; đã được thêm quyền CAP_NET_ADMIN" if admin else ""), **measures)
+
+
+def capture_in_service(bench, card, ours):
+    """Starts a capture like the button on the page. Returns what ends it: the text of an error."""
+    gui = open_gui(bench)
+    gui.call("capture", interface=card, seconds=14, save=1)
+
+    def finish():
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            job = gui.call("capture")
+            job = job.get("job", job)
+            if not job["running"]:
+                made = SERVICE_DATA / "captures" / pathlib.Path(job["file"]).name
+                if job["file"]:
+                    shutil.copyfile(made, ours)
+                    made.unlink()  # ours, and it holds the addresses of other traffic
+                return job["error"]
+            time.sleep(0.5)
+        return "không dừng đúng giờ"
+    return finish
 
 
 def test_wifi(bench):
@@ -575,17 +764,26 @@ def test_capture(bench):
     ours, theirs = bench.temp / "app.pcap", bench.temp / "tcpdump.pcap"
     secret = os.urandom(8)
     watcher = bench.start(["tcpdump", "-i", card, "-U", "-w", theirs, "icmp"])
-    app = bench.start([bench.app, "--field", "capture", card, "14", ours])
+    app = finish = None
     try:
+        if bench.app == SERVICE_APP:  # with the few rights of the service, not as root
+            finish = capture_in_service(bench, card, ours)
+        else:
+            app = bench.start([bench.app, "--field", "capture", card, "14", ours])
         time.sleep(3)
         bench.run(["ping", "-I", card, "-c", "20", "-i", "0.3", "-p", secret.hex(), target], timeout=30)
-        text = app.communicate(timeout=40)[0].decode("utf-8", "replace")
+        if finish:
+            error = finish()
+        else:
+            text = app.communicate(timeout=40)[0].decode("utf-8", "replace")
+            bench.log("lenh.txt", f"$ eye_horus --field capture {card} 14\n{text}\n[mã thoát {app.returncode}]\n")
+            error = text.strip().splitlines()[-1] if app.returncode else ""
     finally:
-        stop(app)
+        if app:
+            stop(app)
         stop(watcher)
-    bench.log("lenh.txt", f"$ eye_horus --field capture {card} 14\n{text}\n[mã thoát {app.returncode}]\n")
-    if app.returncode:
-        raise Outcome(FAIL, "Eye Horus không bắt được gói: " + text.strip().splitlines()[-1])
+    if error or not ours.exists():
+        raise Outcome(FAIL, "Eye Horus không bắt được gói: " + (error or "không có file"))
     if not theirs.exists():
         skip("tcpdump không ghi được file")
     compare_capture(ours.read_bytes(), theirs.read_bytes(), secret)
@@ -744,7 +942,7 @@ def test_login(bench):
         socket.create_connection(("127.0.0.1", bench.args.ssh_port), 3).close()
     except OSError:
         skip("Máy này chưa bật SSH. Bật tạm: sudo systemctl start ssh, chạy xong thì sudo systemctl stop ssh")
-    gui = Gui(bench)
+    gui = open_gui(bench)
     try:
         if not gui.call("siem")["journal"]:
             raise Outcome(FAIL, "Eye Horus không đọc được nhật ký hệ thống")
@@ -754,7 +952,13 @@ def test_login(bench):
         helper.chmod(0o700)
         env = dict(os.environ, SSH_ASKPASS=str(helper), SSH_ASKPASS_REQUIRE="force", DISPLAY=":0")
         began = time.time()
-        for _ in range(3):
+        # The same journal, read by the system's own program. How many tries of one connection
+        # sshd writes down depends on its settings, so it is counted.
+        def count():
+            return bench.run(["journalctl", "--quiet", "--no-pager", f"--since=@{int(began)}", "_COMM=sshd", "+",
+                              "_COMM=sshd-session"], 30)[1].count("Failed password for invalid user eyehorus-nghiemthu")
+
+        for _ in range(6):
             _, text = bench.run(
                 ["ssh", "-p", str(bench.args.ssh_port), "-F", "/dev/null", "-o", "StrictHostKeyChecking=no", "-o",
                  "UserKnownHostsFile=/dev/null", "-o", "PubkeyAuthentication=no", "-o",
@@ -762,17 +966,23 @@ def test_login(bench):
                  "eyehorus-nghiemthu@127.0.0.1", "true"], 60, env)
             if "publickey" in text and "password" not in text:
                 skip("SSH của máy này không cho dùng mật khẩu (tốt cho bảo mật), nên không thử được")
-        found, state = gui.wait_for(lambda item: item["rule"] == "bruteforce", 20)
-        # The same journal, read by the system's own program.
-        seen = bench.run(["journalctl", "--quiet", "--no-pager", f"--since=@{int(began)}", "_COMM=sshd", "+",
-                          "_COMM=sshd-session"], 30)[1].count("Failed password for invalid user eyehorus-nghiemthu")
-        measures = {"journalctl": seen, "su_kien": len(state["events"]), "giay": round(time.time() - began, 1)}
+            time.sleep(0.5)
+            if count() >= 6:
+                break
+        found, state = gui.wait_for(lambda item: item["rule"] == "bruteforce" and item["last"] >= int(began), 20)
+        received = sum(item["count"] for item in state["events"]
+                       if item["user"] == "eyehorus-nghiemthu" and item["time"] >= int(began))
+        seen = count()
+        measures = {"journalctl": seen, "su_kien": received, "giay": round(time.time() - began, 1)}
         if not found and seen < 5:
             skip(f"journalctl chỉ thấy {seen} lần đăng nhập sai. "
                  + ("Chạy lại với sudo" if os.geteuid() else "Xem SSH ghi nhật ký ở đâu"))
+        if not found and received >= 5:
+            raise Outcome(REVIEW, f"Eye Horus đọc đủ {received} lần đăng nhập sai nhưng không mở báo động mới. Nếu "
+                          "bạn vừa xử lý báo động này, nó đang trong thời gian im lặng", **measures)
         if not found:
             raise Outcome(FAIL, f"Nhật ký có {seen} lần đăng nhập sai nhưng Eye Horus không báo "
-                                f"(nhận {len(state['events'])} sự kiện)", **measures)
+                                f"(nhận {received} sự kiện)", **measures)
         raise Outcome(PASS, f"Báo đúng: {found['vi']}", **measures)
     finally:
         gui.close()
@@ -790,7 +1000,7 @@ def test_suricata(bench):
     rules.write_text(f'alert icmp any any -> any any (msg:"{MARK}"; itype:8; classtype:misc-activity; '
                      'sid:9900001; rev:1;)\n')
     eve = logs / "eve.json"
-    gui = Gui(bench)
+    gui, began = open_gui(bench), int(time.time())
     ids = None
     try:
         # -S: only this rule. The settings of the installed Suricata are read, not changed.
@@ -827,8 +1037,8 @@ def test_suricata(bench):
         bench.log("suricata.txt", "".join(text))
         if not alerts:
             skip("Suricata không báo gì về gói ping; kiểm tra card đang dùng (--interface)")
-        found, state = gui.wait_for(lambda item: MARK in item["en"], 10)
-        others = [item["en"] for item in state["incidents"] if MARK not in item["en"]]
+        found, state = gui.wait_for(lambda item: MARK in item["en"] and item["last"] >= began, 10)
+        others = [item["en"] for item in state["incidents"] if MARK not in item["en"] and item["last"] >= began]
         measures = {"dong_eve": sent, "canh_bao_suricata": alerts, "bao_dong_khac": len(others)}
         bench.log("bao-dong-khac.txt", "\n".join(others))
         if not found:
@@ -844,20 +1054,25 @@ def test_suricata(bench):
 
 
 def test_soak(bench):
-    gui = Gui(bench)
+    gui = open_gui(bench)
     samples, failures, began = [], 0, time.time()
     minutes = bench.args.minutes or LONG_SOAK
-    try:
-        gateway = default_route()[1]
-        if gateway:
-            gui.call("device", name="gateway", ip=gateway)
-    except (urllib.error.URLError, OSError, ValueError) as error:
-        bench.log("lenh.txt", f"device: {error}\n")
+    if isinstance(gui, ServiceGui):
+        if not gui.call("state").get("devices"):
+            gui.close()
+            skip("Dịch vụ chưa theo dõi thiết bị nào. Mở giao diện, thêm thiết bị thật của bạn rồi chạy lại")
+    else:
+        try:
+            gateway = default_route()[1]
+            if gateway:
+                gui.call("device", name="gateway", ip=gateway)
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            bench.log("lenh.txt", f"device: {error}\n")
     print(f"  Chạy {minutes:g} phút. Dừng sớm bằng Ctrl+C, kết quả tới lúc đó vẫn được ghi.", flush=True)
     try:
-        while time.time() - began < minutes * 60 and gui.process.poll() is None:
-            status = pathlib.Path(f"/proc/{gui.process.pid}/status").read_text()
-            files = len(os.listdir(f"/proc/{gui.process.pid}/fd"))
+        while time.time() - began < minutes * 60 and gui.died() is None:
+            status = pathlib.Path(f"/proc/{gui.pid}/status").read_text()
+            files = len(os.listdir(f"/proc/{gui.pid}/fd"))
             samples.append((round(time.time() - began), int(re.search(r"VmRSS:\s+(\d+)", status)[1]), files))
             for page in ("state", "siem", "flow"):
                 try:
@@ -869,15 +1084,15 @@ def test_soak(bench):
         pass
     except (FileNotFoundError, ProcessLookupError, TypeError):
         pass  # it ended between two looks; judged below
-    died = gui.process.poll()
+    died = gui.died()
     gui.close()
     bench.log("mau.csv", "giay,ram_kb,file_mo\n" + "\n".join(",".join(map(str, s)) for s in samples))
     if died is not None:
-        raise Outcome(FAIL, f"Chương trình tự dừng sau {(time.time() - began) / 60:.0f} phút, mã {died}")
+        raise Outcome(FAIL, f"Chương trình tự dừng sau {(time.time() - began) / 60:.0f} phút: {died}")
     judge_soak(samples, failures, (time.time() - began) / 60)
 
 
-TESTS = {"app": test_app, "wifi": test_wifi, "capture": test_capture, "login": test_login,
+TESTS = {"app": test_app, "service": test_service, "wifi": test_wifi, "capture": test_capture, "login": test_login,
          "suricata": test_suricata, "cable": test_cable, "snmp": test_snmp, "wazuh": test_wazuh,
          "opmanager": test_opmanager, "soak": test_soak}
 
@@ -931,7 +1146,8 @@ def run_test(args, name):
     record = {"test": name, "status": result.status, "summary": bench.redactor.clean(result.summary),
               "measures": result.measures, "time": began.isoformat(timespec="seconds"),
               "app": fingerprint(bench.app), "commit": source_version(bench.app),
-              "system": system[1] if system else "", "kernel": platform.release(), "root": os.geteuid() == 0}
+              "system": system[1] if system else "", "kernel": platform.release(), "root": os.geteuid() == 0,
+              "production": bench.production}
     folder = bench.out / f"{began:%Y%m%d-%H%M%S}-{name}"
     folder.mkdir(parents=True, exist_ok=True)
     for file, text in bench.logs.items():
@@ -972,6 +1188,8 @@ def show_status(args):
     print("\n".join(lines))
     if older:
         print(f"\n{older} kết quả thuộc bản build khác nên không được tính.")
+    if not all(r.get("production") for r in results.values()):
+        print("\nĐây là bản trong thư mục build. Stable chỉ tính cho gói đã cài và dịch vụ đang chạy.")
     absent = [name for _, name, _, status, _ in rows if status == "KHÔNG CÓ THIẾT BỊ"]
     print("\nKẾT LUẬN: " + ("ĐỦ ĐIỀU KIỆN gọi là Stable" if stable else "CHƯA đủ điều kiện Stable")
           + (f"; phải ghi rõ là chưa kiểm chứng với: {', '.join(absent)}" if absent else ""))
@@ -1024,7 +1242,7 @@ def main(argv=None):
         parser.error("--seconds từ 1 đến 300, --minutes không âm")
     names = []
     for command in args.command:
-        names += ["app", "wifi", "capture", "login", "suricata"] if command == "all" else [command]
+        names += ["app", "service", "wifi", "capture", "login", "suricata"] if command == "all" else [command]
     code, outcomes = 0, []
     for name in names:
         if name == "status":

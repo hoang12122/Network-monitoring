@@ -12,7 +12,7 @@ curl -fsSL --retry 3 -o "$work/net-snmp.tar.gz" \
 echo "$sha256  $work/net-snmp.tar.gz" | sha256sum -c -
 tar xzf "$work/net-snmp.tar.gz" -C "$work"
 cd "$work/net-snmp-$version"
-LIBS="-ldl -pthread" ./configure --prefix="$prefix" --with-defaults \
+CFLAGS="-O2 -fPIC -fstack-protector-strong -D_FORTIFY_SOURCE=2" LIBS="-ldl -pthread" ./configure --prefix="$prefix" --with-defaults \
     --disable-shared --enable-static --with-openssl${openssl:+="$openssl"} \
     --disable-agent --disable-applications --disable-manuals --disable-scripts --disable-mibs \
     --disable-embedded-perl --without-perl-modules --without-rpm --without-nl --without-systemd \
