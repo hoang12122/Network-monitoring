@@ -207,7 +207,8 @@ std::vector<std::string> explainLines(const ToolAdvisor& advisor, const Security
         out.push_back(permission(vi));
     return out;
 }
-std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context) {
+std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context,
+                      const OasmResult& findings) {
     std::string out = "System: " + advisor.system() + "\nInstalled tools:";
     const auto& all = ToolAdvisor::catalog();
     for (std::size_t i = 0; i < all.size(); ++i)
@@ -216,9 +217,35 @@ std::string aiContext(const ToolAdvisor& advisor, const AdvisorContext& context)
     for (const auto& service : context.services)
         if (ToolAdvisor::localAddress(service.address))
             ports.insert(service.port);
-    out += "\nOpen TCP ports on local devices:";
+    for (const auto& service : findings.services)
+        ports.insert(service.port);
+    out += "\nOpen TCP ports:";
     for (const auto port : ports)
         out += ' ' + std::to_string(port);
+    // Risky ports and what service each usually is, so the assistant can advise per situation.
+    std::string risky;
+    for (const auto port : ports) {
+        const auto& advice = ToolAdvisor::adviceFor(port);
+        if (advice.risky)
+            risky += "\n  - port " + std::to_string(port) + ": " + advice.reasonEn;
+    }
+    if (!risky.empty())
+        out += "\nRisky open ports:" + risky;
+    // Vulnerabilities Eye Horus found, names and CVEs only (no address, no device name).
+    if (!findings.findings.empty()) {
+        out += "\nVulnerabilities found:";
+        std::size_t shown = 0;
+        for (const auto& f : findings.findings) {
+            if (shown++ >= 30)
+                break;
+            out += "\n  - [" + severityName(f.severity, false) + "] " + f.name;
+            for (std::size_t i = 0; i < f.cves.size() && i < 4; ++i)
+                out += (i == 0 ? " (" : ", ") + f.cves[i];
+            out += f.cves.empty() ? "" : ")";
+            if (!f.scanner.empty())
+                out += " [" + f.scanner + "]";
+        }
+    }
     return out + "\nOpen alerts: " + std::to_string(context.activeAlerts) + '\n';
 }
 void printLines(std::ostream& out, const std::vector<std::string>& lines) {

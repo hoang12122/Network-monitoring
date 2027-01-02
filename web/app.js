@@ -841,8 +841,21 @@ pages.advisor = root => {
       sendNote.replaceChildren(h('p.note', t(`Những dòng dưới đây, gồm địa chỉ nội bộ, sẽ được gửi sang OASM và gắn vào ${plan.host}. Mất khoảng một giây cho mỗi mục.`, `The lines below, with local addresses, will be sent to OASM and attached to ${plan.host}. Each one takes about a second.`)), h('pre', plan.lines.join('\n')), plan.count ? h('div.row', go, h('button', { onclick: () => sendNote.replaceChildren() }, t('Không gửi', 'Do not send'))) : null);
     } catch (e) { sendNote.replaceChildren(h('p.error', e.message)); } }) }, t('Gửi cảnh báo sang OASM', 'Send alerts to OASM'));
     paintCases(data.cases);
-    const question = h('textarea', { rows: '3', maxlength: '4000', 'aria-label': t('Câu hỏi', 'Question') }), reply = h('div');
-    const ask = h('button.main', { onclick: () => doing(ask, async () => { reply.replaceChildren(h('p.soft', t('Đang hỏi…', 'Asking…'))); try { reply.replaceChildren(h('pre', (await act('advisor/ask', { question: question.value })).answer)); } catch (e) { reply.replaceChildren(h('p.error', e.message)); } }) }, t('Hỏi AI', 'Ask AI'));
+    const question = h('textarea', { rows: '3', maxlength: '4000', 'aria-label': t('Câu hỏi', 'Question'), placeholder: t('Ví dụ: Cổng 445 đang mở, tôi nên kiểm thử và khóa lại thế nào?', 'e.g. Port 445 is open — how should I test and lock it down?') });
+    const chatLog = h('div.stack'), chatHistory = [];
+    const addTurn = (role, text) => { chatLog.append(h(`div.advice`, h('b', role === 'user' ? t('Bạn', 'You') : t('Trợ lý', 'Assistant')), h('pre', text))); chatLog.scrollTop = chatLog.scrollHeight; };
+    const ask = h('button.main', { onclick: () => doing(ask, async () => {
+      const q = question.value.trim();
+      if (!q) return;
+      addTurn('user', q); question.value = '';
+      const thinking = h('p.soft', t('Đang hỏi…', 'Asking…')); chatLog.append(thinking);
+      try {
+        const r = await act('advisor/ask', { question: q, history: JSON.stringify(chatHistory.slice(-12)) });
+        thinking.remove(); addTurn('assistant', r.answer);
+        chatHistory.push({ role: 'user', text: q }, { role: 'assistant', text: r.answer });
+      } catch (e) { thinking.remove(); chatLog.append(h('p.error', e.message)); }
+    }) }, t('Gửi', 'Send'));
+    const chatClear = h('button', { onclick: () => { chatHistory.length = 0; chatLog.replaceChildren(); } }, t('Xóa hội thoại', 'Clear chat'));
     const asmTarget = h('input', { placeholder: '192.168.1.66', autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('Máy hoặc dải cần quét', 'Target host or range') });
     const asmResult = h('div');
     const asmScanners = asm.scanners || [];
@@ -875,8 +888,10 @@ pages.advisor = root => {
         data.oasm ? null : h('p.soft.small', data.oasmBuilt ? t('Có máy chủ OASM? Đặt EYE_HORUS_OASM_URL và EYE_HORUS_OASM_KEY rồi mở lại Eye Horus để đưa lỗ hổng vào đây. Xem docs/TOOL_ASSISTANT_VI.md.', 'Have an OASM server? Set EYE_HORUS_OASM_URL and EYE_HORUS_OASM_KEY and start Eye Horus again to include its vulnerabilities. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không đọc được OASM. Các gói cài sẵn có phần này.', 'This build cannot read OASM. The ready-made packages can.'))),
       panel(t('Gợi ý theo mạng của bạn', 'Suggestions for your network'), h('span.soft.small', data.system), data.suggestions.length ? h('div', data.suggestions.map(x => h('div.advice', h('b', pickText(x, 'reason')), h('span', pickText(x, 'action')), x.command ? copyLine(x.command) : null, x.tool && !x.installed && x.install ? [h('span.soft.small', t(`${x.tool} chưa cài:`, `${x.tool} is not installed:`)), copyLine(x.install)] : null))) : empty(t('Chưa có gợi ý. Thêm cổng cần theo dõi cho thiết bị rồi kiểm tra một lượt.', 'No suggestions yet. Add ports to your devices and run a check.'))),
       panel(t('Công cụ', 'Tools'), count, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['installed', t('Đã cài', 'Installed')], ['observe', side.observe], ['defend', side.defend], ['assess', side.assess], ['exploit', t('Tấn công thử', 'Exploit')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), tools),
-      panel(t('Hỏi AI', 'Ask AI'), null, data.ai ? [h('p.soft', t('Câu hỏi được gửi tới Claude cùng tên công cụ đã cài và số cổng đang mở, không kèm địa chỉ hay tên thiết bị.', 'The question goes to Claude with the names of installed tools and open port numbers, without addresses or device names.')), question, h('div', ask), reply]
-        : h('p.soft', data.aiBuilt ? t('Đang tắt. Để bật, đặt biến môi trường ANTHROPIC_API_KEY và EYE_HORUS_AI_MODEL rồi mở lại Eye Horus. Xem docs/TOOL_ASSISTANT_VI.md.', 'Off. To turn it on, set ANTHROPIC_API_KEY and EYE_HORUS_AI_MODEL and start Eye Horus again. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không có phần hỏi AI. Các gói cài sẵn có phần này.', 'This build has no AI part. The ready-made packages include it.'))));
+      panel(t('Hỏi AI (trợ lý bảo mật)', 'Ask AI (security assistant)'), null, data.ai ? [
+          h('p.soft', t(`Trợ lý đọc những gì Eye Horus thấy (công cụ đã cài, cổng mở, lỗ hổng, CVE, cảnh báo, kết quả quét) để tư vấn theo từng tình huống. Qua ${data.aiProvider}, model ${data.aiModel}. Không kèm địa chỉ hay tên thiết bị; không tự chạy công cụ.`, `The assistant reads what Eye Horus found (installed tools, open ports, vulnerabilities, CVEs, alerts, scan results) to advise per situation. Via ${data.aiProvider}, model ${data.aiModel}. No addresses or device names are sent; it runs no tool.`)),
+          chatLog, question, h('div.row', ask, chatClear)]
+        : h('p.soft', data.aiBuilt ? t(`Đang tắt. Đặt model vào EYE_HORUS_AI_MODEL và khóa vào ${data.aiKeyName} (nhà cung cấp ở EYE_HORUS_AI_PROVIDER: anthropic hoặc openai; endpoint tùy chọn ở EYE_HORUS_AI_URL) rồi mở lại Eye Horus. Xem docs/TOOL_ASSISTANT_VI.md.`, `Off. Set a model in EYE_HORUS_AI_MODEL and a key in ${data.aiKeyName} (provider in EYE_HORUS_AI_PROVIDER: anthropic or openai; optional endpoint in EYE_HORUS_AI_URL), then start Eye Horus again. See docs/TOOL_ASSISTANT_VI.md.`) : t('Bản build này không có phần hỏi AI. Các gói cài sẵn có phần này.', 'This build has no AI part. The ready-made packages include it.'))));
     paint();
   });
   return {};

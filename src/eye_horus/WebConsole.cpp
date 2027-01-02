@@ -1,5 +1,6 @@
 #include "eye_horus/WebConsole.h"
 #include "AiAssistant.h"
+#include "JsonReader.h"
 #include "MacResolver.h"
 #include "NetworkDiagnostics.h"
 #include "NetworkOperations.h"
@@ -619,6 +620,9 @@ void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {
     json.field("system", advisor.system()).field("security", advisor.securitySystem());
     json.field("ai", netops::AiAssistant::supported() && netops::AiAssistant::configured());
     json.field("aiBuilt", netops::AiAssistant::supported());
+    json.field("aiProvider", netops::AiAssistant::provider());
+    json.field("aiModel", netops::AiAssistant::model());
+    json.field("aiKeyName", netops::AiAssistant::keyName());
     json.key("suggestions").open('[');
     for (const auto& item : advisor.suggest(observed())) {
         const auto* tool = ToolAdvisor::find(item.tool);
@@ -773,8 +777,28 @@ void WebConsole::registerActions() {
         const auto question = r.value("question");
         if (question.empty() || question.size() > 4000)
             throw std::invalid_argument("Write a question of at most 4000 characters");
+        // The findings the assistant reasons over: OASM (if read) plus the local scan store.
+        OasmResult findings;
+        {
+            const std::lock_guard<std::mutex> lock(oasmMutex_);
+            findings = oasm_;
+        }
+        LocalAsm::merge(findings, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
+        // Earlier turns, so the chat can follow up. Sent as a JSON array of {role,text}.
+        std::vector<netops::ChatTurn> history;
+        const auto raw = r.value("history");
+        if (!raw.empty() && raw.size() < 60000) {
+            try {
+                const auto doc = netops::JsonValue::parse(raw, "chat history");
+                for (const auto& item : doc.items)
+                    history.push_back({item.string("role"), item.string("text")});
+            } catch (const std::exception&) {
+                // Ignore a malformed history; answer the question on its own.
+            }
+        }
         json.field("answer",
-                   netops::AiAssistant::ask(question, aiContext(ToolAdvisor(), observed())));
+                   netops::AiAssistant::ask(
+                       question, aiContext(ToolAdvisor(), observed(), findings), history));
     };
     actions_["share/start"] = [this, ok](const HttpRequest& r, Json& json) {
         if (r.value("domain") == "1")
