@@ -56,6 +56,15 @@ Thiết bị chỉ mất kết nối hoặc chậm thì có ít bước hơn và
 
 Dấu hiệu nêu ở đây là lý do để kiểm tra, không phải kết luận rằng thiết bị đã bị tấn công.
 
+### Gợi ý cách kiểm thử tấn công
+
+Mỗi hồ sơ điều tra, ở cuối, có mục **Kiểm thử tấn công**: với từng cổng rủi ro và từng CVE, trợ lý nêu công cụ phù hợp (hydra, Metasploit, sqlmap…) và cách kiểm thử để tự chứng minh lỗ hổng.
+
+- Chỉ làm trên hệ thống của bạn hoặc hệ thống bạn được phép kiểm thử bằng văn bản.
+- Eye Horus **không tự chạy** công cụ nào và **không tự khai thác CVE**. Lệnh mẫu luôn để trống `<host>`, `<user>`, `<wordlist>`… để bạn tự điền; phần mềm không bao giờ nhắm sẵn vào một địa chỉ.
+- Mục này chỉ hiện cho địa chỉ nội bộ, máy của bạn, hoặc địa chỉ bạn tự yêu cầu truy vết. Địa chỉ ngoài mạng nội bộ không có mục này.
+- Với Metasploit, gợi ý là chạy action `check` để xác minh, không chạy exploit.
+
 ## Lấy lỗ hổng và cổng mở từ OASM
 
 [OASM](https://github.com/oasm-platform/open-asm) (Open Attack Surface Management) là phần mềm nguồn mở tự cài, chuyên tìm và theo dõi lỗ hổng của các máy chủ bạn đưa ra Internet. Eye Horus đọc danh sách lỗ hổng đang mở từ OASM và đưa vào các bước điều tra ở trên.

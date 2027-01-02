@@ -130,6 +130,23 @@ std::vector<std::string> caseLines(const ToolAdvisor& advisor, const Investigati
                           (install.empty() ? "" : ": " + install));
         }
     }
+    if (!item.attacks.empty()) {
+        out.push_back(vi ? "  Kiểm thử tấn công (chỉ trên hệ thống bạn được phép kiểm thử; "
+                           "Eye Horus không tự chạy; thay <...> bằng giá trị của bạn):"
+                         : "  Offensive testing (only on systems you are allowed to test; Eye "
+                           "Horus runs nothing; replace <...> with your own values):");
+        for (const auto& attack : item.attacks) {
+            out.push_back("     - " + (vi ? attack.methodVi : attack.methodEn));
+            if (!attack.command.empty())
+                out.push_back("         " + attack.command);
+            const auto* tool = ToolAdvisor::find(attack.tool);
+            if (tool && !attack.installed) {
+                const auto install = advisor.installCommand(*tool);
+                out.push_back("         " + attack.tool + (vi ? " chưa cài" : " is not installed") +
+                              (install.empty() ? "" : ": " + install));
+            }
+        }
+    }
     return out;
 }
 std::vector<std::string> investigationLines(const ToolAdvisor& advisor,

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- For each found weakness, the security assistant now suggests an offensive tool and a test method (hydra, Metasploit, sqlmap and others), for authorized testing only. Eye Horus runs nothing and never auto-exploits a CVE: the example commands keep their `<host>`/`<user>` placeholders, and the block is shown only for local, own or traced addresses.
 - Graphical interface (`eye_horus --gui`): live traffic charts, devices, alerts, network map, packet capture with PCAP download, Wi-Fi, diagnostics and the security assistant, in Vietnamese and English. It opens in a window of its own or in the browser and answers this computer only. See `docs/GUI_VI.md`.
 - View-only access from the internet through a Cloudflare Tunnel, on a temporary address or an own domain. Each invited person has a code that can be withdrawn.
 - Step-by-step investigation in the security assistant (`--advisor investigate`, `--advisor trace <IPv4>`, key `3`, and the graphical interface): alerts and risky ports of each device become ordered steps to confirm, keep evidence, analyse, contain and recover, with an undo for each change. Nothing is run, and addresses outside the local network are never probed.

@@ -17,6 +17,7 @@ void help() {
                  "  --advisor oasm-preview [data]  Xem những gì sẽ gửi sang OASM, chưa gửi gì\n"
                  "  --advisor oasm-send [data]     Gửi các mục đó sang máy chủ OASM của bạn\n"
                  "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
+                 "  Mỗi lỗ hổng có thêm gợi ý công cụ và cách kiểm thử tấn công (có ủy quyền).\n"
                  "  Không lệnh nào ở đây tự chạy công cụ / nothing here starts a tool.\n";
 }
 } // namespace

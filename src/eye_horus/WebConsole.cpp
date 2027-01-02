@@ -582,6 +582,14 @@ void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const Investi
         json.field("installed", step.installed);
         json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
     }
+    json.close(']').key("attacks").open('[');
+    for (const auto& attack : item.attacks) {
+        const auto* tool = ToolAdvisor::find(attack.tool);
+        json.open('{').field("methodVi", attack.methodVi).field("methodEn", attack.methodEn);
+        json.field("tool", attack.tool).field("command", attack.command);
+        json.field("installed", attack.installed);
+        json.field("install", tool ? advisor.installCommand(*tool) : std::string()).close('}');
+    }
     json.close(']').close('}');
 }
 void WebConsole::writeAdvisor(const HttpRequest& request, Json& json) const {

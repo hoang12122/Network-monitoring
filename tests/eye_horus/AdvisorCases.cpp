@@ -127,6 +127,12 @@ std::string commands(const InvestigationCase& item) {
 bool has(const std::string& text, const std::string& part) {
     return text.find(part) != std::string::npos;
 }
+std::string attacks(const InvestigationCase& item) {
+    std::string out;
+    for (const auto& a : item.attacks)
+        out += a.tool + " " + a.command + '\n';
+    return out;
+}
 bool blocks(const InvestigationCase& item) {
     return std::any_of(item.steps.begin(), item.steps.end(), [](const CaseStep& step) {
         return step.phase == CasePhase::Contain && !step.command.empty();
@@ -198,6 +204,22 @@ void investigation() {
                 has(commands(telnet), "nmap -sV -p 23 192.168.1.5") &&
                 has(commands(telnet), "ssh-audit -p 22 192.168.1.5"),
             commands(telnet));
+    // Offensive suggestions: a local weakness gets a tool and a method, with the target left as
+    // a <host> placeholder, and nothing is ever auto-filled or run.
+    require(has(attacks(telnet), "hydra") && has(attacks(telnet), "telnet://<host>"),
+            "attack tool for telnet: " + attacks(telnet));
+    for (const auto& item : cases)
+        for (const auto& a : item.attacks) {
+            require(!a.methodVi.empty() && !a.methodEn.empty(), "attack has a method");
+            require(!has(a.command, item.subject),
+                    "no real target in an attack command: " + item.subject + " / " + a.command);
+            require(a.tool.empty() || ToolAdvisor::find(a.tool), "known attack tool: " + a.tool);
+        }
+    require(attacks(of("192.168.1.66")).find_first_not_of('\n') != std::string::npos &&
+                has(attacks(of("192.168.1.66")), "smb_ms17_010"),
+            "smb attack");
+    require(of("203.0.113.9").attacks.empty(), "no attack aimed at an outside address");
+    require(has(attacks(work.trace("192.168.1.5")), "hydra"), "a traced local host gets attacks");
     require(!blocks(of("192.168.1.1")) && !blocks(of("192.168.1.10")),
             "never blocks the gateway or this computer");
     require(!blocks(of("192.168.1.7")) && !blocks(of("192.168.1.8")), "no block for an outage");

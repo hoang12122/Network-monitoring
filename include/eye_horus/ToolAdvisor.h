@@ -48,6 +48,10 @@ public:
     std::string tool, command;
     std::string reasonVi, reasonEn, actionVi, actionEn;
     bool severe = false; // readable passwords or full control without a login
+    // Authorized testing only: which offensive tool probes this weakness and how. The
+    // command keeps its <host>/<port> placeholders so this program never aims it at a
+    // real address; the user fills them in on a system they are allowed to test.
+    std::string attackTool = {}, attackVi = {}, attackEn = {}, attackCommand = {};
 
     std::string commandFor(const std::string& address, std::uint16_t port) const;
 };
