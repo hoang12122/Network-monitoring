@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Baseline of the network in the security log (`Học nền`, `eye_horus --hub baseline`): for some days Eye Horus learns what each device usually does (data sent out, AI services, logins, hours), then compares with that instead of one limit for all. It also finds what the limits miss: logins from a new place, slow password guessing and slow port scans. Anything that looks like an attack is never learned by itself; the user decides. See `docs/BASELINE_VI.md`. Tried with simulated traffic only.
+- Each security alert has a confidence with its reasons. Less certain ones are listed apart and not sent on. Alerts about one source are grouped, handled ones stay quiet for a while, and limits and exceptions with an end date can be set. A break-in and an attack chain are always reported.
 - Evidence packages for incidents (`eye_horus --evidence`, or "Create evidence package" on an investigation case). The dossier, the records of Eye Horus and the files you add are copied byte for byte, each with its SHA-256, UTC time, origin and the person who did it. The custody log is a hash chain that also covers handing over and receiving; only the person who holds the evidence can add to it. `verify` finds changed, missing and added files and broken steps, and compares a fingerprint kept elsewhere. A package can be checked with `sha256sum` alone. Eye Horus sends nothing and does not sign packages. See `docs/EVIDENCE_VI.md`.
 - Security cases (`Vụ việc` page, `eye_horus --hub cases`), a desk in the manner of AiSOC written in C++ inside Eye Horus: the alerts of every source about one device become one case with a verdict from fixed, visible evidence rules, ATT&CK techniques, steps to do, notes, history and a downloadable file. An AI opinion is optional; details it made up are pointed out. A case never runs, blocks or sends anything.
 - One workflow for everything (`Quy trình` page, `eye_horus --hub next`): collect, detect, assess, respond, advise. It shows which parts work and one list of what to do next, most urgent first. Alerts of other systems now also lead to investigation steps.
@@ -36,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 19 more tools in its catalogue, among them nuclei, httpx, naabu, testssl, trivy, yara, aide, arpwatch and sleuthkit.
 
 ### Changed
+- Fewer false signs of automated attacks: successful logins to many devices, one mistyped password and informational IDS notes no longer count, and a chain joins only steps that are sure enough.
 - The sidebar is grouped by function. Scanning and step-by-step investigation have their own pages, apart from the security assistant.
 - Builds on Linux use libcurl when the system has it (`NETMON_AUTO_HTTPS`), so OASM, AI and the new links work without an extra option.
 - The packaged launchers open the graphical interface. The terminal interface stays available with `--terminal` and is used when there is no desktop.

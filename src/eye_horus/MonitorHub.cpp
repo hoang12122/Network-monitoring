@@ -313,6 +313,9 @@ void MonitorHub::setSiem(bool on, const std::string& forward) {
 }
 void MonitorHub::writeSiem(Json& json) const {
     siem_.write(json);
+    json.key("baseline").open('{');
+    siem_.writeBaseline(json);
+    json.close('}');
     const std::lock_guard<std::mutex> lock(mutex_);
     const auto forward = stored_.find(kForward);
     json.field("forward", forward == stored_.end() ? std::string() : forward->second);
@@ -341,14 +344,24 @@ void MonitorHub::forwardAlerts() {
             forwarded_.insert(key);
         }
     };
+    const auto forwardedBefore = [&](const std::string& key) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return forwarded_.count(key) != 0;
+    };
     const auto snapshot = controller_.getSnapshot();
     for (const auto& alert : snapshot.getAlerts())
         if (alert.isActive())
             tell(alert.getIpAddress() + alert.getTimestamp() + alert.getMessage(), Severity::Medium,
                  alert.getIpAddress() + ": " + alert.getMessage());
-    for (const auto& item : siem_.open(now()))
+    const auto attacks = siem_.alarms(now());
+    const auto groups = Correlator::groups(attacks);
+    for (const auto& item : attacks) {
+        if (groups.count(item.id) && !forwardedBefore(item.id))
+            continue; // the alert that explains it goes out
         tell(item.id, item.severity,
-             (item.address.empty() ? item.host : item.address) + ": " + item.textEn);
+             (item.address.empty() ? item.host : item.address) + ": " + item.textEn +
+                 " (confidence " + std::to_string(item.confidence) + "%)");
+    }
     const std::lock_guard<std::mutex> lock(mutex_);
     for (auto it = forwarded_.begin(); it != forwarded_.end();)
         it = present.count(*it) ? std::next(it) : forwarded_.erase(it);

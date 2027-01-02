@@ -14,6 +14,7 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <thread>
 
@@ -772,6 +773,261 @@ void automation() {
     flow("1.2.3.4", 102);
     require(rules(quiet, 102).count("egress|10.0.0.9"), "600 MB in an hour");
 }
+// One ordinary network, written by hand for these tests: not recorded traffic.
+constexpr std::uint64_t kMonday = 1798416000, kOneDay = 86400;
+class OrdinaryNetwork {
+public:
+    explicit OrdinaryNetwork(SiemCenter& siem) : siem_(siem) {}
+    static std::string ssh(const std::string& what, const std::string& user,
+                           const std::string& from) {
+        return "Jan  2 03:04:05 web sshd[1]: " + what + " password for " + user + " from " + from +
+               " port 2 ssh2";
+    }
+    static std::string blocked(const std::string& from, int port) {
+        return "Jan  2 03:04:05 web kernel: [UFW BLOCK] IN=e SRC=" + from +
+               " DST=10.0.0.5 PROTO=TCP DPT=" + std::to_string(port) + " SYN";
+    }
+    static std::string asks(const std::string& host, const std::string& from) {
+        return "<30>Jan  2 03:04:05 pi dnsmasq[9]: query[A] " + host + " from " + from;
+    }
+    static std::string uploads(const std::string& from, int megabytes) {
+        return "{\"event_type\":\"flow\",\"src_ip\":\"" + from +
+               "\",\"dest_ip\":\"1.2.3.4\",\"flow\":{\"bytes_toserver\":" +
+               std::to_string(megabytes) + "000000}}";
+    }
+    void take(const std::string& line, const std::string& sender, std::uint64_t at) {
+        siem_.take(line, sender, at);
+    }
+    void day(std::uint64_t from) {
+        // Somebody mistypes five times, then gets in.
+        for (std::uint64_t i = 0; i < 5; ++i)
+            take(ssh("Failed", "an", "10.0.0.20"), "10.0.0.5", from + 3 * 3600 + i * 10);
+        take(ssh("Accepted", "an", "10.0.0.20"), "10.0.0.5", from + 3 * 3600 + 60);
+        take(ssh("Accepted", "an", "10.0.0.20"), "10.0.0.5", from + 8 * 3600);
+        // A program that uses an AI service all day.
+        for (std::uint64_t i = 0; i < 40; ++i)
+            take(asks("api.openai.com", "10.0.0.30"), "10.0.0.1", from + 4 * 3600 + i * 10);
+        // The backup of every night, and a printer that searches for its server.
+        for (std::uint64_t i = 0; i < 3; ++i)
+            take(uploads("10.0.0.40", 300), "10.0.0.1", from + 18 * 3600 + i * 60);
+        for (int port = 9100; port < 9112; ++port)
+            take(blocked("10.0.0.50", port), "10.0.0.5", from + 5 * 3600);
+        // Ansible logs in to many devices at once.
+        for (int i = 0; i < 40; ++i)
+            take(ssh("Accepted", "ansible", "10.0.0.10"), "10.0.0." + std::to_string(100 + i % 8),
+                 from + 6 * 3600);
+    }
+
+private:
+    SiemCenter& siem_;
+};
+std::map<std::string, Incident> byRule(const std::vector<Incident>& incidents) {
+    std::map<std::string, Incident> out;
+    for (const auto& item : incidents)
+        out[item.rule] = item;
+    return out;
+}
+void baseline() {
+    using Net = OrdinaryNetwork;
+    const Folder folder;
+    std::size_t before = 0;
+    auto at = kMonday;
+    {
+        SiemCenter siem(folder.text());
+        Net network(siem);
+        require(refused([&] { siem.learn(0); }) && refused([&] { siem.stopLearning(true); }),
+                "nothing to learn from");
+        siem.learn(7, at);
+        for (int i = 0; i < 7; ++i, at += kOneDay)
+            network.day(at);
+        for (const auto& item : siem.alarms(at - 3600))
+            before += item.last + kOneDay >= at ? 1U : 0U; // on the last day
+        require(before >= 4, "alerts go on while learning: " + std::to_string(before));
+        siem.save();
+    }
+    SiemCenter siem(folder.text()); // learning survives a restart
+    Net network(siem);
+    network.day(at);
+    Json learned;
+    siem.writeBaseline(learned);
+    require(learned.text().find("\"learning\":false,\"ready\":true") != std::string::npos,
+            "the learning ends by itself: " + learned.text().substr(0, 200));
+    require(learned.text().find("\"rule\":\"egress\",\"source\":\"\",\"address\":\"10.0.0.40\","
+                                "\"detail\":\"\",\"peak\":900") != std::string::npos,
+            "the backup was learned");
+    // The printer looks like a scan every day. Only the user can say that it is fine.
+    const auto printer = Baseline::name({"portscan", "10.0.0.50", "10.0.0.5", ""});
+    require(siem.acceptRepeated(printer, at) && !siem.acceptRepeated("x", at), "the printer");
+    at += kOneDay + 7200; // later than yesterday's alerts
+    for (const auto& item : siem.open(at))
+        siem.close(item.id, at - 7200);
+    network.day(at);
+    const auto after = siem.alarms(at + 20 * 3600);
+    for (const auto& item : after)
+        require(item.rule == "breach" && item.severity == Severity::Medium,
+                "a false alarm: " + item.textEn + " " + item.whyEn);
+    std::cout << before << " alerts on an ordinary day before, " << after.size() << " after\n";
+    require(after.size() <= 1 && before > after.size(), "fewer false alarms");
+
+    // The same devices do something else: that is no longer excused.
+    at += kOneDay;
+    network.take(Net::uploads("10.0.0.40", 1400), "10.0.0.1", at);
+    network.take(Net::asks("api.groq.com", "10.0.0.30"), "10.0.0.1", at);
+    network.take(Net::asks("api.openai.com", "10.0.0.31"), "10.0.0.1", at);
+    for (int port = 1; port <= 30; ++port)
+        network.take(Net::blocked("10.0.0.50", port), "10.0.0.5", at);
+    network.take(Net::ssh("Accepted", "an", "8.8.4.4"), "10.0.0.5", at);
+    std::set<std::string> found;
+    for (const auto& item : siem.alarms(at))
+        if (item.last == at)
+            found.insert(item.rule + " " + (item.source.empty() ? item.address : item.source));
+    for (const auto* expected : {"egress 10.0.0.40", "portscan 10.0.0.50", "login 8.8.4.4",
+                                 "ai 10.0.0.30", "ai 10.0.0.31"})
+        require(found.count(expected) == 1, std::string("missed: ") + expected);
+
+    // Guessing too slowly for the usual limit.
+    at += kOneDay;
+    for (std::uint64_t i = 0; i < 16; ++i)
+        network.take(Net::ssh("Failed", "root", "10.0.0.66"), "10.0.0.5", at + i * 200);
+    require(byRule(siem.alarms(at + 3600)).count("slowguess"), "slow guessing");
+}
+// A device that attacks while the baseline is learned must not become normal.
+void poison() {
+    using Net = OrdinaryNetwork;
+    const Folder folder;
+    SiemCenter siem(folder.text());
+    Net network(siem);
+    auto at = kMonday;
+    siem.learn(3, at);
+    for (int day = 0; day < 4; ++day, at += kOneDay) {
+        network.take(Net::uploads("10.0.0.66", 2000), "10.0.0.1", at);
+        for (int i = 0; i < 20; ++i)
+            network.take(Net::ssh("Failed", "root", "10.0.0.66"), "10.0.0.5", at + 60);
+        network.take(Net::uploads("10.0.0.66", 2000), "10.0.0.1", at + 120);
+    }
+    Json json;
+    siem.writeBaseline(json);
+    require(json.text().find("\"ready\":true") != std::string::npos &&
+                json.text().find("\"rule\":\"egress\",\"source\"") == std::string::npos,
+            "nothing learned from an attacker");
+    network.take(Net::uploads("10.0.0.66", 600), "10.0.0.1", at);
+    require(byRule(siem.alarms(at)).count("egress"), "still reported");
+
+    Baseline text;
+    text.start(1, kMonday);
+    text.observe(Baseline::name({"login", "10.0.0.1", "10.0.0.2", "a|b\nc"}), 1, kMonday);
+    text.seen("login", kMonday);
+    require(text.finish(kMonday), "ended early");
+    for (std::size_t i = 0; i < 2 * Baseline::kHabits; ++i)
+        text.observe(std::to_string(i), 1, kMonday);
+    require(text.habits().size() == 2 && text.habits().count("login|10.0.0.1|10.0.0.2|a/b/c"),
+            "a user name cannot pass for another part");
+    text.start(1, kMonday);
+    for (std::size_t i = 0; i < 2 * Baseline::kHabits; ++i)
+        text.observe(std::to_string(i), 1, kMonday);
+    text.seen("", kMonday);
+    require(text.finish(kMonday) && text.habits().size() == Baseline::kHabits, "bounded");
+}
+void tuning() {
+    using Net = OrdinaryNetwork;
+    const Folder folder;
+    const std::uint64_t at = kMonday;
+    std::string id;
+    const auto guess = [&](SiemCenter& siem, const std::string& from, int times, std::uint64_t t) {
+        for (int i = 0; i < times; ++i)
+            siem.take(Net::ssh("Failed", "root", from), "10.0.0.5", t);
+    };
+    {
+        SiemCenter siem(folder.text());
+        guess(siem, "10.0.0.66", 6, at);
+        require(siem.open(at).size() == 1 && siem.open(at)[0].confidence == 60 &&
+                    !siem.open(at)[0].whyVi.empty(),
+                "how sure it is, and why");
+        id = siem.open(at)[0].id;
+        require(siem.close(id, at), "handled");
+        guess(siem, "10.0.0.66", 2, at + 10);
+        require(siem.open(at + 10).empty(), "quiet after that");
+        guess(siem, "10.0.0.66", 10, at + 20);
+        require(siem.open(at + 20).size() == 1, "but not when it grows");
+        siem.take(Net::ssh("Accepted", "root", "10.0.0.66"), "10.0.0.5", at + 30);
+        const auto breach = byRule(siem.open(at + 30))["breach"];
+        require(breach.severity == Severity::Critical &&
+                    refused([&] { siem.normal(breach.id, at); }),
+                "a break-in is never normal");
+        siem.take(Net::ssh("Accepted", "root", "10.0.0.66"), "10.0.0.5", at + 35);
+        require(byRule(siem.open(at + 35))["breach"].id == breach.id, "one break-in");
+        siem.close(breach.id, at + 31);
+        siem.take(Net::ssh("Accepted", "root", "10.0.0.66"), "10.0.0.5", at + 40);
+        require(byRule(siem.open(at + 40)).count("breach"), "nor quiet");
+
+        require(refused([&] { siem.tune({{"bruteforce", "8"}, {"portscan", "1"}}); }) &&
+                    refused([&] { siem.tune({{"breach", "9"}}); }) &&
+                    refused([&] { siem.tune({{"bruteforce", "8x"}}); }),
+                "limits out of range");
+        guess(siem, "10.0.0.67", 5, at + 50);
+        require(siem.open(at + 50).back().source == "10.0.0.67", "the refused limits changed");
+        siem.tune({{"bruteforce", "8"}, {"quiet", "0"}, {"confidence", "70"}});
+        guess(siem, "10.0.0.68", 7, at + 60);
+        require(siem.open(at + 60).back().source == "10.0.0.67", "an own limit");
+
+        Exception exception;
+        exception.rule = "breach";
+        exception.source = "10.0.0.70";
+        require(refused([&] { siem.except(exception); }), "a break-in has no exception");
+        exception.rule.clear();
+        exception.source.clear();
+        require(refused([&] { siem.except(exception); }), "not for the whole network");
+        exception.source = "10.0.0.70";
+        exception.until = at + 1000;
+        siem.except(exception);
+        siem.save();
+    }
+    SiemCenter again(folder.text());
+    guess(again, "10.0.0.70", 9, at + 100);
+    for (const auto& item : again.open(at + 100))
+        require(item.source != "10.0.0.70", "excepted");
+    again.take(Net::ssh("Accepted", "root", "10.0.0.70"), "10.0.0.5", at + 110);
+    require(again.open(at + 110).back().source == "10.0.0.70" &&
+                again.open(at + 110).back().rule == "breach",
+            "a break-in is reported all the same");
+    guess(again, "10.0.0.70", 9, at + 2000);
+    require(again.open(at + 2000).back().rule == "bruteforce", "the exception ended");
+    for (const auto& item : again.alarms(at + 2000))
+        require(item.confidence >= 70 || item.severity == Severity::Critical, "sure enough");
+
+    // "Normal here" on an alert, without any learning.
+    const Folder other;
+    SiemCenter siem(other.text());
+    guess(siem, "10.0.0.66", 8, at);
+    require(siem.normal(siem.open(at)[0].id, at) && siem.open(at).empty(), "normal");
+    guess(siem, "10.0.0.66", 10, at + 7200);
+    require(siem.open(at + 7200).empty(), "about as many as before");
+    guess(siem, "10.0.0.66", 10, at + 7210);
+    require(siem.open(at + 7210).size() == 1, "many more");
+    require(siem.forget(Baseline::name({"bruteforce", "10.0.0.66", "10.0.0.5", ""})) &&
+                !siem.forget("x"),
+            "taken back");
+
+    // Several alerts about one source are one attack.
+    for (int port = 1; port <= 12; ++port)
+        siem.take(Net::blocked("10.0.0.66", port), "10.0.0.5", at + 7220);
+    const auto groups = Correlator::groups(siem.open(at + 7220));
+    require(groups.size() + 1 == siem.open(at + 7220).size() && !groups.empty(), "one attack");
+
+    // Notes of an IDS are no attacks, and logging in everywhere is work.
+    const Folder third;
+    SiemCenter calm(third.text());
+    for (int i = 0; i < 5; ++i)
+        calm.take("<14>Jan  2 03:04:05 ids suricata[1]: [1:" + std::to_string(i) +
+                      ":3] ET INFO thing " + std::to_string(i) +
+                      " [**] [Classification: x] [Priority: 2] {TCP} 10.0.0.20:5 -> 10.0.0.8:80",
+                  "10.0.0.1", at);
+    for (int i = 0; i < 60; ++i)
+        calm.take(Net::ssh("Accepted", "ansible", "10.0.0.10"),
+                  "10.0.0." + std::to_string(100 + i % 8), at);
+    const auto rules = byRule(calm.open(at));
+    require(!rules.count("techniques") && !rules.count("automated"), "no automated attack");
+}
 void receiver() {
     const Folder folder;
     SiemCenter siem(folder.text());
@@ -943,7 +1199,8 @@ int main(int argc, char** argv) {
         {"outage", outage},         {"notes", notes},         {"settings", settings},
         {"elastic", elastic},       {"aisoc", aisoc},         {"desk", desk},
         {"workflow", workflow},     {"logs", logs},           {"attacks", attacks},
-        {"automation", automation}, {"receiver", receiver},   {"snmp", snmp},
+        {"automation", automation}, {"baseline", baseline},   {"poison", poison},
+        {"tuning", tuning},         {"receiver", receiver},   {"snmp", snmp},
         {"switches", switches}};
     const std::string name = argc == 2 ? argv[1] : "";
     try {
