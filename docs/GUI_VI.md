@@ -21,7 +21,7 @@ Bắt gói cần quyền quản trị: `sudo eye-horus` trên Linux, **Eye Horus
 - **Tổng quan**: lưu lượng trực tiếp, độ trễ, tình trạng thiết bị, cảnh báo.
 - **Lưu lượng**: tải xuống và tải lên từ 1 phút đến 7 ngày. Số liệu là của máy chạy Eye Horus, không phải của cả mạng. Muốn xem từng cổng của switch hoặc router, thêm nó ở phần **Thiết bị mạng (SNMP)** cuối trang, xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
 - **Thiết bị**: thêm, sửa, xóa, tìm, quét mạng, biểu đồ và lịch sử từng máy, tải CSV.
-- **Liên kết**: nối Zabbix, Prometheus, Checkmk, OpManager; gộp thiết bị, lỗ hổng và cảnh báo thành một danh mục, rủi ro cao trước. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
+- **Liên kết**: nối Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic, AiSOC; gộp thiết bị, lỗ hổng và cảnh báo thành một danh mục, rủi ro cao trước. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md).
 - **Nhật ký bảo mật**: SIEM nhỏ, tìm dấu hiệu dò mật khẩu, dò cổng, đăng nhập lạ. Xem [INTEGRATIONS_VI.md](INTEGRATIONS_VI.md#nhật-ký-bảo-mật-siem).
 - **Cảnh báo**, **Sơ đồ mạng** (tự vẽ bằng SNMP, tô màu theo rủi ro), **Bắt gói** (biểu đồ trực tiếp, máy dùng nhiều nhất, tải PCAP), **Wi-Fi**, **Chẩn đoán** (ping, cổng, DNS, dò đường, tuyến đi, MAC), **Trợ lý bảo mật**.
 

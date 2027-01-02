@@ -19,7 +19,7 @@ void help() {
            "  --hub events [data]    Cuộc tấn công đang mở trong nhật ký bảo mật / open attacks\n"
            "  --hub metrics [data]   Số liệu cho Prometheus, một lần / metrics, once\n"
            "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
-           "  Zabbix, Prometheus, Checkmk và OpManager chỉ được đọc, không bị sửa.\n"
+           "  Zabbix, Checkmk, AiSOC và các hệ khác chỉ được đọc.\n"
            "  Hướng dẫn / guide: docs/INTEGRATIONS_VI.md\n";
 }
 void systems(MonitorHub& hub, bool vi) {

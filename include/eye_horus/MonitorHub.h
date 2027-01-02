@@ -41,6 +41,10 @@ public:
     void writeSiem(Json& json) const;
     // Passwords for SNMP; empty values keep what is stored, forget removes all.
     void setSnmpAccount(const HubValues& given, bool forget);
+    // Attacks found in the security log, as reports for another system.
+    std::vector<OasmReport> attackReports(bool vi) const;
+    // Sends reports the user has seen to AiSOC. Returns how many were accepted.
+    std::size_t sendAisoc(const std::vector<OasmReport>& reports) const;
     SnmpWatch& snmp() {
         return snmp_;
     }

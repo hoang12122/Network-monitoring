@@ -634,7 +634,7 @@ const levels = { info: ['good', 'Bình thường', 'Normal'], low: ['idle', 'Th�
 const levelBadge = id => h(`span.state.${levels[id][0]}`, mark(levels[id][0]), t(levels[id][1], levels[id][2]));
 const assetStates = { up: ['good', 'Đang chạy', 'Up'], down: ['bad', 'Không trả lời', 'Down'], unknown: ['idle', 'Chưa rõ', 'Unknown'] };
 const assetState = id => h(`span.state.${assetStates[id][0]}`, mark(assetStates[id][0]), t(assetStates[id][1], assetStates[id][2]));
-const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', siem: 'SIEM', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
+const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', aisoc: 'AiSOC', siem: 'SIEM', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
 const sourceName = id => sourceNames[id] || (id === 'scan' ? t('Quét lỗ hổng', 'Weakness scan') : id === 'alert' ? t('Cảnh báo', 'Alert') : id);
 const assetName = a => a.name && a.name !== a.address ? a.name : a.address || a.id;
 
@@ -659,6 +659,20 @@ function connectSystem(system, done) {
     h('div.actions.end', h('button', { type: 'button', onclick: () => dialog.close() }, t('Thôi', 'Cancel')), save));
   openDialog(form);
   inputs[0].focus();
+}
+
+function sendToAisoc(done) {
+  const box = h('div.stack', h('p.soft', t('Đang gom cảnh báo…', 'Collecting alerts…')));
+  openDialog(h('div.stack', h('h2', t('Gửi cảnh báo của Eye Horus sang AiSOC', 'Send Eye Horus alerts to AiSOC')), box));
+  doing(null, async () => {
+    const plan = await act('hub/aisoc/preview', { lang });
+    const go = h('button.main', { disabled: !plan.count, onclick: () => doing(go, async () => {
+      try { const r = await act('hub/aisoc/send'); dialog.close(); toast(t(`AiSOC đã nhận ${r.sent} cảnh báo.`, `AiSOC accepted ${r.sent} alerts.`)); done(); }
+      catch (e) { box.append(h('p.error', say(e.message))); }
+    }) }, t('Gửi', 'Send'));
+    box.replaceChildren(h('p.note', t('Những dòng dưới đây, gồm địa chỉ nội bộ, sẽ được gửi sang AiSOC. Khóa cần thêm quyền alerts:write. Gửi lại cùng nội dung không tạo cảnh báo trùng.', 'The lines below, with local addresses, will be sent to AiSOC. The key also needs the scope alerts:write. Sending the same again adds no duplicate.')),
+      h('pre', plan.lines.join('\n')), h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Thôi', 'Cancel')), go));
+  });
 }
 
 function openAsset(asset, assets, done) {
@@ -686,7 +700,7 @@ function openAsset(asset, assets, done) {
       Object.entries(asset.metrics).map(([name, v]) => fact({ cpu: 'CPU', memory: 'RAM', disk: t('Ổ đĩa', 'Disk') }[name] || name, digits(v, 0) + '%'))),
     h('div.chips', Object.entries(asset.views).map(([id, v]) => h(`span.chip.${assetStates[v][0]}`, mark(assetStates[v][0]), sourceName(id))), asset.missing.map(id => h('span.chip', t('Chưa có trong ', 'Not in ') + sourceName(id)))),
     asset.affected.length ? h('p', t('Kéo theo: ', 'Cut off behind it: '), asset.affected.map((id, i) => [i ? ', ' : '', go(id)])) : null,
-    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), lang === 'vi' && p.textVi ? p.textVi : say(p.text), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
+    asset.problems.length ? [h('h3', t('Cảnh báo đang mở', 'Open alerts')), table([t('Nguồn', 'From'), t('Mức', 'Level'), t('Nội dung', 'Alert'), t('Từ lúc', 'Since')], asset.problems.map(p => [sourceName(p.source), levelBadge(p.severity), h('span', lang === 'vi' && p.textVi ? p.textVi : say(p.text), p.detail ? h('span.soft.small.more', lang === 'vi' ? p.detailVi || p.detail : p.detail) : null), p.since ? Charts.full(p.since * 1000) : '–']))] : null,
     asset.findings.length ? [h('h3', t('Lỗ hổng', 'Weaknesses')), table([t('Mức', 'Level'), t('Tên', 'Name'), 'CVE', t('Cách sửa', 'Fix')], asset.findings.slice(0, 50).map(f => [levelBadge(f.severity), f.name, f.cves.join(', ') || '–', f.solution || '–']))] : null,
     asset.ports.length ? h('div.chips', h('span.soft', t('Cổng mở:', 'Open ports:')), asset.ports.map(p => h(`span.chip.${p.risky ? 'warn' : 'idle'}`, mark(p.risky ? 'warn' : 'idle'), String(p.port)))) : null,
     h('details', h('summary', t('Thông tin tài sản', 'Asset details')), h('div.inside', h('div.pair', h('label.field', t('Người phụ trách', 'Owner'), owner), h('label.field', t('Vị trí', 'Location'), place), h('label.field', t('Vai trò', 'Role'), role), h('label.field', t('Mức quan trọng', 'Importance'), importance)), h('div.actions', keepNote))),
@@ -716,8 +730,8 @@ pages.hub = root => {
   }
   function paintSystems() {
     systems.replaceChildren(...data.systems.map(x => {
-      const r = x.reading, state = !x.connected ? ['idle', t('Chưa nối', 'Not connected')] : !r ? ['idle', t('Đang đọc…', 'Reading…')] : r.error ? ['bad', say(r.error)] : ['good', x.id === 'elastic' ? t(`${r.problems} cảnh báo trong 24 giờ`, `${r.problems} alerts in 24 hours`) : t(`${r.hosts} thiết bị, ${r.problems} cảnh báo`, `${r.hosts} devices, ${r.problems} alerts`)];
-      return panel(x.title, h('div.actions', h('button', { onclick: () => connectSystem(x, load), disabled: !data.built }, x.connected ? t('Sửa', 'Edit') : t('Nối', 'Connect')), x.connected ? h('button.risk', { onclick: () => confirmThen(t(`Ngắt ${x.title} và xóa khóa đã lưu?`, `Disconnect ${x.title} and delete its stored key?`), () => doing(null, async () => { await act('hub/disconnect', { system: x.id }); await load(); }), t('Ngắt', 'Disconnect')) }, t('Ngắt', 'Disconnect')) : null),
+      const r = x.reading, state = !x.connected ? ['idle', t('Chưa nối', 'Not connected')] : !r ? ['idle', t('Đang đọc…', 'Reading…')] : r.error ? ['bad', say(r.error)] : ['good', x.id === 'elastic' ? t(`${r.problems} cảnh báo trong 24 giờ`, `${r.problems} alerts in 24 hours`) : x.id === 'aisoc' ? t(`${r.problems} cảnh báo và vụ việc đang mở`, `${r.problems} open alerts and cases`) : t(`${r.hosts} thiết bị, ${r.problems} cảnh báo`, `${r.hosts} devices, ${r.problems} alerts`)];
+      return panel(x.title, h('div.actions', x.id === 'aisoc' && x.connected ? h('button', { onclick: () => sendToAisoc(load) }, t('Gửi cảnh báo', 'Send alerts')) : null, h('button', { onclick: () => connectSystem(x, load), disabled: !data.built }, x.connected ? t('Sửa', 'Edit') : t('Nối', 'Connect')), x.connected ? h('button.risk', { onclick: () => confirmThen(t(`Ngắt ${x.title} và xóa khóa đã lưu?`, `Disconnect ${x.title} and delete its stored key?`), () => doing(null, async () => { await act('hub/disconnect', { system: x.id }); await load(); }), t('Ngắt', 'Disconnect')) }, t('Ngắt', 'Disconnect')) : null),
         h('p.soft', lang === 'vi' ? x.roleVi : x.roleEn), h(`span.state.${state[0]}`, mark(state[0]), h('span.wrap', state[1])));
     }));
     const on = h('input', { type: 'checkbox', checked: data.metrics, onchange: () => doing(on, async () => { await act('hub/metrics', { on: on.checked ? 1 : 0 }); }).then(load) });

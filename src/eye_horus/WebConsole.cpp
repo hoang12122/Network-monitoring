@@ -602,6 +602,28 @@ void WebConsole::sendReports(Json& json) {
     json.field("created", sent.created).field("updated", sent.updated);
     json.field("rejected", sent.rejected);
 }
+void WebConsole::previewAisoc(const HttpRequest& request, Json& json) {
+    const bool vi = request.value("lang") != "en";
+    auto reports = hub_.attackReports(vi);
+    const auto more = Investigation::reports(ToolAdvisor(), observed(), vi);
+    reports.insert(reports.end(), more.begin(), more.end());
+    json.field("count", reports.size()).key("lines").open('[');
+    for (const auto& line : oasmReportLines(reports, vi))
+        json.value(line);
+    json.close(']');
+    const std::lock_guard<std::mutex> lock(oasmMutex_);
+    aisocReports_ = std::move(reports);
+}
+void WebConsole::sendAisoc(Json& json) {
+    std::vector<OasmReport> reports;
+    {
+        const std::lock_guard<std::mutex> lock(oasmMutex_);
+        reports.swap(aisocReports_);
+    }
+    if (reports.empty())
+        throw std::invalid_argument("Look at what will be sent first");
+    json.field("sent", hub_.sendAisoc(reports));
+}
 void WebConsole::writeCase(Json& json, const ToolAdvisor& advisor, const InvestigationCase& item) {
     static constexpr const char* levels[] = {"info", "low", "medium", "high", "critical"};
     json.open('{').field("subject", item.subject);
@@ -867,6 +889,10 @@ void WebConsole::registerActions() {
         hub_.disconnect(r.value("system"));
         ok(json, true);
     };
+    actions_["hub/aisoc/preview"] = [this](const HttpRequest& r, Json& json) {
+        previewAisoc(r, json);
+    };
+    actions_["hub/aisoc/send"] = [this](const HttpRequest&, Json& json) { sendAisoc(json); };
     actions_["hub/refresh"] = [this, ok](const HttpRequest&, Json& json) {
         hub_.refresh();
         ok(json, true);

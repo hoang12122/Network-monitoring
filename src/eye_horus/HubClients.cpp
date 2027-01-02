@@ -172,10 +172,38 @@ std::string request(const std::string& title, const std::string& url,
         throw std::runtime_error(title + " does not accept this key or user");
     if (answer.status >= 300 && answer.status < 400)
         throw std::runtime_error(title + " redirects elsewhere; enter the final address");
-    if (answer.status != 200)
+    if (answer.status != 200 && answer.status != 201)
         throw std::runtime_error(title + " answered with status " + std::to_string(answer.status));
     return std::move(answer.body);
 }
+// Equal problems of one device become one, with how often they came.
+class ProblemList {
+public:
+    void add(const HubProblem& problem) {
+        const auto key = problem.address + "|" + problem.host + "|" + problem.text;
+        const auto found = seen_.emplace(key, out_.size());
+        if (found.second) {
+            out_.push_back(problem);
+            times_.push_back(1);
+            return;
+        }
+        auto& known = out_[found.first->second];
+        known.severity = std::max(known.severity, problem.severity);
+        known.since = std::min(known.since, problem.since);
+        ++times_[found.first->second];
+    }
+    std::vector<HubProblem> take() {
+        for (std::size_t i = 0; i < out_.size(); ++i)
+            if (times_[i] > 1)
+                out_[i].text += " x" + std::to_string(times_[i]);
+        return std::move(out_);
+    }
+
+private:
+    std::vector<HubProblem> out_;
+    std::vector<unsigned> times_;
+    std::map<std::string, std::size_t> seen_;
+};
 
 HubReading readZabbix(const std::string& base, const HubValues& values) {
     const auto call = [&](const std::string& method, const std::string& parameters) {
@@ -302,6 +330,26 @@ HubReading readElastic(const std::string& base, const HubValues& values) {
     reading.problems = HubClients::elasticAlerts(answer);
     return reading;
 }
+HubReading readAisoc(const std::string& base, const HubValues& values) {
+    const std::vector<std::string> headers{"X-API-Key: " + get(values, "EYE_HORUS_AISOC_KEY")};
+    const auto api = base + "/api/v1/";
+    constexpr unsigned mostPages = 5; // of 200 alerts, the most urgent first
+    HubReading reading;
+    std::vector<std::string> pages;
+    for (std::uint64_t page = 1, last = 1; page <= last && page <= mostPages; ++page) {
+        pages.push_back(request("AiSOC",
+                                api +
+                                    "alerts?unresolved_only=true&sort=priority&page_size=200"
+                                    "&page=" +
+                                    std::to_string(page),
+                                headers));
+        last = whole(plain(JsonValue::parse(pages.back(), "AiSOC"), "pages"));
+        reading.complete = last <= mostPages;
+    }
+    reading.problems = HubClients::aisocProblems(
+        pages, request("AiSOC", api + "cases?status=open&limit=500", headers));
+    return reading;
+}
 } // namespace
 
 const std::vector<HubSystem>& HubClients::systems() {
@@ -349,7 +397,14 @@ const std::vector<HubSystem>& HubClients::systems() {
           {"EYE_HORUS_ELASTIC_KEY", "API key (Elastic, thay cho mật khẩu)",
            "API key (Elastic, instead of a password)", "", true, true},
           {"EYE_HORUS_ELASTIC_INDEX", "Index (để trống nếu không đổi tên)",
-           "Index (empty unless renamed)", "wazuh-alerts-*", false, true}}}};
+           "Index (empty unless renamed)", "wazuh-alerts-*", false, true}}},
+        {"aisoc",
+         "AiSOC",
+         "Trung tâm an ninh dùng AI: cảnh báo đã phân loại và vụ việc đang mở",
+         "AI security operations: triaged alerts and open cases",
+         {{"EYE_HORUS_AISOC_URL", "Địa chỉ API", "API address", "http://192.168.1.10:8000", false,
+           false},
+          {"EYE_HORUS_AISOC_KEY", "API key", "API key", "", true, false}}}};
     return all;
 }
 const HubSystem* HubClients::find(const std::string& id) {
@@ -390,6 +445,7 @@ HubReading HubClients::read(const HubSystem& system, const HubValues& values) {
                          : system.id == "prometheus" ? readPrometheus(base, values)
                          : system.id == "checkmk"    ? readCheckmk(base, values)
                          : system.id == "elastic"    ? readElastic(base, values)
+                         : system.id == "aisoc"      ? readAisoc(base, values)
                                                      : readOpManager(base, values);
     relocate(reading, hostOf(base));
     reading.system = system.id;
@@ -709,9 +765,7 @@ void HubClients::opManagerAlarms(HubReading& reading, const std::string& json) {
 std::vector<HubProblem> HubClients::elasticAlerts(const std::string& json) {
     const auto root = JsonValue::parse(json, "Elastic");
     const auto* hits = root.field("hits");
-    std::vector<HubProblem> out;
-    std::vector<unsigned> times;
-    std::map<std::string, std::size_t> seen;
+    ProblemList out;
     for (const auto& hit : list(hits ? hits->field("hits") : nullptr, "Elastic")) {
         const auto* item = hit.field("_source");
         if (!item)
@@ -739,23 +793,166 @@ std::vector<HubProblem> HubClients::elasticAlerts(const std::string& json) {
             problem.text += " (" + source + ")";
         problem.text = shortText(problem.text);
         problem.since = utcTime(firstText(*item, {"@timestamp", "timestamp"}));
-        const auto key = problem.address + "|" + problem.host + "|" + problem.text;
-        const auto found = seen.find(key);
-        if (found == seen.end()) {
-            seen[key] = out.size();
-            out.push_back(problem);
-            times.push_back(1);
-            continue;
-        }
-        auto& known = out[found->second];
-        known.severity = std::max(known.severity, problem.severity);
-        known.since = std::min(known.since, problem.since);
-        ++times[found->second];
+        out.add(problem);
     }
-    for (std::size_t i = 0; i < out.size(); ++i)
-        if (times[i] > 1)
-            out[i].text += " x" + std::to_string(times[i]);
-    return out;
+    return out.take();
+}
+
+// --- AiSOC ---
+
+std::vector<HubProblem> HubClients::aisocProblems(const std::vector<std::string>& alertPages,
+                                                  const std::string& cases) {
+    class Case {
+    public:
+        std::string name, status;
+        HubProblem problem;
+        bool used = false;
+    };
+    std::map<std::string, Case> known;         // by id
+    std::map<std::string, std::string> caseOf; // alert id -> case id
+    const auto caseRoot = JsonValue::parse(cases, "AiSOC");
+    for (const auto& item : list(&caseRoot, "AiSOC")) {
+        const auto id = plain(item, "id");
+        auto& one = known[id];
+        one.name = shortText(plain(item, "case_number"));
+        one.status = shortText(plain(item, "status"));
+        one.problem.text = shortText(one.name + ": " + item.string("title"));
+        one.problem.severity = namedSeverity(item.string("severity"));
+        one.problem.since = utcTime(plain(item, "opened_at"));
+        if (const auto* alerts = item.field("alert_ids"))
+            for (const auto& alert : alerts->items)
+                caseOf[alert.text] = id;
+    }
+    constexpr std::size_t mostDevices = 20;
+    ProblemList out;
+    for (const auto& page : alertPages) {
+        const auto root = JsonValue::parse(page, "AiSOC");
+        for (const auto& item : list(root.field("items"), "AiSOC")) {
+            HubProblem problem;
+            problem.text = item.string("title");
+            // What Eye Horus sent there itself is already in its own list.
+            if (problem.text.empty() || plain(item, "connector_type") == "eye-horus")
+                continue;
+            problem.severity = namedSeverity(item.string("severity"));
+            problem.since = utcTime(firstText(item, {"event_time", "first_seen", "created_at"}));
+            std::vector<std::string> near, names;
+            std::string far;
+            if (const auto* addresses = item.field("affected_ips"))
+                for (const auto& one : addresses->items)
+                    if (!ipv4(one.text).empty()) {
+                        if (ToolAdvisor::localAddress(one.text))
+                            near.push_back(one.text);
+                        else if (far.empty())
+                            far = one.text;
+                    }
+            if (const auto* hosts = item.field("affected_hosts"))
+                for (const auto& one : hosts->items)
+                    if (!shortText(one.text).empty())
+                        names.push_back(shortText(one.text));
+
+            auto& vi = problem.detailVi;
+            auto& en = problem.detail;
+            const auto note = [&](const std::string& inVi, const std::string& inEn) {
+                vi += (vi.empty() ? "" : ". ") + inVi;
+                en += (en.empty() ? "" : ". ") + inEn;
+            };
+            auto caseId = plain(item, "case_id");
+            if (caseId.empty())
+                caseId = caseOf[plain(item, "id")];
+            if (const auto found = known.find(caseId); found != known.end()) {
+                found->second.used = true;
+                note("Vụ " + found->second.name + " (" + found->second.status + ")",
+                     "Case " + found->second.name + " (" + found->second.status + ")");
+            }
+            const auto verdict = plain(item, "disposition");
+            if (verdict == "true_positive")
+                note("AiSOC kết luận: tấn công thật", "AiSOC verdict: a real attack");
+            else if (verdict == "false_positive" || verdict == "benign" ||
+                     verdict == "benign_true_positive" || verdict == "duplicate") {
+                // Still open there, so it is shown, but it does not raise the risk.
+                problem.severity = Severity::Info;
+                note("AiSOC kết luận: vô hại hoặc trùng lặp",
+                     "AiSOC verdict: harmless or a duplicate");
+            }
+            std::string techniques;
+            if (const auto* all = item.field("mitre_techniques"))
+                for (std::size_t i = 0; i < all->items.size() && i < 5; ++i)
+                    techniques += (i == 0 ? "" : ", ") + all->items[i].text;
+            if (!techniques.empty())
+                note("MITRE ATT&CK: " + techniques, "MITRE ATT&CK: " + techniques);
+            if (const auto summary = plain(item, "ai_summary"); !summary.empty())
+                note("AI: " + summary, "AI: " + summary);
+            vi = shortText(vi);
+            en = shortText(en);
+
+            if (!far.empty())
+                problem.text += " (" + far + ")";
+            problem.text = shortText(problem.text);
+            if (near.size() == 1 && names.size() == 1)
+                problem.host = names.front();
+            if (near.empty() && names.empty())
+                out.add(problem);
+            for (std::size_t i = 0; i < near.size() && i < mostDevices; ++i) {
+                problem.address = near[i];
+                out.add(problem);
+            }
+            for (std::size_t i = 0; near.empty() && i < names.size() && i < mostDevices; ++i) {
+                problem.host = names[i];
+                out.add(problem);
+            }
+        }
+    }
+    // A case without an open alert names no device, but somebody is still working on it.
+    for (const auto& one : known)
+        if (!one.second.used && !one.second.name.empty())
+            out.add(one.second.problem);
+    return out.take();
+}
+std::string HubClients::aisocBody(const OasmReport& report) {
+    static constexpr const char* levels[] = {"info", "low", "medium", "high", "critical"};
+    Json json;
+    json.open('{').field("connector_id", "eye-horus").field("connector_type", "eye-horus");
+    json.field("source_format", "json").field("title", report.name);
+    json.field("description",
+               report.description + (report.solution.empty() ? "" : "\n\n" + report.solution));
+    json.field("severity", levels[static_cast<std::size_t>(report.severity)]);
+    json.key("tags").open('[').value("eye-horus").close(']').key("events").open('[').open('{');
+    // AiSOC takes the affected address from client.ipAddress of an event.
+    json.field("message", report.name).key("client").open('{');
+    json.field("ipAddress", report.address).close('}').key("ports").open('[');
+    for (const auto port : report.ports)
+        json.value(std::to_string(port));
+    json.close(']').close('}').close(']').close('}');
+    return json.text();
+}
+std::string HubClients::aisocKey(const OasmReport& report) {
+    std::uint64_t hash = 14695981039346656037ULL; // FNV-1a
+    for (const char c : report.name + "|" + report.description) {
+        hash ^= static_cast<unsigned char>(c);
+        hash *= 1099511628211ULL;
+    }
+    return "eye-horus:" + report.address + ":" + std::to_string(hash);
+}
+std::size_t HubClients::sendAisoc(const HubValues& values, const std::vector<OasmReport>& reports) {
+    const auto* system = find("aisoc");
+    if (!configured(*system, values))
+        throw std::invalid_argument("Connect AiSOC on the Linked view page first");
+    validate(*system, values);
+    const auto base = serverUrl(get(values, system->fields.front().name));
+    std::size_t sent = 0;
+    for (const auto& report : reports) {
+        try {
+            request("AiSOC", base + "/api/v1/alerts/submit",
+                    {"X-API-Key: " + get(values, "EYE_HORUS_AISOC_KEY"),
+                     "Content-Type: application/json", "Idempotency-Key: " + aisocKey(report)},
+                    aisocBody(report));
+        } catch (const std::runtime_error& error) {
+            throw std::runtime_error(std::string(error.what()) + " (" + std::to_string(sent) +
+                                     " sent before this; sending needs the scope alerts:write)");
+        }
+        ++sent;
+    }
+    return sent;
 }
 void HubClients::relocate(HubReading& reading, const std::string& serverHost) {
     if (!NetworkDevice::isValidIPv4(serverHost) || serverHost.rfind("127.", 0) == 0)
