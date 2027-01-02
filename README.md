@@ -172,6 +172,7 @@ Nếu dùng **VS Code**, mở thư mục dự án, cài tiện ích trong `.vsco
 - **Liên kết với Zabbix, Prometheus, Checkmk, OpManager, Wazuh, Elastic và OASM, kèm SIEM nhỏ**: xem [docs/INTEGRATIONS_VI.md](docs/INTEGRATIONS_VI.md).
 - **Học nền, giảm báo động giả**: xem [docs/BASELINE_VI.md](docs/BASELINE_VI.md).
 - **Dùng với thiết bị thật** (quét Wi-Fi, bắt gói trong lab, sơ đồ dây vật lý): xem [docs/FIELD_GUIDE_VI.md](docs/FIELD_GUIDE_VI.md), bắt đầu bằng `eye_horus --field doctor`.
+- **Chạy như dịch vụ (production)**: gói cài, systemd, quyền tối thiểu, sao lưu, nâng cấp, xem [docs/PRODUCTION_VI.md](docs/PRODUCTION_VI.md).
 - **Nghiệm thu bản Stable** trên máy Kali và thiết bị thật: xem [docs/ACCEPTANCE_VI.md](docs/ACCEPTANCE_VI.md).
 - `W`: thông số Wi-Fi của máy local. `F`: mở màn hình RF Diagnostics (Hardware / Wi-Fi).
 - Trong màn hình RF: `1/2` đổi tab, `j/k` chọn card, `←/→` đổi trang register,

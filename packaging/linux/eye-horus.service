@@ -1,0 +1,58 @@
+[Unit]
+Description=Eye Horus network monitoring
+Documentation=file:/usr/share/doc/eye-horus/PRODUCTION_VI.md
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/eye_horus --gui --service --port 8765 --data-dir /var/lib/eye-horus
+# Addresses and passwords of other systems (NETMON_SNMP_*, EYE_HORUS_*). Read by systemd as
+# root, so the file can be closed to everybody else.
+EnvironmentFile=-/etc/eye-horus/eye-horus.env
+Environment=HOME=/var/lib/eye-horus
+Restart=always
+RestartSec=5
+# Eye Horus reports every 20 seconds, and only while it serves pages.
+WatchdogSec=120
+TimeoutStopSec=60
+
+# A user of its own that exists only while it runs; the data stays in /var/lib/eye-horus.
+DynamicUser=yes
+User=eye-horus
+StateDirectory=eye-horus
+StateDirectoryMode=0700
+UMask=0077
+# Logins, sudo and firewall lines of this computer.
+SupplementaryGroups=systemd-journal
+# Capture and ping. A new Wi-Fi scan also needs CAP_NET_ADMIN, which may change the network
+# settings; see PRODUCTION_VI.md before adding it.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

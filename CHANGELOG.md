@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Background service for the `.deb` and `.rpm` packages (`eye-horus.service`, off until you enable it): a user of its own, only `CAP_NET_RAW`, writes only to `/var/lib/eye-horus`, restarts after a crash or a hang and keeps its data. `eye-horus --service` opens its interface. See `docs/PRODUCTION_VI.md`.
+- `production` preset: an optimised build without tests and with compiler and linker protections, which the release packages now use as well.
 - Free decryptors by ransomware family (`eye_horus --ransom decrypt`, `Ransomware` page): about 180 families from No More Ransom and Kaspersky as of 2027-01-01, with known limits, the other ways to get data back, and how to use a tool without losing more. Nothing is downloaded or run. The trace and `identify` know about 50 more families.
 - Remote help for an infected Windows computer (`Ransomware` page, `eye_horus --ransom isolate|collect|release`), for when nobody can go there: its firewall lets only the chosen computers through, connections, processes, registry and logs are taken and sealed, and the old firewall can be put back. Each action is started by a person for one computer, needs an administrator account and is written to the audit log.
 - Acceptance kit for real equipment (`scripts/accept/accept.py`, `docs/ACCEPTANCE_VI.md`): ten checks that let Eye Horus do one real thing each (Wi-Fi scan, capture, failed SSH logins on this computer, Suricata, cable, switch over SNMP, Wazuh, OpManager, 8 hours of running) and compare it with an independent program. It says whether this build may be called Stable and packs a redacted report. It never scans or attacks another device.
@@ -46,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 19 more tools in its catalogue, among them nuclei, httpx, naabu, testssl, trivy, yara, aide, arpwatch and sleuthkit.
 
 ### Changed
+- Acceptance counts only for the installed package and its running service. It also checks the rights of the service, recovery after a crash, and that no data is lost.
 - Every page and report starts with the problem, the device, its level and what to do next. Setup, scoring rules and test attacks are folded below. Shorter texts, and a hint for a missing tool appears once.
 - Every finding shows its evidence: source, time, and the log line, port, file or scan result it rests on. A conclusion nobody tested says that it is a guess. Times and details are kept from now on; scan results stored by an older version show "time not known" until the next scan. The AI still gets no log lines, addresses or names.
 - The Zero Trust review no longer says that a service needs no login only because its port is open, and shows how many devices and ports it was based on.

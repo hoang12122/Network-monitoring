@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <csignal>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,13 @@
 #include <string>
 #include <system_error>
 #include <thread>
+
+#if defined(__linux__)
+#include <cstring>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
 
 using namespace eyehorus;
 namespace {
@@ -29,6 +37,9 @@ void help() {
                  "  Opens a window of its own; closing it stops, unless shared online.\n"
                  "  --browser   mở trong trình duyệt / open in the usual browser\n"
                  "  --no-open   chỉ in địa chỉ / print the address only\n"
+                 "  --service   chạy nền dưới systemd, không in khóa / in the background, prints "
+                 "no key\n"
+                 "  --attach    chỉ mở phiên đang chạy / only open the one that already runs\n"
                  "  Only this computer can connect; other users need the key in the address.\n";
 }
 enum class Show { Window, Browser, Nothing };
@@ -83,12 +94,59 @@ private:
     std::filesystem::path path_;
     bool written_ = false;
 };
+// Tells systemd that the service is ready, and later that it still answers. Without systemd
+// nothing happens.
+class ServiceNotice {
+public:
+    ServiceNotice() {
+#if defined(__linux__)
+        const char* path = std::getenv("NOTIFY_SOCKET");
+        if (!path || (path[0] != '/' && path[0] != '@') ||
+            std::strlen(path) >= sizeof(address_.sun_path))
+            return;
+        address_.sun_family = AF_UNIX;
+        const auto length = std::strlen(path);
+        std::memcpy(address_.sun_path, path, length);
+        size_ = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + length);
+        if (path[0] == '@')
+            address_.sun_path[0] = '\0'; // abstract socket
+        socket_ = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+        unsetenv("NOTIFY_SOCKET"); // not for the programs Eye Horus starts
+#endif
+    }
+    ~ServiceNotice() {
+#if defined(__linux__)
+        if (socket_ >= 0)
+            close(socket_);
+#endif
+    }
+    ServiceNotice(const ServiceNotice&) = delete;
+    ServiceNotice& operator=(const ServiceNotice&) = delete;
+
+    void send(const std::string& state) const {
+#if defined(__linux__)
+        if (socket_ >= 0)
+            sendto(socket_, state.data(), state.size(), MSG_NOSIGNAL,
+                   reinterpret_cast<const sockaddr*>(&address_), size_);
+#else
+        (void)state;
+#endif
+    }
+
+private:
+#if defined(__linux__)
+    sockaddr_un address_{};
+    socklen_t size_ = 0;
+    int socket_ = -1;
+#endif
+};
 } // namespace
 
 int eyeHorusWebMain(int argc, char** argv) {
     std::string dataDir;
     unsigned port = 0;
     Show show = Show::Window;
+    bool service = false, attach = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--help" || arg == "-h") {
@@ -101,6 +159,11 @@ int eyeHorusWebMain(int argc, char** argv) {
         }
         if (arg == "--no-open") {
             show = Show::Nothing;
+        } else if (arg == "--service") {
+            service = true;
+            show = Show::Nothing;
+        } else if (arg == "--attach") {
+            attach = true;
         } else if (arg == "--browser") {
             show = Show::Browser;
         } else if (arg == "--data-dir" && i + 1 < argc) {
@@ -120,14 +183,26 @@ int eyeHorusWebMain(int argc, char** argv) {
     }
     if (dataDir.empty())
         dataDir = DataDirectory::find(argc > 0 ? argv[0] : nullptr);
-    std::filesystem::create_directories(dataDir);
+    if (!attach)
+        std::filesystem::create_directories(dataDir);
 
     SessionFile session(dataDir);
     if (const auto running = session.runningUrl(); !running.empty()) {
+        if (service) {
+            std::cerr << "Another Eye Horus uses " << dataDir << std::endl;
+            return 1;
+        }
         std::cout << "Eye Horus đang chạy / already running:\n  " << running << std::endl;
         openPage(running, show, nullptr);
         return 0;
     }
+    if (attach) {
+        std::cerr << "Không có Eye Horus nào đang chạy với / no Eye Horus runs with " << dataDir
+                  << "\nDịch vụ / service: sudo systemctl start eye-horus; cần sudo để mở / "
+                     "opening it needs sudo\n";
+        return 1;
+    }
+    const ServiceNotice notice;
     AuditLog::setVia("gui");
     AppController controller(dataDir);
     if (!controller.loadInitialData())
@@ -151,22 +226,34 @@ int eyeHorusWebMain(int argc, char** argv) {
     console.hub().start();
     console.setMonitoring(true, 15);
 
-    std::cout << "Eye Horus 2.0.0 RC15\n\n  " << SessionFile::url(server.port(), "key", key)
-              << "\n\n";
+    // What a service prints is kept in the system journal, which others may read.
+    if (service)
+        std::cout << "Eye Horus 2.0.0 RC15, 127.0.0.1:" << server.port()
+                  << "\nMở giao diện / open the interface: eye-horus --service" << std::endl;
+    else
+        std::cout << "Eye Horus 2.0.0 RC15\n\n  " << SessionFile::url(server.port(), "key", key)
+                  << "\n\n";
     ChildProcess window;
     const auto local = [&] {
         return SessionFile::url(server.port(), "open", console.makeTicket());
     };
     bool followed = true;
-    if (!openPage(local(), show, &window))
-        std::cout << "Mở địa chỉ trên trong trình duyệt của máy này.\n"
-                     "Open the address above in the browser of this computer.\n";
-    std::cout << "Nhấn Ctrl+C để dừng. / Ctrl+C stops." << std::endl;
+    if (!service) {
+        if (!openPage(local(), show, &window))
+            std::cout << "Mở địa chỉ trên trong trình duyệt của máy này.\n"
+                         "Open the address above in the browser of this computer.\n";
+        std::cout << "Nhấn Ctrl+C để dừng. / Ctrl+C stops." << std::endl;
+    }
+    notice.send("READY=1");
     for (unsigned round = 0; !interrupted && !console.quitRequested(); ++round) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         console.saveWhenDue();
         if (round % 10 == 0)
             console.share().tend();
+        // Only while pages are really served: systemd restarts a program that hangs.
+        if (service && round % 100 == 0 &&
+            !HttpServer::localGet(server.port(), "/logo.svg").empty())
+            notice.send("WATCHDOG=1");
         if (show != Show::Window || window.running())
             continue;
         if (round < 40) {
@@ -180,6 +267,7 @@ int eyeHorusWebMain(int argc, char** argv) {
             break; // the window was closed
         }
     }
+    notice.send("STOPPING=1");
     std::cout << "Đang lưu và dừng... / Saving and stopping..." << std::endl;
     std::this_thread::sleep_for(std::chrono::milliseconds(200)); // lets "quit" be answered
     window.stop();

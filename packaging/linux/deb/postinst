@@ -1,0 +1,7 @@
+#!/bin/sh
+# The service is installed but not started: the user decides. A running one gets the new program.
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    [ -z "${2:-}" ] || systemctl try-restart eye-horus.service || true
+fi
