@@ -42,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 19 more tools in its catalogue, among them nuclei, httpx, naabu, testssl, trivy, yara, aide, arpwatch and sleuthkit.
 
 ### Changed
+- Every page and report starts with the problem, the device, its level and what to do next. Setup, scoring rules and test attacks are folded below. Shorter texts, and a hint for a missing tool appears once.
+- Every finding shows its evidence: source, time, and the log line, port, file or scan result it rests on. A conclusion nobody tested says that it is a guess. Times and details are kept from now on; scan results stored by an older version show "time not known" until the next scan. The AI still gets no log lines, addresses or names.
+- The Zero Trust review no longer says that a service needs no login only because its port is open, and shows how many devices and ports it was based on.
 - Scans, network discovery, port checks and AI pentest plans are now blocked until the target is declared in the authorised scope, and attack suggestions are hidden outside it. After an update, declare your network once: `eye_horus --scope add 192.168.1.0/24 "my network"`, or answer the question in the graphical interface. `--asm scan` ends with code 4 when blocked.
 - Fewer false signs of automated attacks: successful logins to many devices, one mistyped password and informational IDS notes no longer count, and a chain joins only steps that are sure enough.
 - The sidebar is grouped by function. Scanning and step-by-step investigation have their own pages, apart from the security assistant.

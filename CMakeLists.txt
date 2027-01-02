@@ -235,6 +235,7 @@ add_library(netmonitor_core STATIC
     src/monitoring/JsonReader.cpp
     src/monitoring/HttpCall.cpp
     src/monitoring/AiAssistant.cpp
+    src/eye_horus/Proof.cpp
     src/eye_horus/ToolAdvisor.cpp
     src/eye_horus/AdvisorReport.cpp
     src/eye_horus/Investigation.cpp

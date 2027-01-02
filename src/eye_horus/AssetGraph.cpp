@@ -50,6 +50,12 @@ std::string cell(std::string text) {
     return out + '"';
 }
 constexpr const char* kLevels[] = {"info", "low", "medium", "high", "critical"};
+constexpr const char* kLevelsVi[] = {"thông tin", "thấp", "trung bình", "cao", "nghiêm trọng"};
+// "Apache 2.4.49 - Path Traversal (CVE-2021-41773)"
+std::string nameOf(const OasmFinding& finding) {
+    const auto name = Proof::clean(finding.name, 120);
+    return finding.cves.empty() ? name : name + " (" + finding.cves.front() + ")";
+}
 } // namespace
 
 // --- Notes of the user ---
@@ -198,6 +204,7 @@ void AssetGraph::gather() {
     for (const auto& service : input_.weaknesses.services) {
         auto& asset = assets_[place(service.address, service.host)];
         asset.ports.insert(service.port);
+        asset.seen.emplace(service.port, service.proof());
         asset.sources.insert("scan");
     }
     for (const auto& finding : input_.weaknesses.findings) {
@@ -206,6 +213,8 @@ void AssetGraph::gather() {
         auto& asset = assets_[place(finding.address, finding.host)];
         asset.findings.push_back(finding);
         asset.ports.insert(finding.ports.begin(), finding.ports.end());
+        for (const auto port : finding.ports)
+            asset.seen.emplace(port, finding.proof());
         asset.sources.insert("scan");
     }
     const auto attach = [&](const HubProblem& problem) {
@@ -334,8 +343,25 @@ void AssetGraph::explain() {
     }
 }
 void AssetGraph::score(LinkedAsset& asset) const {
-    const auto add = [&](unsigned points, const std::string& vi, const std::string& en) {
-        asset.reasons.push_back({points, vi, en});
+    const auto add = [&](unsigned points, const std::string& vi, const std::string& en,
+                         const Proof& proof = {}) {
+        asset.reasons.push_back({points, vi, en, proof});
+    };
+    // What a monitoring system says is as old as the last time it was read.
+    const auto viewOf = [&](HostState state) {
+        Proof proof;
+        for (const auto& view : asset.views) {
+            if (view.second != state)
+                continue;
+            proof.source += (proof.source.empty() ? "" : ", ") + title(view.first);
+            for (const auto& reading : input_.readings)
+                if (reading.system == view.first)
+                    proof.at = std::max(proof.at, reading.readAt);
+        }
+        return proof;
+    };
+    const auto proofOf = [](const HubProblem& problem) {
+        return Proof{title(problem.source), problem.since, problem.evidence, false};
     };
     // Availability: several systems that agree are worth more than one.
     std::vector<std::string> up, down;
@@ -354,12 +380,14 @@ void AssetGraph::score(LinkedAsset& asset) const {
                 " vẫn thấy máy chạy: nhiều khả năng lỗi ở đường mạng hoặc tường lửa, không phải ở "
                 "máy",
             joined(down) + " cannot reach it while " + joined(up) +
-                " can: the path or a firewall is the likely fault, not the device");
+                " can: the path or a firewall is the likely fault, not the device",
+            viewOf(HostState::Down));
     } else if (down.size() > 1) {
         add(35, joined(down) + " cùng xác nhận máy đã ngừng trả lời",
-            joined(down) + " agree that it stopped answering");
+            joined(down) + " agree that it stopped answering", viewOf(HostState::Down));
     } else if (!down.empty()) {
-        add(25, down.front() + " báo máy ngừng trả lời", down.front() + " reports it as down");
+        add(25, down.front() + " báo máy ngừng trả lời", down.front() + " reports it as down",
+            viewOf(HostState::Down));
     }
     if (!asset.affected.empty()) {
         const auto count = std::to_string(asset.affected.size());
@@ -368,50 +396,82 @@ void AssetGraph::score(LinkedAsset& asset) const {
     }
     // Weaknesses, and whether something is going on there right now.
     Severity worst = Severity::Info;
-    bool exploited = false;
+    const OasmFinding *top = nullptr, *exploited = nullptr;
+    std::size_t weak = 0; // what a scanner only notes is no weakness
     for (const auto& finding : asset.findings) {
+        weak += finding.severity > Severity::Info ? 1U : 0U;
         worst = std::max(worst, finding.severity);
-        exploited = exploited || finding.knownExploited;
+        if (!top || finding.severity > top->severity)
+            top = &finding;
+        if (finding.knownExploited && !exploited)
+            exploited = &finding;
     }
     static constexpr unsigned weight[] = {0, 3, 12, 30, 45};
     if (const auto points = weight[static_cast<std::size_t>(worst)]) {
-        const auto count = std::to_string(asset.findings.size());
-        add(points, count + " lỗ hổng, nặng nhất ở mức " + kLevels[static_cast<std::size_t>(worst)],
-            count + " weaknesses, the worst is " + kLevels[static_cast<std::size_t>(worst)]);
+        const auto level = static_cast<std::size_t>(worst);
+        const auto count = std::to_string(weak);
+        add(points,
+            (weak == 1 ? "Lỗ hổng mức " + std::string(kLevelsVi[level])
+                       : count + " lỗ hổng, nặng nhất mức " + kLevelsVi[level]) +
+                ": " + nameOf(*top),
+            (weak == 1 ? "A weakness, " + std::string(kLevels[level])
+                       : count + " weaknesses, the worst " + kLevels[level]) +
+                ": " + nameOf(*top),
+            top->proof());
     }
     if (exploited)
-        add(20, "Có lỗ hổng đang bị khai thác ngoài thực tế (danh mục CISA)",
-            "One weakness is exploited in the wild (CISA catalogue)");
+        add(20, "Kẻ tấn công đang dùng lỗ hổng này ngoài thực tế: " + nameOf(*exploited),
+            "Exploited in the wild: " + nameOf(*exploited),
+            {"CISA KEV, " + exploited->proof().source, exploited->seen, "", false});
     std::vector<std::string> risky;
+    Proof scan;
     for (const auto port : asset.ports)
-        if (ToolAdvisor::adviceFor(port).risky)
+        if (ToolAdvisor::adviceFor(port).risky) {
             risky.push_back(std::to_string(port));
+            const auto seen = asset.seen.find(port);
+            if (seen == asset.seen.end())
+                continue;
+            const auto& one = seen->second;
+            if (scan.source.find(one.source) == std::string::npos)
+                scan.source += (scan.source.empty() ? "" : ", ") + one.source;
+            scan.at = std::max(scan.at, one.at);
+            scan.detail += (scan.detail.empty() ? "" : "; ") + one.detail;
+            scan.guess = scan.guess || one.guess;
+        }
     if (!risky.empty())
         add(static_cast<unsigned>(std::min<std::size_t>(risky.size() * 6, 18)),
-            "Cổng rủi ro đang mở: " + joined(risky), "Risky open ports: " + joined(risky));
+            "Cổng rủi ro đang mở: " + joined(risky), "Risky open ports: " + joined(risky), scan);
     Severity loudest = Severity::Info;
+    const HubProblem *first = nullptr, *breach = nullptr;
     std::set<std::string> who;
     for (const auto& problem : asset.problems) {
         loudest = std::max(loudest, problem.severity);
+        if (!first || problem.severity > first->severity)
+            first = &problem;
+        if (problem.breach && !breach)
+            breach = &problem;
         who.insert(title(problem.source));
         if (problem.source == "ransomware" && problem.severity == Severity::Critical)
             add(60, "Có dấu vết ransomware: cô lập máy này trước",
-                "Traces of ransomware: isolate this device first");
+                "Traces of ransomware: isolate this device first", proofOf(problem));
     }
     static constexpr unsigned noise[] = {0, 3, 8, 14, 20};
     if (const auto points = noise[static_cast<std::size_t>(loudest)];
         points && asset.cause.empty()) {
         const auto names = joined({who.begin(), who.end()});
         const auto count = std::to_string(asset.problems.size());
-        add(points, count + " cảnh báo đang mở từ " + names, count + " open alerts from " + names);
+        const auto& vi = first->textVi.empty() ? first->text : first->textVi;
+        add(points,
+            count + " cảnh báo đang mở từ " + names + ", nặng nhất: " + Proof::clean(vi, 160),
+            count + " open alerts from " + names + ", the worst: " + Proof::clean(first->text, 160),
+            proofOf(*first));
         if (worst >= Severity::High)
             add(10, "Máy vừa có lỗ hổng nặng vừa đang có cảnh báo: hãy xem trước các máy khác",
                 "A serious weakness and open alerts at once: look at this one first");
     }
-    if (std::any_of(asset.problems.begin(), asset.problems.end(),
-                    [](const HubProblem& problem) { return problem.breach; }))
+    if (breach)
         add(40, "Có dấu hiệu đã bị đăng nhập trái phép: xem máy này ngay",
-            "Signs that somebody already got in: look at this device now");
+            "Signs that somebody already got in: look at this device now", proofOf(*breach));
     for (const auto& metric : asset.metrics)
         if (metric.second >= 90) {
             const auto amount = std::to_string(static_cast<int>(metric.second)) + "%";

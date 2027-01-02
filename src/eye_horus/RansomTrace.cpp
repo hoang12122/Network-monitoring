@@ -608,6 +608,8 @@ std::vector<HubProblem> RansomStore::problems() const {
         problem.severity = hit ? Severity::Critical : Severity::Medium;
         problem.breach = hit;
         problem.since = host.first ? host.first : host.checked;
+        if (!host.finds.empty())
+            problem.evidence = host.finds.front().where;
         if (hit)
             problem.techniques = {"T1486"};
         out.push_back(std::move(problem));

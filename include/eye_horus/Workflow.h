@@ -22,6 +22,7 @@ public:
     std::string asset, name, address, caseId;
     std::string vi, en;
     Severity severity = Severity::Low;
+    Proof proof = {};
 };
 class WorkflowState {
 public:

@@ -122,8 +122,14 @@ OasmReport InvestigationCase::report(bool vi) const {
     out.ports = riskyPorts;
     // A lost connection is no vulnerability: it goes along as information only.
     out.severity = weakness ? severity : Severity::Info;
-    for (const auto& reason : vi ? reasonsVi : reasonsEn)
-        out.description += reason + '\n';
+    const auto& reasons = vi ? reasonsVi : reasonsEn;
+    for (std::size_t i = 0; i < reasons.size(); ++i) {
+        const auto proof = i < proofs.size() ? proofs[i] : Proof{};
+        // What Eye Horus measured goes along in full. Lines of other logs may name people.
+        const bool own = proof.source == "Eye Horus";
+        out.description += (proof.source.empty() || own ? "" : proof.source + ": ") + reasons[i] +
+                           (own ? " (" + proof.text(vi) + ")" : "") + '\n';
+    }
     for (const auto& step : steps)
         if (step.phase == CasePhase::Recover && step.command.empty())
             out.solution += (vi ? step.textVi : step.textEn) + '\n';
@@ -191,7 +197,8 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
 
     // --- Why ---
     std::size_t hidden = 0;
-    const auto reason = [&](const std::string& vi, const std::string& en, Severity severity) {
+    const auto reason = [&](const std::string& vi, const std::string& en, Severity severity,
+                            const Proof& proof) {
         out.severity = std::max(out.severity, severity);
         if (out.reasonsVi.size() == kReasons) {
             ++hidden;
@@ -199,18 +206,20 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         }
         out.reasonsVi.push_back(vi);
         out.reasonsEn.push_back(en);
+        out.proofs.push_back(proof);
     };
     for (const auto& alert : context_.alerts) {
         if (alert.address != subject)
             continue;
         (alert.slow() ? delay : outage) = true;
-        reason("Cảnh báo từ " + alert.time + ": " + alert.message,
-               "Alert since " + alert.time + ": " + alert.message, Severity::Medium);
+        reason(alert.slow() ? "Máy trả lời chậm" : "Máy không trả lời",
+               alert.slow() ? "The device answers slowly" : "The device does not answer",
+               Severity::Medium, {"Eye Horus", Proof::seconds(alert.time), alert.message, false});
     }
     for (const auto& sign : context_.signs)
         if (sign.address == subject) {
             security = true;
-            reason(sign.textVi, sign.textEn, sign.severity);
+            reason(sign.textVi, sign.textEn, sign.severity, sign.proof);
         }
     std::vector<std::uint16_t> ports;
     for (const auto& service : context_.services) {
@@ -224,7 +233,7 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
         out.riskyPorts.push_back(service.port);
         const auto front = "TCP " + std::to_string(service.port) + ": ";
         reason(front + advice.reasonVi, front + advice.reasonEn,
-               advice.severe ? Severity::High : Severity::Medium);
+               advice.severe ? Severity::High : Severity::Medium, service.proof());
     }
     std::vector<const OasmFinding*> found;
     for (const auto& finding : oasm_.findings)
@@ -237,14 +246,13 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
     for (const auto* finding : found) {
         security = true;
         ports.insert(ports.end(), finding->ports.begin(), finding->ports.end());
-        auto text = "OASM" + (finding->scanner.empty() ? "" : " / " + finding->scanner) + ": " +
-                    finding->name;
+        auto text = finding->name;
         for (std::size_t i = 0; i < finding->cves.size() && i < 3; ++i)
             text += (i == 0 ? " (" : ", ") + finding->cves[i];
         text += finding->cves.empty() ? "" : ")";
         reason(text + (finding->knownExploited ? " - đang bị khai thác ngoài thực tế" : ""),
                text + (finding->knownExploited ? " - exploited in the wild" : ""),
-               finding->knownExploited ? Severity::Critical : finding->severity);
+               finding->knownExploited ? Severity::Critical : finding->severity, finding->proof());
     }
     bool exposed = false;
     for (const auto& service : oasm_.services) {
@@ -254,16 +262,18 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
             continue;
         security = exposed = true;
         ports.push_back(service.port);
-        const auto front = "OASM, TCP " + std::to_string(service.port) + ": ";
+        const auto front = "TCP " + std::to_string(service.port) + ": ";
         reason(front + advice.reasonVi, front + advice.reasonEn,
-               local ? Severity::Medium : Severity::High);
+               local ? Severity::Medium : Severity::High, service.proof());
     }
     if (asked && out.reasonsVi.empty())
-        reason("Bạn yêu cầu truy vết địa chỉ này", "You asked to trace this address",
-               Severity::Medium);
+        reason("Bạn yêu cầu truy vết địa chỉ này; Eye Horus chưa thấy dấu hiệu nào ở máy này",
+               "You asked to trace this address; Eye Horus has seen no sign on it yet",
+               Severity::Medium, {});
     if (hidden != 0) {
         out.reasonsVi.push_back("và " + std::to_string(hidden) + " lý do khác");
         out.reasonsEn.push_back("and " + std::to_string(hidden) + " more");
+        out.proofs.push_back({});
     }
 
     StepList step(advisor_, out.steps);
@@ -443,8 +453,9 @@ InvestigationCase Investigation::build(const std::string& subject, bool asked) c
     for (const auto* finding : found)
         if (!finding->solution.empty() && told.size() < kReasons &&
             told.insert(finding->solution).second)
-            step.add(Phase::Recover, "OASM khuyên: " + finding->solution,
-                     "OASM advises: " + finding->solution);
+            step.add(Phase::Recover,
+                     finding->proof().source + " khuyên: " + Proof::clean(finding->solution),
+                     finding->proof().source + " advises: " + Proof::clean(finding->solution));
     if (own && security)
         step.add(Phase::Recover, "Kiểm tra lại cấu hình bảo mật của máy này",
                  "Audit the security settings of this computer", "lynis",

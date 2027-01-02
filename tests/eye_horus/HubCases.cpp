@@ -418,6 +418,8 @@ void desk() {
 
     auto shell = sign("aisoc", "Web shell", Severity::Critical, {"T1505.003"});
     shell.confirmed = true;
+    shell.since = 1100;
+    shell.evidence = "POST /up.php from 10.0.0.66 by alice";
     auto web = machine("10.0.0.5", {guess, shell});
     OasmFinding hole;
     hole.severity = Severity::High;
@@ -429,8 +431,12 @@ void desk() {
                 desk.cases().size() == 1,
             "two sources, a verdict and a weakness: " + std::to_string(item.confidence));
     unsigned sum = 0;
-    for (const auto& receipt : item.receipts)
+    bool proven = false;
+    for (const auto& receipt : item.receipts) {
         sum += receipt.points;
+        proven = proven || (receipt.proof.at == 1100 && receipt.proof.detail == shell.evidence);
+    }
+    require(proven, "the reason names the log line and its time");
     require(sum == 35 + 20 + 30 + 10 + 10, "every point has its reason");
     require(item.techniques().front().id == "T1505.003" && item.techniques().back().id == "T1110",
             "in the order of an attack");
@@ -444,6 +450,8 @@ void desk() {
     const auto question = SocDesk::question(item, true);
     require(question.find("10.0.0.5") == std::string::npos &&
                 question.find("Web shell") == std::string::npos &&
+                question.find("up.php") == std::string::npos &&
+                question.find("alice") == std::string::npos &&
                 question.find("T1110") != std::string::npos,
             question);
     desk.opinion("EH-0001", "T1110 and T1505 used CVE-2024-4577, later CVE-2021-44228 and T1041",
@@ -521,6 +529,7 @@ void workflow() {
     auto weak = machine("10.0.0.6", {});
     OasmFinding hole;
     hole.name = "Old TLS";
+    hole.scanner = "nuclei";
     hole.severity = Severity::Critical;
     weak.findings.push_back(hole);
     weak.sources.insert("scan");
@@ -538,6 +547,7 @@ void workflow() {
     for (const auto& task : flow.tasks())
         order += task.action + ":" + task.address.substr(7) + " ";
     require(order == "fix:6 case:5 scan:9 monitor:7 ", order);
+    require(!flow.tasks().front().proof.empty(), "a fix names what found the weakness");
     open.status = CaseStatus::Investigating;
     require(Workflow({machine("10.0.0.5", {})}, {open}, state).tasks().front().action == "scan",
             "an attack under investigation on a device that was never scanned");
@@ -641,6 +651,10 @@ void attacks() {
     }
     SiemCenter again(folder.text());
     require(again.open(1013).size() == 4, "kept after a restart");
+    for (const auto& incident : again.open(1013))
+        require(!incident.lines.empty() && incident.lines.front().time >= 1000 &&
+                    incident.lines.front().text.find("10.0.0.") != std::string::npos,
+                "every attack keeps the log lines it rests on: " + incident.rule);
     require(again.close(id) && again.open(1013).size() == 3, "closed");
     require(again.open(1013 + 90000).size() == 1, "only a possible break-in stays open");
 

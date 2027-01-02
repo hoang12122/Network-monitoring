@@ -138,6 +138,26 @@ std::string OasmClient::server(const std::string& url) {
                                     "the key would be readable on the way");
     return (encrypted ? secure : plain) + rest;
 }
+namespace {
+std::string seenBy(const std::string& scanner, bool server) {
+    if (server)
+        return scanner.empty() ? "OASM" : "OASM / " + scanner;
+    return scanner.empty() ? "Eye Horus --asm" : scanner;
+}
+// When OASM last saw it.
+std::uint64_t seenAt(const netops::JsonValue& item) {
+    const auto updated = Proof::seconds(item.string("updatedAt"));
+    return updated ? updated : Proof::seconds(item.string("createdAt"));
+}
+} // namespace
+Proof OasmFinding::proof() const {
+    return {seenBy(scanner, server), seen, evidence, false};
+}
+Proof OasmService::proof() const {
+    return {seenBy(scanner, server), seen,
+            "TCP " + std::to_string(port) + (evidence.empty() ? "" : " " + evidence),
+            evidence.empty()};
+}
 OasmPage OasmClient::readPage(const std::string& json) {
     const auto root = netops::JsonValue::parse(json, "OASM");
     OasmPage page;
@@ -164,6 +184,8 @@ OasmPage OasmClient::readPage(const std::string& json) {
             finding.scanner = shortText(tool->string("name"));
         finding.severity = severity(item.string("severity"));
         finding.knownExploited = isTrue(item, "isKnownExploited");
+        finding.seen = seenAt(item);
+        finding.server = true;
         page.findings.push_back(finding);
     }
     return page;
@@ -186,6 +208,8 @@ std::vector<OasmService> OasmClient::readServices(const std::string& json) {
         for (const auto& address : addresses)
             if (service.address.empty() && NetworkDevice::isValidIPv4(address))
                 service.address = address;
+        service.seen = seenAt(item);
+        service.server = true;
         out.push_back(service);
     }
     return out;

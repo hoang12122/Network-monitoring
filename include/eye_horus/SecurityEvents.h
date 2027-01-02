@@ -41,6 +41,12 @@ public:
 
     static const char* kindName(Kind kind);
 };
+// One log line that an incident rests on.
+class LogLine {
+public:
+    std::uint64_t time = 0;
+    std::string text;
+};
 // What several events mean together.
 class Incident {
 public:
@@ -54,11 +60,12 @@ public:
     unsigned count = 0;
     std::string textVi, textEn, adviceVi, adviceEn;
     bool closed = false;
-    int confidence = 50;      // 0 to 100: how sure it is that this is an attack
-    std::string whyVi, whyEn; // what raised or lowered it
-    std::string keys;         // habits to accept when the user says it is normal, by lines
-    unsigned repeats = 0;     // came again after it was handled, and was kept quiet
-    std::uint64_t quiet = 0;  // until then
+    int confidence = 50;        // 0 to 100: how sure it is that this is an attack
+    std::string whyVi, whyEn;   // what raised or lowered it
+    std::string keys;           // habits to accept when the user says it is normal, by lines
+    unsigned repeats = 0;       // came again after it was handled, and was kept quiet
+    std::uint64_t quiet = 0;    // until then
+    std::vector<LogLine> lines; // the log lines behind it: the first and the latest
 };
 // What the user decided about false alarms.
 class Exception {
@@ -100,6 +107,7 @@ public:
     static constexpr unsigned kSlowPorts = 20;         // the same
     static constexpr int kSure = 40; // less sure alerts are no step of an attack chain
     static constexpr std::size_t kExceptions = 200;
+    static constexpr std::size_t kLines = 3; // log lines kept with an incident
 
     void add(const SecurityEvent& event);
     void restore(const Incident& incident);
@@ -170,6 +178,7 @@ private:
     class Chain {
     public:
         std::map<std::string, std::uint64_t> steps;
+        std::map<std::string, LogLine> lines; // the log line of each step
     };
     class Amount {
     public:

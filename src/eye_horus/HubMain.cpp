@@ -54,12 +54,16 @@ void systems(MonitorHub& hub, bool vi) {
 void events(MonitorHub& hub, bool vi) {
     const auto time = static_cast<std::uint64_t>(std::time(nullptr));
     const auto open = hub.siem().open(time);
-    for (const auto& item : open)
+    for (const auto& item : open) {
         std::cout << "[" << item.rule << "] " << (item.address.empty() ? item.host : item.address)
                   << "  " << (vi ? item.textVi : item.textEn) << "\n     - "
                   << (vi ? "Tin cậy " : "Confidence ") << item.confidence
                   << (item.whyEn.empty() ? "%" : "%: ") << (vi ? item.whyVi : item.whyEn)
                   << "\n     - " << (vi ? item.adviceVi : item.adviceEn) << '\n';
+        for (const auto& line : item.lines)
+            std::cout << "     " << Proof::clock(line.time) << "  " << Proof::clean(line.text)
+                      << '\n';
+    }
     if (open.empty())
         std::cout
             << (vi ? "Không có cuộc tấn công nào đang mở. Nhật ký chỉ được nhận khi giao diện "
@@ -114,7 +118,8 @@ void assets(const AssetGraph& graph, bool vi) {
         }
         std::cout << "}\n";
         for (const auto& reason : asset.reasons)
-            std::cout << "     - " << (vi ? reason.vi : reason.en) << '\n';
+            std::cout << "     - " << (vi ? reason.vi : reason.en) << '\n'
+                      << (reason.proof.empty() ? "" : "         " + reason.proof.text(vi) + "\n");
     }
 }
 void next(const Workflow& flow, bool vi) {
@@ -122,7 +127,8 @@ void next(const Workflow& flow, bool vi) {
         std::cout << '[' << Workflow::stageName(task.stage, vi) << "] " << task.name
                   << (task.address.empty() || task.address == task.name ? ""
                                                                         : " (" + task.address + ")")
-                  << ": " << (vi ? task.vi : task.en) << '\n';
+                  << ": " << (vi ? task.vi : task.en) << '\n'
+                  << (task.proof.empty() ? "" : "     " + task.proof.text(vi) + "\n");
     if (flow.tasks().empty())
         std::cout << (vi ? "Không có việc nào cần làm.\n" : "Nothing to do.\n");
 }

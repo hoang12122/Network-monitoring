@@ -1,4 +1,5 @@
 #pragma once
+#include "eye_horus/Proof.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -15,6 +16,11 @@ public:
     std::string scanner; // the connector that reported it, such as "nuclei"
     Severity severity = Severity::Info;
     bool knownExploited = false; // in the CISA catalogue
+    std::string evidence;        // what matched: the address and the template
+    std::uint64_t seen = 0;      // UTC seconds of the scan, 0: not known
+    bool server = false;         // read from an OASM server, not scanned here
+
+    Proof proof() const;
 };
 class OasmPage {
 public:
@@ -26,6 +32,13 @@ class OasmService {
 public:
     std::string host, address; // address: a valid IPv4, or empty
     std::uint16_t port = 0;
+    std::string scanner;    // "nmap", "naabu", or empty
+    std::string evidence;   // the service and version it answered with
+    std::uint64_t seen = 0; // UTC seconds of the scan, 0: not known
+    bool server = false;    // read from an OASM server, not scanned here
+
+    // Without an answer of the service, what it is follows from the port number only.
+    Proof proof() const;
 };
 class OasmResult {
 public:
