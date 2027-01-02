@@ -9,6 +9,7 @@
 #include "eye_horus/OasmClient.h"
 #include "eye_horus/OnlineShare.h"
 #include "eye_horus/RansomTrace.h"
+#include "eye_horus/RemoteHelp.h"
 #include "eye_horus/ToolAdvisor.h"
 #include "eye_horus/TrafficRecorder.h"
 #include <atomic>
@@ -138,5 +139,6 @@ private:
     OnlineShare share_; // its server asks the members above
     MonitorHub hub_;
     RansomHunt ransom_;
+    RemoteHelp remote_;
 };
 } // namespace eyehorus

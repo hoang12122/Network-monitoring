@@ -117,7 +117,7 @@ WebConsole::WebConsole(AppController& controller, TrafficRecorder& traffic, std:
       key_(std::move(key)),
       share_(controller.getDataDir(),
              [this](const HttpRequest& request) { return guestView(request); }),
-      hub_(controller), ransom_(controller.getDataDir()) {
+      hub_(controller), ransom_(controller.getDataDir()), remote_(controller.getDataDir()) {
     registerReads();
     registerActions();
     registerEvidence();
