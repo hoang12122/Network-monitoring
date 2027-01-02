@@ -19,7 +19,7 @@ target_sources(eye_horus PRIVATE src/eye_horus/CheckMain.cpp src/eye_horus/Admin
 target_compile_definitions(eye_horus PRIVATE EYE_HORUS_EMBEDDED_ENTRY=1)
 if(TARGET netmonitor_core)
     target_sources(eye_horus PRIVATE src/operations_main.cpp src/eye_horus/AdvisorMain.cpp
-                                      src/eye_horus/AsmMain.cpp)
+                                      src/eye_horus/AsmMain.cpp src/eye_horus/EvidenceMain.cpp)
     target_link_libraries(eye_horus PRIVATE netmonitor_core)
     target_compile_definitions(eye_horus PRIVATE EYE_HORUS_EMBEDDED_OPS=1)
 endif()
@@ -37,7 +37,7 @@ if(TARGET netmonitor_core)
         VERBATIM)
     add_library(eye_horus_web STATIC
         src/eye_horus/HttpServer.cpp src/eye_horus/TrafficRecorder.cpp
-        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp
+        src/eye_horus/CaptureJob.cpp src/eye_horus/WebConsole.cpp src/eye_horus/WebEvidence.cpp
         src/eye_horus/LocalPrograms.cpp src/eye_horus/OnlineShare.cpp
         src/eye_horus/HubClients.cpp src/eye_horus/AssetGraph.cpp src/eye_horus/MonitorHub.cpp
         src/eye_horus/SecurityEvents.cpp src/eye_horus/OutboundLog.cpp src/eye_horus/SiemCenter.cpp
@@ -119,7 +119,7 @@ if(TARGET netmonitor AND NETMON_BUILD_TESTS)
     add_test(NAME unified_dashboard_version COMMAND eye_horus --dashboard --version)
     set_tests_properties(unified_dashboard_version PROPERTIES PASS_REGULAR_EXPRESSION "Eye Horus" TIMEOUT 10)
 endif()
-foreach(_doc LICENSE README.md docs/GUI_VI.md docs/INTEGRATIONS_VI.md docs/SYSTEM_DESIGN_VI.md docs/FIELD_GUIDE_VI.md docs/TOOL_ASSISTANT_VI.md docs/EYE_HORUS_RC8.md docs/EYE_HORUS_RC9.md docs/EYE_HORUS_RC10.md docs/EYE_HORUS_RC11.md docs/EYE_HORUS_RC12.md docs/EYE_HORUS_RC13.md docs/EYE_HORUS_RC14.md docs/ACCEPTANCE_RC14.md tests/eye_horus/replay.tsv tests/eye_horus/replay_continue.tsv tests/eye_horus/mac_evidence.tsv tests/eye_horus/mac_sample.pcap)
+foreach(_doc LICENSE README.md docs/GUI_VI.md docs/INTEGRATIONS_VI.md docs/SYSTEM_DESIGN_VI.md docs/FIELD_GUIDE_VI.md docs/TOOL_ASSISTANT_VI.md docs/EVIDENCE_VI.md docs/EYE_HORUS_RC8.md docs/EYE_HORUS_RC9.md docs/EYE_HORUS_RC10.md docs/EYE_HORUS_RC11.md docs/EYE_HORUS_RC12.md docs/EYE_HORUS_RC13.md docs/EYE_HORUS_RC14.md docs/ACCEPTANCE_RC14.md tests/eye_horus/replay.tsv tests/eye_horus/replay_continue.tsv tests/eye_horus/mac_evidence.tsv tests/eye_horus/mac_sample.pcap)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_doc}")
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/${_doc}" DESTINATION ${CMAKE_INSTALL_DOCDIR})
     endif()
@@ -182,6 +182,17 @@ if(TARGET netmonitor_core AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_test(NAME advisor_tools COMMAND eye_horus --advisor tools --en)
     set_tests_properties(advisor_tools PROPERTIES PASS_REGULAR_EXPRESSION "suricata" TIMEOUT 15)
 
+    # Evidence of an incident that can be checked later.
+    add_executable(eye_horus_evidence_checks tests/eye_horus/EvidenceCases.cpp)
+    target_link_libraries(eye_horus_evidence_checks PRIVATE netmonitor_core)
+    netmon_apply_warnings(eye_horus_evidence_checks)
+    foreach(case sha256 package tamper custody archive refuse)
+        add_test(NAME evidence_${case} COMMAND eye_horus_evidence_checks ${case})
+        set_tests_properties(evidence_${case} PROPERTIES TIMEOUT 30)
+    endforeach()
+    add_test(NAME evidence_help COMMAND eye_horus --evidence --help)
+    set_tests_properties(evidence_help PROPERTIES PASS_REGULAR_EXPRESSION "verify" TIMEOUT 15)
+
     # Native attack-surface scanning.
     add_executable(eye_horus_asm_checks tests/eye_horus/AsmCases.cpp)
     target_link_libraries(eye_horus_asm_checks PRIVATE netmonitor_core)
@@ -199,7 +210,7 @@ if(TARGET eye_horus_web AND (NETMON_BUILD_TESTS OR NETMON_CORE_CHECKS_ONLY))
     add_executable(eye_horus_web_checks tests/eye_horus/WebCases.cpp)
     target_link_libraries(eye_horus_web_checks PRIVATE eye_horus_web)
     netmon_apply_warnings(eye_horus_web_checks)
-    foreach(case json requests access devices traffic journal capture server share child asm zerotrust)
+    foreach(case json requests access devices traffic journal capture server share child asm zerotrust evidence)
         add_test(NAME web_${case} COMMAND eye_horus_web_checks ${case})
         set_tests_properties(web_${case} PROPERTIES TIMEOUT 30)
     endforeach()

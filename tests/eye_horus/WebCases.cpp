@@ -399,6 +399,37 @@ void zerotrustCase() {
                 has(answer.body, "\"pathsEn\""),
             "zero trust read carries score, findings and paths");
 }
+void evidenceCase() {
+    Fixture f;
+    const auto made = f.post("/api/evidence/create", "address=192.168.1.66&person=Lan");
+    require(has(made, "\"intact\":true") && has(made, "\"holder\":\"Lan\""), "created: " + made);
+    const auto at = made.find("\"id\":\"") + 6;
+    const auto id = made.substr(at, made.find('"', at) - at);
+    const auto noted = f.post("/api/evidence/note", "id=" + id + "&person=Lan&note=looked");
+    require(has(noted, "looked"), "note kept");
+    auto wanted = Fixture::request("GET", "/api/evidence/verify");
+    wanted.values["id"] = id;
+    wanted.values["fingerprint"] = std::string(64, 'a');
+    require(has(f.console.handle(wanted).body, "\"intact\":false"), "foreign fingerprint shows");
+    const auto file = f.post("/api/evidence/export", "id=" + id + "&person=Lan");
+    const auto name = file.find("\"file\":\"") + 8;
+    auto get = Fixture::request("GET", "/api/evidence/file");
+    get.values["name"] = file.substr(name, file.find('"', name) - name);
+    const auto tar = f.console.handle(get);
+    require(tar.body.size() % 512 == 0 && has(tar.body, "custody.jsonl"), "download");
+    for (const char* bad : {"../secret.tar", "EH-../../x.tar", "gui-session", ""}) {
+        get.values["name"] = bad;
+        bool refused = false;
+        try {
+            f.console.handle(get);
+        } catch (const std::exception&) {
+            refused = true;
+        }
+        require(refused, std::string("refused: ") + bad);
+    }
+    require(f.console.guestView(Fixture::request("GET", "/api/evidence")).status == 403,
+            "invited people see no evidence");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -426,6 +457,8 @@ int main(int argc, char** argv) {
             asmCase();
         else if (name == "zerotrust")
             zerotrustCase();
+        else if (name == "evidence")
+            evidenceCase();
         else if (name == "child")
             child();
         else

@@ -239,6 +239,8 @@ add_library(netmonitor_core STATIC
     src/eye_horus/AdvisorReport.cpp
     src/eye_horus/Investigation.cpp
     src/eye_horus/IncidentReport.cpp
+    src/eye_horus/Sha256.cpp
+    src/eye_horus/EvidencePackage.cpp
     src/eye_horus/ZeroTrust.cpp
     src/eye_horus/Json.cpp
     src/eye_horus/OasmClient.cpp
