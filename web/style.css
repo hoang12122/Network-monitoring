@@ -167,8 +167,12 @@ details .inside { display: grid; gap: 10px; padding: 2px 0 16px; max-width: 76ch
 .map .node rect { fill: var(--raised); stroke: var(--line); stroke-width: 1.5; }
 .map .node:hover rect, .map .node:focus rect { stroke: var(--accent); }
 .map .node.self rect { stroke: var(--accent); }
+.map .node.warm rect { stroke: var(--warn); stroke-width: 2.5; }
+.map .node.hot rect { stroke: var(--bad); stroke-width: 3; }
+.map .edge.parent { stroke: var(--s3); stroke-dasharray: 6 4; opacity: 1; }
 .map text { fill: var(--ink); font: 600 13px var(--font); }
 .map text.sub { fill: var(--ink2); font-weight: 400; font-size: 12px; }
+.map text.port { stroke: var(--surface); stroke-width: 5px; paint-order: stroke; }
 .map .good { fill: var(--good); } .map .bad { fill: var(--bad); } .map .warn { fill: var(--warn); } .map .idle { fill: var(--idle); }
 
 /* dialog and messages */
@@ -214,5 +218,6 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 .incident { border-top: 1px solid var(--line); padding-top: 10px; }
 .incident:first-child { border-top: 0; padding-top: 0; }
 .incident .head { margin: 0; gap: 10px; }
-.incident .head button { margin-left: auto; }
+.incident .head .acts { margin-left: auto; display: flex; gap: 8px; }
+.feeds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .incident p { margin: 4px 0 0; }

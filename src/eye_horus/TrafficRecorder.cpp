@@ -9,7 +9,6 @@
 namespace eyehorus {
 namespace {
 constexpr std::size_t kHour = 3600;
-constexpr std::uint64_t kWindowMs = 58500; // the journal takes windows of up to 60 s
 
 template <typename Clock> std::uint64_t milliseconds() {
     return static_cast<std::uint64_t>(
@@ -23,8 +22,8 @@ double rate(std::uint64_t before, std::uint64_t after, std::uint64_t ms) {
 }
 } // namespace
 
-TrafficRecorder::TrafficRecorder(std::string dataDir, Reader reader)
-    : dataDir_(std::move(dataDir)), reader_(std::move(reader)) {}
+TrafficRecorder::TrafficRecorder(std::string dataDir, Reader reader, std::uint64_t windowMs)
+    : dataDir_(std::move(dataDir)), reader_(std::move(reader)), windowMs_(windowMs) {}
 TrafficRecorder::~TrafficRecorder() {
     stop();
 }
@@ -72,7 +71,7 @@ void TrafficRecorder::sample(std::uint64_t steadyMs, std::uint64_t unixMs) {
                 track.points.push_back(track.info.now);
                 if (track.points.size() > kHour)
                     track.points.pop_front();
-                if (const auto span = steadyMs - track.windowMs; span >= kWindowMs) {
+                if (const auto span = steadyMs - track.windowMs; span >= windowMs_) {
                     const auto window =
                         netops::TrafficCounters::between(track.windowStart, item, span);
                     // A longer span means the computer slept; its rate would be wrong.

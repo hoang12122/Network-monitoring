@@ -147,7 +147,7 @@ void SiemCenter::load() {
             if (const auto* item = root.field("event")) {
                 SecurityEvent event;
                 const auto kind = item->string("kind");
-                for (int i = 0; i <= static_cast<int>(SecurityEvent::Kind::AccountNew); ++i)
+                for (int i = 0; i < SecurityEvent::kKinds; ++i)
                     if (kind == SecurityEvent::kindName(static_cast<SecurityEvent::Kind>(i)))
                         event.kind = static_cast<SecurityEvent::Kind>(i);
                 event.time = whole(*item, "time");
@@ -179,6 +179,8 @@ void SiemCenter::load() {
                 const auto* closed = known->field("closed");
                 incident.closed = closed && closed->text == "true";
                 correlator_.restore(incident);
+            } else if (const auto allowed = root.string("allow"); !allowed.empty()) {
+                correlator_.allow(allowed, true);
             }
         } catch (const std::exception&) {
             continue; // one damaged line does not cost the others
@@ -204,6 +206,10 @@ void SiemCenter::save() {
             writeIncident(json, incident);
             text += json.close('}').text() + "\n";
         }
+        for (const auto& key : correlator_.allowed()) {
+            Json json;
+            text += json.open('{').field("allow", key).close('}').text() + "\n";
+        }
         changed_ = false;
     }
     if (!PrivateFile::write(path_, text)) {
@@ -216,9 +222,12 @@ void SiemCenter::save() {
 
 bool SiemCenter::take(const std::string& line, const std::string& sender, std::uint64_t time) {
     SecurityEvent event;
-    if (!LogParser::parse(line, sender, time, event))
-        return false;
+    const bool matters = LogParser::parse(line, sender, time, event);
     const std::lock_guard<std::mutex> lock(mutex_);
+    if (!event.feed.empty())
+        feeds_[event.feed] = time;
+    if (!matters)
+        return false;
     correlator_.add(event);
     changed_ = true;
     // Equal lines of one minute become one with a count, so a flood cannot push out the rest.
@@ -226,8 +235,10 @@ bool SiemCenter::take(const std::string& line, const std::string& sender, std::u
     for (auto known = events_.rbegin(); known != events_.rend() && ++looked <= 50; ++known)
         if (known->kind == event.kind && known->time + 60 >= time && known->host == event.host &&
             known->address == event.address && known->source == event.source &&
-            known->user == event.user &&
-            (event.kind != SecurityEvent::Kind::Intrusion || known->text == event.text)) {
+            known->user == event.user && known->technique == event.technique &&
+            ((event.kind != SecurityEvent::Kind::Intrusion &&
+              event.kind != SecurityEvent::Kind::AiCall) ||
+             known->text == event.text)) {
             known->count += event.count;
             return true;
         }
@@ -274,7 +285,8 @@ void SiemCenter::followJournal() {
     if (!journalctl.empty())
         journal_ = journalReader_.start(
             {journalctl, "--follow", "--lines=0", "--quiet", "--output=short", "_COMM=sshd",
-             "_COMM=sshd-session", "_COMM=sudo", "_COMM=useradd", "+", "_TRANSPORT=kernel"},
+             "_COMM=sshd-session", "_COMM=sudo", "_COMM=useradd", "_COMM=dnsmasq",
+             "_COMM=pihole-FTL", "_COMM=unbound", "_COMM=named", "+", "_TRANSPORT=kernel"},
             {}, [this](const std::string& line) { take(line, "127.0.0.1", now()); });
 #endif
 }
@@ -327,12 +339,19 @@ bool SiemCenter::close(const std::string& incident) {
     changed_ = true;
     return correlator_.close(incident);
 }
+void SiemCenter::allow(const std::string& rule, const std::string& address, bool on) {
+    if ((rule != "ai" && rule != "egress") || !NetworkDevice::isValidIPv4(address))
+        throw std::invalid_argument("Unknown device");
+    const std::lock_guard<std::mutex> lock(mutex_);
+    changed_ = true;
+    correlator_.allow(rule + "|" + address, on);
+}
 std::vector<Incident> SiemCenter::open(std::uint64_t time) const {
     std::vector<Incident> out;
     const std::lock_guard<std::mutex> lock(mutex_);
     // A possible break-in stays until somebody has looked at it.
     for (const auto& item : correlator_.incidents())
-        if (!item.closed && (item.rule == "breach" || item.last + kDay > time))
+        if (!item.closed && (item.severity == Severity::Critical || item.last + kDay > time))
             out.push_back(item);
     return out;
 }
@@ -347,7 +366,7 @@ std::vector<HubProblem> SiemCenter::problems(std::uint64_t time) const {
         problem.textVi = item.textVi;
         problem.severity = item.severity;
         problem.since = item.first;
-        problem.breach = item.rule == "breach";
+        problem.breach = item.severity == Severity::Critical;
         if (!problem.host.empty() || !problem.address.empty())
             out.push_back(problem);
         // The attacker is a device of this network: it may be infected itself.
@@ -365,12 +384,22 @@ std::vector<HubProblem> SiemCenter::problems(std::uint64_t time) const {
 void SiemCenter::write(Json& json) const {
     auto active = open(now());
     std::stable_sort(active.begin(), active.end(), [](const auto& a, const auto& b) {
-        return a.severity != b.severity ? a.severity > b.severity : a.last > b.last;
+        if (a.severity != b.severity)
+            return a.severity > b.severity;
+        if ((a.rule == "chain") != (b.rule == "chain"))
+            return a.rule == "chain"; // it explains the others
+        return a.last > b.last;
     });
     const std::lock_guard<std::mutex> lock(mutex_);
     json.field("on", running_.load()).field("port", port_ ? port_ : kPort);
     json.field("journal", journal_).field("received", received_).field("dropped", dropped_);
-    json.key("incidents").open('[');
+    json.key("feeds").open('{');
+    for (const auto& feed : feeds_)
+        json.field(feed.first.c_str(), feed.second);
+    json.close('}').key("allowed").open('[');
+    for (const auto& key : correlator_.allowed())
+        json.value(key);
+    json.close(']').key("incidents").open('[');
     for (const auto& item : active)
         writeIncident(json, item);
     json.close(']').key("events").open('[');

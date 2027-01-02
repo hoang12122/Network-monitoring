@@ -14,6 +14,7 @@ Eye Horus **chỉ đọc**. Nó không sửa, không thêm và không xóa gì t
 | Tài sản | ManageEngine OpManager | thiết bị, loại, trạng thái, cảnh báo |
 | SIEM | Wazuh, Elastic Security, nhật ký bảo mật của Eye Horus | cảnh báo an ninh, cuộc tấn công đang diễn ra |
 | Lỗ hổng | `eye_horus --asm`, OASM | cổng mở, lỗ hổng, CVE |
+| Switch, router | SNMP, đọc trực tiếp | lưu lượng và lỗi của từng cổng, CPU, cổng nào cắm máy nào |
 | Mạng nội bộ | Eye Horus | ping, cổng, bảng ARP, LLDP/CDP, cảnh báo |
 
 ## Chúng hỗ trợ nhau thế nào
@@ -78,11 +79,45 @@ Chưa có SIEM thì dùng trang **Nhật ký bảo mật**. Trang này mặc đ�
 | Quyền quản trị | 3 lần sai `sudo`, hoặc người không có quyền dùng `sudo` |
 | Tài khoản mới | `useradd` tạo người dùng |
 
+### Tấn công tự động
+
+Công cụ tấn công dùng nhiều tác tử AI, như ARTEX, làm việc nhanh và tự đổi cách. Chúng [không có dấu hiệu riêng](https://www.sophos.com/en-us/cybersecurity-explained/what-is-artex), nên Eye Horus tìm theo hành vi:
+
+| Dấu hiệu | Khi nào báo | Cần nhật ký |
+|---|---|---|
+| Dò trang web | 20 yêu cầu đáng ngờ trong 1 phút, hoặc trình quét tự xưng tên | nginx, Apache |
+| Có thể lộ tệp nhạy cảm | máy chủ web trả lời 200 cho `.env`, `.git`, bản sao lưu… | nginx, Apache |
+| Nhiều kiểu tấn công | 3 kiểu khác nhau từ một nguồn trong 5 phút | web, Suricata, SSH |
+| Tốc độ máy | 30 thao tác trong 1 phút, từ hai loại trở lên hoặc trên 3 máy | bất kỳ |
+| Chuỗi tấn công | 3 bước trong 10 phút: dò quét, dò mật khẩu, khai thác, đăng nhập được, lấy quyền, tấn công tiếp, gọi AI, đưa dữ liệu ra. Mức nghiêm trọng nếu đã đăng nhập được | bất kỳ |
+| Gọi dịch vụ AI | máy trong mạng gọi API của dịch vụ AI. Mức thấp ở lần đầu, trung bình từ 30 lần trong 10 phút, cao nếu máy đó đang dính tới một cuộc tấn công | DNS, Squid, Suricata |
+| Gửi nhiều dữ liệu ra ngoài | 500 MB trong 1 giờ | Suricata (`flow`) |
+
+- Việc máy nạn nhân làm sau đó được nối vào cùng chuỗi với kẻ tấn công ban đầu.
+- Máy dùng AI hoặc sao lưu bình thường: bấm **Cho phép**. Máy đó vẫn bị báo nếu dính tới một cuộc tấn công.
+- Trang chat mở bằng trình duyệt không bị tính, chỉ tính API. Kẻ tấn công dùng mô hình AI chạy tại chỗ hoặc DNS mã hóa thì dấu hiệu này không thấy được; các dấu hiệu còn lại vẫn có tác dụng.
+- Chính bạn quét mạng cũng có thể bị báo. Khi đó bấm **Đã xử lý**.
+- Trang Nhật ký bảo mật cho biết đang có loại nhật ký nào, cách gửi loại còn thiếu, và việc nên làm trước: MFA, quyền tối thiểu, WAF và giới hạn số lần thử, kiểm soát kết nối ra ngoài.
+
 Eye Horus chỉ báo và đề nghị cách xử lý, không tự chặn. Nhật ký chỉ được nhận khi giao diện đang chạy. 3000 sự kiện gần nhất nằm trong `events.jsonl` ở thư mục dữ liệu.
 
 Nên để từng máy gửi thẳng tới Eye Horus. Nếu gửi qua một máy trung gian, sự kiện sẽ được tính cho máy trung gian đó.
 
 Muốn đưa cảnh báo của Eye Horus sang SIEM khác, điền máy chủ syslog ở cuối trang. Tin được gửi dạng RFC 5424 qua UDP, chỉ tới địa chỉ nội bộ.
+
+## Sơ đồ tự vẽ và đồ thị SNMP
+
+Hai phần này cần switch hoặc router có bật SNMP **chỉ đọc**. Cách bật trên switch: xem [FIELD_GUIDE_VI.md](FIELD_GUIDE_VI.md). Sau đó bấm **Tài khoản SNMP** ở trang **Sơ đồ mạng** hoặc **Lưu lượng** rồi nhập community (v2c) hoặc người dùng và mật khẩu (v3). Nên dùng SNMPv3 nếu thiết bị có, vì v2c gửi community ở dạng đọc được.
+
+**Tự vẽ sơ đồ** (trang Sơ đồ mạng):
+
+1. Quét mạng ở trang **Thiết bị** trước, để Eye Horus biết có những địa chỉ nào.
+2. Bấm **Tự vẽ sơ đồ**. Eye Horus hỏi SNMP từng địa chỉ nội bộ đã biết, rồi hỏi tiếp các switch mà chúng giới thiệu qua LLDP.
+3. Dây giữa các switch lấy từ LLDP. Máy cắm ở cổng nào lấy từ bảng địa chỉ MAC của switch. Nếu nhiều switch cùng thấy một máy, Eye Horus chọn cổng có ít máy nhất, vì đó thường là cổng cắm thẳng.
+
+Màu viền là điểm rủi ro của máy. Sơ đồ này cũng được dùng để tìm nguyên nhân gốc ở trang Liên kết. Cổng có hơn 8 máy được coi là đường nối sang thiết bị khác và không được vẽ từng máy.
+
+**Đồ thị lưu lượng** (trang Lưu lượng, phần **Thiết bị mạng (SNMP)**): nhập địa chỉ, bấm **Theo dõi**. Eye Horus đọc mỗi 26 giây khi giao diện đang chạy. Bấm vào tên cổng để xem đồ thị từ 1 giờ đến 90 ngày. Các dấu hiệu sau được đưa sang trang Liên kết: cổng dùng từ 80% băng thông, có từ 10 lỗi mới, cổng vừa mất kết nối, thiết bị ngừng trả lời SNMP.
 
 ## Dùng dòng lệnh
 
@@ -156,6 +191,7 @@ Số liệu gồm: `eye_horus_device_up`, `eye_horus_device_rtt_seconds`, `eye_h
 
 ## An toàn
 
+- SNMP chỉ hỏi địa chỉ nội bộ và chỉ đọc. Việc dò để vẽ sơ đồ chỉ chạy khi bạn bấm và xác nhận. Nó gửi community tới mọi máy nội bộ được hỏi, nên hãy dùng SNMPv3 hoặc community riêng nếu trong mạng có máy bạn không tin.
 - Syslog không được mã hóa và có thể bị giả mạo. Chỉ bật trong mạng bạn tin.
 - Khóa nằm trong `integrations.conf` ở thư mục dữ liệu, chỉ chủ máy đọc được trên Linux và macOS. Giao diện không hiện lại khóa. Ghi chú tài sản nằm trong `assets.json`.
 - Máy chủ ngoài mạng nội bộ phải dùng `https://`. Trong mạng nội bộ `http://` được chấp nhận, nhưng khóa đi qua mạng ở dạng đọc được.
@@ -165,8 +201,8 @@ Số liệu gồm: `eye_horus_device_up`, `eye_horus_device_rtt_seconds`, `eye_h
 
 ## Bản tự build
 
-Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev` rồi chạy lại `cmake`. Hệ khác thêm `-DNETMON_ENABLE_WEBHOOKS=ON`. Các gói tải về đã có sẵn.
+Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev` rồi chạy lại `cmake`. Hệ khác thêm `-DNETMON_ENABLE_WEBHOOKS=ON`. Muốn có sơ đồ tự vẽ và đồ thị SNMP thì cài thêm `libsnmp-dev libssl-dev libsqlite3-dev` và thêm `-DNETMON_ENABLE_NETSNMP=ON`. Bản macOS tự build chưa bật SNMP. Các gói tải về đã có sẵn.
 
 ## Đã thử gì
 
-Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
+Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Phần tấn công tự động đã thử với nhật ký thật của nginx và dnsmasq trên một máy; Squid, unbound, BIND và Suricata mới thử bằng dòng mẫu. Chưa thử với một cuộc tấn công thật hay với chính ARTEX. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.

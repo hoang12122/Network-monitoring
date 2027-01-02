@@ -35,6 +35,17 @@ std::mutex& snmpMutex() {
     static std::mutex guard;
     return guard;
 }
+// Values typed in by the user. Caller holds snmpMutex().
+std::map<std::string, std::string>& typedSecrets() {
+    static std::map<std::string, std::string> values;
+    return values;
+}
+const char* secret(const char* name) {
+    if (const char* value = std::getenv(name); value && *value)
+        return value;
+    const auto typed = typedSecrets().find(name);
+    return typed == typedSecrets().end() ? nullptr : typed->second.c_str();
+}
 using Session = std::unique_ptr<void, decltype(&snmp_sess_close)>;
 // Caller holds snmpMutex(). Empty when credentials are missing or invalid.
 Session openSession(const SnmpProfile& p, int timeout) {
@@ -70,9 +81,9 @@ Session openSession(const SnmpProfile& p, int timeout) {
         }
     } clean(s);
     if (p.version() == SnmpVersion::V3) {
-        const char* user = std::getenv("NETMON_SNMP_USER");
-        const char* auth = std::getenv("NETMON_SNMP_AUTH");
-        const char* priv = std::getenv("NETMON_SNMP_PRIV");
+        const char* user = secret("NETMON_SNMP_USER");
+        const char* auth = secret("NETMON_SNMP_AUTH");
+        const char* priv = secret("NETMON_SNMP_PRIV");
         if (!user || !auth || !priv)
             return none();
         const std::string_view u(user), a(auth), v(priv);
@@ -98,8 +109,8 @@ Session openSession(const SnmpProfile& p, int timeout) {
                         &s.securityPrivKeyLen) != SNMPERR_SUCCESS)
             return none();
     } else {
-        const char* allow = std::getenv("NETMON_SNMP_ALLOW_LEGACY");
-        const char* community = std::getenv("NETMON_SNMP_COMMUNITY");
+        const char* allow = secret("NETMON_SNMP_ALLOW_LEGACY");
+        const char* community = secret("NETMON_SNMP_COMMUNITY");
         if (!allow || std::string(allow) != "1" || !community)
             return none();
         const std::string_view c(community);
@@ -200,6 +211,13 @@ bool nativeSnmpSupported() {
 #endif
 }
 #ifdef NETMON_HAVE_NETSNMP
+void setSnmpSecret(const std::string& name, const std::string& value) {
+    std::lock_guard<std::mutex> lock(snmpMutex());
+    if (value.empty())
+        typedSecrets().erase(name);
+    else
+        typedSecrets()[name] = value;
+}
 std::vector<SnmpRow> snmpWalk(const SnmpProfile& profile, const std::string& root, int timeoutMs) {
     std::lock_guard<std::mutex> lock(snmpMutex());
     const auto session = openSession(profile, timeoutMs);
@@ -248,6 +266,12 @@ std::vector<SnmpRow> snmpWalk(const SnmpProfile& profile, const std::string& roo
             row.value.assign(reinterpret_cast<const char*>(x->val.string), x->val_len);
         else if (x->type == ASN_INTEGER && x->val.integer)
             row.value = std::to_string(*x->val.integer);
+        else if ((x->type == ASN_COUNTER || x->type == ASN_GAUGE || x->type == ASN_TIMETICKS) &&
+                 x->val.integer)
+            row.value = std::to_string(static_cast<std::uint32_t>(*x->val.integer));
+        else if (x->type == ASN_COUNTER64 && x->val.counter64)
+            row.value = std::to_string((static_cast<std::uint64_t>(x->val.counter64->high) << 32U) |
+                                       static_cast<std::uint32_t>(x->val.counter64->low));
         rows.push_back(std::move(row));
         length = x->name_length;
         std::copy_n(x->name, length, current);
@@ -255,6 +279,7 @@ std::vector<SnmpRow> snmpWalk(const SnmpProfile& profile, const std::string& roo
     return rows;
 }
 #else
+void setSnmpSecret(const std::string&, const std::string&) {}
 std::vector<SnmpRow> snmpWalk(const SnmpProfile&, const std::string&, int) {
     throw std::runtime_error("this build has no Net-SNMP; save snmpwalk output and import it");
 }

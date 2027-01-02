@@ -25,6 +25,8 @@ std::string title(const std::string& system) {
         return "Eye Horus";
     if (system == "siem")
         return "SIEM";
+    if (system == "snmp")
+        return "SNMP";
     const auto* known = HubClients::find(system);
     return known ? known->title : system;
 }
@@ -165,11 +167,18 @@ void AssetGraph::gather() {
         asset.mac = item.second;
         asset.sources.insert("arp");
     }
+    std::map<std::string, std::string> byMac;
+    for (const auto& item : input_.neighbours)
+        byMac[item.second] = item.first;
     for (const auto& cable : input_.cables) {
         if (cable.remote.id.empty())
             continue;
-        const auto end = [&](const LinkEnd& one, const std::string& address) {
-            const auto name = one.name.empty() ? one.id : one.name;
+        const auto end = [&](const LinkEnd& one, std::string address) {
+            if (const auto asked = input_.switches.find(one.id); asked != input_.switches.end())
+                address = asked->second;
+            else if (const auto known = byMac.find(one.id); address.empty() && known != byMac.end())
+                address = known->second;
+            const auto name = one.name.empty() && address.empty() ? one.id : one.name;
             const bool self = one.id == "host:" + input_.ownName;
             const auto at = place(self ? "127.0.0.1" : address, name);
             assets_[at].sources.insert("lldp");
@@ -177,7 +186,10 @@ void AssetGraph::gather() {
         };
         const auto from = end(cable.local, ""), to = end(cable.remote, cable.address);
         if (from != to)
-            known_.push_back({from, to, cable.local.port + " – " + cable.remote.port, "lldp"});
+            known_.push_back(
+                {from, to,
+                 cable.local.port + (cable.remote.port.empty() ? "" : " – " + cable.remote.port),
+                 cable.source == "fdb" ? "fdb" : "lldp"});
     }
     if (!input_.gateway.empty())
         place(input_.gateway, "");
@@ -232,9 +244,9 @@ void AssetGraph::gather() {
                       : down           ? HostState::Down
                                        : HostState::Unknown;
         for (const auto& reading : input_.readings)
-            if (reading.system != "prometheus" && reading.system != "elastic" &&
-                reading.error.empty() && reading.complete && !asset.self &&
-                !asset.sources.count(reading.system))
+            if (reading.system != "snmp" && reading.system != "prometheus" &&
+                reading.system != "elastic" && reading.error.empty() && reading.complete &&
+                !asset.self && !asset.sources.count(reading.system))
                 asset.missing.push_back(reading.system);
         if (!asset.managed && !asset.self && !asset.address.empty())
             asset.missing.push_back("eye-horus");
@@ -404,8 +416,9 @@ void AssetGraph::score(LinkedAsset& asset) const {
             add(8, std::string(vi) + " đang dùng " + amount, metric.first + " use is at " + amount);
         }
     const bool known = asset.managed || asset.self ||
-                       std::any_of(asset.sources.begin(), asset.sources.end(),
-                                   [](const auto& id) { return HubClients::find(id) != nullptr; });
+                       std::any_of(asset.sources.begin(), asset.sources.end(), [](const auto& id) {
+                           return id == "snmp" || HubClients::find(id) != nullptr;
+                       });
     if (!known && !asset.address.empty() && ToolAdvisor::localAddress(asset.address) &&
         asset.address != input_.gateway)
         add(5, "Có trong mạng nhưng chưa có trong danh mục nào: kiểm tra đây là máy của ai",

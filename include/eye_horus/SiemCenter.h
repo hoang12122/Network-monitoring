@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -36,6 +37,9 @@ public:
     // One log line from that address. False when it says nothing about security.
     bool take(const std::string& line, const std::string& sender, std::uint64_t now);
     bool close(const std::string& incident);
+    // That device may use AI services ("ai") or send much data ("egress"). Throws
+    // std::invalid_argument.
+    void allow(const std::string& rule, const std::string& address, bool on);
     void save();
 
     std::vector<Incident> open(std::uint64_t now) const;
@@ -60,7 +64,8 @@ private:
     std::deque<SecurityEvent> events_;
     Correlator correlator_;
     bool changed_ = false;
-    std::uint64_t received_ = 0, dropped_ = 0; // messages since the start
+    std::map<std::string, std::uint64_t> feeds_; // kind of log -> last line
+    std::uint64_t received_ = 0, dropped_ = 0;   // messages since the start
     std::intptr_t socket_ = -1;
     std::uint16_t port_ = 0;
     std::atomic<bool> running_{false};

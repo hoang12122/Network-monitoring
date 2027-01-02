@@ -20,7 +20,7 @@ class NeighborLink {
 public:
     LinkEnd local, remote;
     std::string address;          // management address announced by the remote end
-    std::string source;           // lldp, cdp (heard on the wire) or lldp-mib (switch table)
+    std::string source;           // lldp, cdp (heard on the wire), lldp-mib or fdb (switch tables)
     std::uint64_t observedAt = 0; // UTC seconds
 };
 enum class LinkStatus {

@@ -1,6 +1,7 @@
 #include "HttpCall.h"
 #include "SimulationMonitor.h"
 #include "eye_horus/MonitorHub.h"
+#include "eye_horus/OutboundLog.h"
 
 #include <algorithm>
 #include <chrono>
@@ -394,6 +395,118 @@ void attacks() {
                 attacker.problems[0].text.rfind("Attacks from this device", 0) == 0,
             "the attacker is shown too");
 }
+// An attack tool that works by itself: fast, in several ways, one step after another.
+void automation() {
+    const auto rules = [](const SiemCenter& siem, std::uint64_t now) {
+        std::map<std::string, Incident> out;
+        for (const auto& item : siem.open(now))
+            out[item.rule + "|" + item.address] = item;
+        return out;
+    };
+    const auto web = [](const std::string& request, int status, const std::string& agent = "x") {
+        return "<190>Jan  2 03:04:05 shop nginx: 10.0.0.66 - - [02/Jan/2027:03:04:05 +0700] \"" +
+               request + "\" " + std::to_string(status) + " 153 \"-\" \"" + agent + "\"";
+    };
+    const auto dns = [](const std::string& host, const std::string& from) {
+        return "<30>Jan  2 03:04:05 pi dnsmasq[9]: query[A] " + host + " from " + from;
+    };
+    SecurityEvent e;
+    require(
+        LogParser::parse(web("GET /%2e%2e/%2e%2e/etc/passwd HTTP/1.1", 400), "10.0.0.5", 1, e) &&
+            e.technique == "traversal" && e.source == "10.0.0.66" && e.address == "10.0.0.5",
+        "a web request");
+    require(!LogParser::parse(web("GET /index.html HTTP/1.1", 200), "10.0.0.5", 1, e) &&
+                e.feed == "web",
+            "ordinary requests are no events");
+    require(LogParser::parse(web("GET /a\\\" 200 HTTP/1.1", 404), "10.0.0.5", 1, e) &&
+                e.technique == "refused",
+            "a quote in the request");
+    for (const std::string& line :
+         {dns("api.openai.com", "10.0.0.8"),
+          std::string("<30>Jan  2 03:04:05 gw unbound[7]: [7:0] info: 10.0.0.8 x. A IN"),
+          std::string("<30>Jan  2 03:04:05 gw unbound: info: 10.0.0.8 api.openai.com. A IN"),
+          std::string("<30>Jan  2 03:04:05 gw named[7]: client @0x7f 10.0.0.8#5 (api.openai.com): "
+                      "query: api.openai.com IN A +E (10.0.0.1)"),
+          std::string("<30>Jan  2 03:04:05 gw squid[7]: 1798858800.123 92 10.0.0.8 TCP_TUNNEL/200 "
+                      "507 CONNECT api.openai.com:443 - HIER_DIRECT/1.2.3.4 -"),
+          std::string("<30>Jan  2 03:04:05 gw suricata: {\"event_type\":\"tls\",\"src_ip\":"
+                      "\"10.0.0.8\",\"dest_ip\":\"1.2.3.4\",\"tls\":{\"sni\":"
+                      "\"api.openai.com\"}}")})
+        require(LogParser::parse(line, "10.0.0.1", 1, e) ==
+                        (line.find(" x. ") == std::string::npos) &&
+                    (line.find(" x. ") != std::string::npos ||
+                     (e.kind == SecurityEvent::Kind::AiCall && e.address == "10.0.0.8")),
+                line);
+    require(OutboundLog::aiService("BEDROCK-runtime.eu-west-1.amazonaws.com") &&
+                !OutboundLog::aiService("api.openai.com.evil.example") &&
+                !OutboundLog::aiService("notapi.openai.com.") &&
+                !OutboundLog::aiService("claude.ai"),
+            "AI services");
+
+    const Folder folder;
+    {
+        SiemCenter siem(folder.text());
+        siem.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 1000);
+        auto now = rules(siem, 1000);
+        require(now.size() == 1 && now["ai|10.0.0.8"].severity == Severity::Low, "first AI call");
+        for (std::uint64_t i = 0; i < 30; ++i)
+            siem.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 1001 + i);
+        require(rules(siem, 1031)["ai|10.0.0.8"].severity == Severity::Medium, "many AI calls");
+        siem.allow("ai", "10.0.0.8", true);
+        siem.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 1032);
+        require(siem.open(1032).empty(), "allowed");
+        require(refused([&] { siem.allow("breach", "10.0.0.8", true); }), "only these rules");
+
+        // Scan, three ways in, passwords, then a login: all within two minutes.
+        for (int port = 1; port <= 12; ++port)
+            siem.take("Jan  2 03:04:05 shop kernel: [UFW BLOCK] IN=e SRC=10.0.0.66 DST=10.0.0.5 "
+                      "PROTO=TCP DPT=" +
+                          std::to_string(port) + " SYN",
+                      "10.0.0.5", 2000);
+        siem.take(web("GET /.env HTTP/1.1", 200), "10.0.0.5", 2010);
+        now = rules(siem, 2010);
+        require(now.count("exposed|10.0.0.5") && !now.count("techniques|10.0.0.5"), "private file");
+        siem.take(web("GET /?id=1+UNION+SELECT+1 HTTP/1.1", 500), "10.0.0.5", 2011);
+        siem.take(web("GET /../../etc/passwd HTTP/1.1", 400), "10.0.0.5", 2012);
+        require(rules(siem, 2012).count("techniques|10.0.0.5"), "three techniques");
+        for (int i = 0; i < 20; ++i)
+            siem.take("Jan  2 03:04:05 shop sshd[1]: Failed password for root from 10.0.0.66 port "
+                      "2 ssh2",
+                      "10.0.0.5", 2020);
+        now = rules(siem, 2020);
+        require(now.count("automated|10.0.0.5") && now["chain|10.0.0.5"].count == 3 &&
+                    now["chain|10.0.0.5"].severity == Severity::High,
+                "machine speed and a chain");
+        siem.take("Jan  2 03:04:05 shop sshd[1]: Accepted password for root from 10.0.0.66 port 3 "
+                  "ssh2",
+                  "10.0.0.5", 2040);
+        require(rules(siem, 2040)["chain|10.0.0.5"].severity == Severity::Critical, "it got in");
+        // The victim goes on: that is still the same attack.
+        siem.take(dns("api.groq.com", "10.0.0.5"), "10.0.0.1", 2050);
+        now = rules(siem, 2050);
+        require(now["ai|10.0.0.5"].severity == Severity::High && now["chain|10.0.0.5"].count == 5 &&
+                    now["chain|10.0.0.5"].source == "10.0.0.66",
+                "AI calls of a victim");
+        siem.save();
+    }
+    SiemCenter again(folder.text());
+    again.take(dns("api.openai.com", "10.0.0.8"), "10.0.0.1", 2100);
+    require(!rules(again, 2100).count("ai|10.0.0.8"), "still allowed after a restart");
+    require(rules(again, 2100 + 90000).count("chain|10.0.0.5"), "a break-in waits for somebody");
+
+    const Folder other;
+    SiemCenter quiet(other.text());
+    const auto flow = [&](const std::string& to, std::uint64_t at) {
+        quiet.take("{\"event_type\":\"flow\",\"src_ip\":\"10.0.0.9\",\"dest_ip\":\"" + to +
+                       "\",\"flow\":{\"bytes_toserver\":300000000}}",
+                   "10.0.0.1", at);
+    };
+    flow("1.2.3.4", 100);
+    flow("10.0.0.2", 101);
+    require(quiet.open(101).empty(), "300 MB is not much, and local copies do not count");
+    flow("1.2.3.4", 102);
+    require(rules(quiet, 102).count("egress|10.0.0.9"), "600 MB in an hour");
+}
 void receiver() {
     const Folder folder;
     SiemCenter siem(folder.text());
@@ -416,15 +529,156 @@ void receiver() {
     for (const auto* bad : {"8.8.8.8", "10.0.0.1:0", "10.0.0.1:99999", "host", ""})
         require(refused([&] { SiemCenter::checkTarget(bad); }), bad);
 }
+// Answers like a device with these rows; other addresses stay silent.
+class FakeSnmp {
+public:
+    std::map<std::string, std::vector<netops::SnmpRow>> devices;
+    std::vector<std::string> asked;
+    std::vector<netops::SnmpRow> operator()(const netops::SnmpProfile& profile,
+                                            const std::string& root, int) {
+        asked.push_back(profile.address());
+        const auto found = devices.find(profile.address());
+        if (found == devices.end())
+            throw std::runtime_error("SNMP timeout");
+        std::vector<netops::SnmpRow> out;
+        for (const auto& row : found->second)
+            if (row.oid.rfind(root + ".", 0) == 0)
+                out.push_back(row);
+        return out;
+    }
+};
+void addPort(std::vector<netops::SnmpRow>& rows, const std::string& index, const std::string& name,
+             std::uint64_t rx, std::uint64_t tx, bool up = true) {
+    const std::string basic = ".1.3.6.1.2.1.2.2.1.", more = ".1.3.6.1.2.1.31.1.1.1.";
+    rows.push_back({more + "1." + index, name});
+    rows.push_back({more + "6." + index, std::to_string(rx)});
+    rows.push_back({more + "10." + index, std::to_string(tx)});
+    rows.push_back({more + "15." + index, "100"});
+    rows.push_back({basic + "8." + index, up ? "1" : "2"});
+    rows.push_back({basic + "14." + index, std::to_string(rx / 100000000)});
+}
+void snmp() {
+    const Folder folder;
+    FakeSnmp fake;
+    auto& rows = fake.devices["10.0.0.2"];
+    rows.push_back({".1.3.6.1.2.1.1.5.0", "sw1"});
+    rows.push_back({".1.3.6.1.2.1.25.3.3.1.2.1", "30"});
+    rows.push_back({".1.3.6.1.2.1.25.3.3.1.2.2", "50"});
+    const auto base = rows;
+    addPort(rows, "1", "Gi0/1", 5000000000, 1000);
+    addPort(rows, "2", "Gi0/2", 10, 10);
+    const auto walk = [&fake](const netops::SnmpProfile& p, const std::string& r, int t) {
+        return fake(p, r, t);
+    };
+    {
+        SnmpWatch watch(folder.text(), walk);
+        require(refused([&] { watch.add("8.8.8.8", netops::SnmpVersion::V2c); }), "local only");
+        watch.add("10.0.0.2", netops::SnmpVersion::V2c);
+        const auto steady =
+            static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now().time_since_epoch())
+                                           .count());
+        const auto utc = static_cast<std::uint64_t>(std::time(nullptr)) * 1000;
+        rows = base;
+        addPort(rows, "1", "Gi0/1", 5000000000 + 292500000, 1000); // 90 Mbit/s for 26 s
+        addPort(rows, "2", "Gi0/2", 10, 10, false);
+        watch.poll(steady + 26000, utc + 26000);
+        const auto reading = watch.reading();
+        require(reading.hosts.size() == 1 && reading.hosts[0].name == "sw1" &&
+                    reading.hosts[0].state == HostState::Up &&
+                    reading.hosts[0].metrics.at(0).second == 40,
+                "device");
+        const auto points = watch.series("10.0.0.2", "Gi0/1", 3600);
+        require(points.size() == 1 && points[0].rxBytes > 11000000 && points[0].rxBytes < 11500000,
+                "rate");
+        std::string all;
+        for (const auto& problem : reading.problems)
+            all += problem.text + "\n";
+        require(all.find("Gi0/1 uses 90%") != std::string::npos, "busy port: " + all);
+        fake.devices.clear();
+        watch.poll(steady + 52000, utc + 52000);
+        require(watch.reading().problems.at(0).text == "SNMP stopped answering", "silence");
+    }
+    SnmpWatch again(folder.text(), walk);
+    require(again.reading().hosts.size() == 1, "kept after a restart");
+    again.remove("10.0.0.2");
+    require(again.reading().hosts.empty(), "removed");
+}
+void switches() {
+    const Folder folder;
+    FakeSnmp fake;
+    // sw1 port 1 leads to sw2; a computer hangs on sw1 port 2, another on sw2 port 5.
+    const auto build = [](const std::string& name, const std::string& chassis) {
+        const std::string lldp = ".1.0.8802.1.1.2.1.";
+        return std::vector<netops::SnmpRow>{{".1.3.6.1.2.1.1.5.0", name},
+                                            {lldp + "3.1.0", "4"},
+                                            {lldp + "3.2.0", chassis},
+                                            {lldp + "3.3.0", name}};
+    };
+    const std::string mac1("\x02\0\0\0\0\x01", 6), mac2("\x02\0\0\0\0\x02", 6);
+    auto one = build("sw1", mac1), two = build("sw2", mac2);
+    const auto cable = [](std::vector<netops::SnmpRow>& rows, const std::string& port,
+                          const std::string& chassis, const std::string& far) {
+        const std::string lldp = ".1.0.8802.1.1.2.1.";
+        rows.push_back({lldp + "3.7.1.2." + port, "5"});
+        rows.push_back({lldp + "3.7.1.3." + port, "p" + port});
+        rows.push_back({lldp + "4.1.1.4.0." + port + ".1", "4"});
+        rows.push_back({lldp + "4.1.1.5.0." + port + ".1", chassis});
+        rows.push_back({lldp + "4.1.1.6.0." + port + ".1", "5"});
+        rows.push_back({lldp + "4.1.1.7.0." + port + ".1", far});
+    };
+    cable(one, "1", mac2, "p9");
+    cable(two, "9", mac1, "p1");
+    const auto sees = [](std::vector<netops::SnmpRow>& rows, const std::string& root,
+                         const std::string& last, const std::string& port) {
+        rows.push_back({root + ".2.0.0.0.0." + last, port});
+        rows.push_back({".1.3.6.1.2.1.17.1.4.1.2." + port, "100" + port});
+        rows.push_back({".1.3.6.1.2.1.31.1.1.1.1.100" + port, "p" + port});
+    };
+    const std::string plain = ".1.3.6.1.2.1.17.4.3.1.2", vlan = ".1.3.6.1.2.1.17.7.1.2.2.1.2.10";
+    sees(one, plain, "17", "2"); // 02:..:11
+    sees(one, plain, "18", "1"); // 02:..:12 behind sw2
+    sees(two, vlan, "18", "5");
+    sees(two, vlan, "17", "9");
+    fake.devices = {{"10.0.0.2", one}, {"10.0.0.3", two}};
+    const auto walk = [&fake](const netops::SnmpProfile& p, const std::string& r, int t) {
+        return fake(p, r, t);
+    };
+    MapDiscovery discovery(folder.text(), walk);
+    discovery.work({"10.0.0.2", "10.0.0.50", "8.8.8.8"}, netops::SnmpVersion::V2c,
+                   {{"02:00:00:00:00:02", "10.0.0.3"},
+                    {"02:00:00:00:00:11", "10.0.0.11"},
+                    {"02:00:00:00:00:12", "10.0.0.12"}});
+    require(std::count(fake.asked.begin(), fake.asked.end(), "8.8.8.8") == 0,
+            "the password never leaves the local network");
+    require(std::count(fake.asked.begin(), fake.asked.end(), "10.0.0.3") > 0,
+            "the neighbour is asked as well");
+    AssetInput input;
+    input.cables = TopologyStore(folder.text()).load();
+    input.switches = MapDiscovery::addresses(folder.text());
+    require(input.cables.size() == 4, std::to_string(input.cables.size()) + " cables");
+    const AssetGraph graph(std::move(input));
+    require(asset(graph, "10.0.0.2").name == "sw1" && asset(graph, "10.0.0.3").name == "sw2",
+            "switches have addresses");
+    const auto joined = [&](const std::string& a, const std::string& b) {
+        return std::any_of(graph.edges().begin(), graph.edges().end(), [&](const auto& edge) {
+            return (edge.from == a && edge.to == b) || (edge.from == b && edge.to == a);
+        });
+    };
+    require(joined("10.0.0.2", "10.0.0.3") && joined("10.0.0.2", "10.0.0.11") &&
+                joined("10.0.0.3", "10.0.0.12"),
+            "each device hangs on its own port");
+}
 } // namespace
 
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
-        {"addresses", addresses}, {"zabbix", zabbix},       {"prometheus", prometheus},
-        {"checkmk", checkmk},     {"opmanager", opmanager}, {"graph", graph},
-        {"outage", outage},       {"notes", notes},         {"settings", settings},
-        {"elastic", elastic},     {"logs", logs},           {"attacks", attacks},
-        {"receiver", receiver}};
+        {"addresses", addresses},   {"zabbix", zabbix},       {"prometheus", prometheus},
+        {"checkmk", checkmk},       {"opmanager", opmanager}, {"graph", graph},
+        {"outage", outage},         {"notes", notes},         {"settings", settings},
+        {"elastic", elastic},       {"logs", logs},           {"attacks", attacks},
+        {"automation", automation}, {"receiver", receiver},   {"snmp", snmp},
+        {"switches", switches}};
     const std::string name = argc == 2 ? argv[1] : "";
     try {
         cases.at(name)();

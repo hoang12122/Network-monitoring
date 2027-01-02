@@ -317,6 +317,14 @@ void WebConsole::registerReads() {
     reads_["topology"] = [this](const HttpRequest& r, Json& json) { writeTopology(r, json); };
     reads_["advisor"] = [this](const HttpRequest& r, Json& json) { writeAdvisor(r, json); };
     reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
+    reads_["snmp"] = [this](const HttpRequest& r, Json& json) {
+        hub_.writeSnmp(json);
+        json.key("points").open('[');
+        const auto seconds = number(r, "seconds", 3600, 60, 7776000);
+        for (const auto& p : hub_.snmp().series(r.value("device"), r.value("port"), seconds))
+            json.open('[').value(p.unixMs).value(p.rxBytes).value(p.txBytes).close(']');
+        json.close(']');
+    };
     reads_["siem"] = [this](const HttpRequest&, Json& json) { hub_.writeSiem(json); };
     reads_["hub"] = [this](const HttpRequest&, Json& json) { hub_.write(json, weaknesses()); };
     reads_["capture"] = [this](const HttpRequest& r, Json& json) { writeCaptures(r, json); };
@@ -778,6 +786,7 @@ void WebConsole::registerActions() {
         const auto links =
             linksFromLldpMib(netops::snmpWalk(profile, ".1.0.8802.1.1.2.1"), now, &name);
         TopologyStore(controller_.getDataDir()).replaceDevice(links.front().local.id, links);
+        MapDiscovery::remember(controller_.getDataDir(), links.front().local.id, profile.address());
         json.field("name", name)
             .field("links", links.front().remote.id.empty() ? 0U : links.size());
     };
@@ -831,6 +840,25 @@ void WebConsole::registerActions() {
         hub_.setMetrics(r.value("on") == "1");
         ok(json, true);
     };
+    const auto snmpVersion = [](const HttpRequest& r) {
+        return r.value("version") == "3" ? netops::SnmpVersion::V3 : netops::SnmpVersion::V2c;
+    };
+    actions_["snmp/account"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.setSnmpAccount(r.values, r.value("forget") == "1");
+        ok(json, true);
+    };
+    actions_["snmp/add"] = [this, ok, snmpVersion](const HttpRequest& r, Json& json) {
+        hub_.snmp().add(address(r), snmpVersion(r));
+        ok(json, true);
+    };
+    actions_["snmp/remove"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.snmp().remove(r.value("address"));
+        ok(json, true);
+    };
+    actions_["map/discover"] = [this, ok, snmpVersion](const HttpRequest& r, Json& json) {
+        hub_.discover(snmpVersion(r));
+        ok(json, true);
+    };
     actions_["siem/set"] = [this, ok](const HttpRequest& r, Json& json) {
         hub_.setSiem(r.value("on") == "1", r.value("forward"));
         ok(json, true);
@@ -839,6 +867,11 @@ void WebConsole::registerActions() {
         const bool found = hub_.siem().close(r.value("id"));
         hub_.siem().save();
         ok(json, found);
+    };
+    actions_["siem/allow"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.siem().allow(r.value("rule"), r.value("address"), r.value("on") == "1");
+        hub_.siem().save();
+        ok(json, true);
     };
     actions_["hub/note"] = [this, ok](const HttpRequest& r, Json& json) {
         AssetNote note;

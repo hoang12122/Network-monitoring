@@ -488,9 +488,11 @@ void TopologyStore::update(const std::vector<NeighborLink>& links) const {
 void TopologyStore::replaceDevice(const std::string& deviceId,
                                   const std::vector<NeighborLink>& links) const {
     auto all = load();
-    all.erase(std::remove_if(
-                  all.begin(), all.end(),
-                  [&](const auto& l) { return l.local.id == deviceId && l.source == "lldp-mib"; }),
+    all.erase(std::remove_if(all.begin(), all.end(),
+                             [&](const auto& l) {
+                                 return l.local.id == deviceId &&
+                                        (l.source == "lldp-mib" || l.source == "fdb");
+                             }),
               all.end());
     std::copy_if(links.begin(), links.end(), std::back_inserter(all),
                  [](const auto& l) { return !l.remote.id.empty(); });
