@@ -28,6 +28,8 @@ sudo ./build/unix-full/eye_horus --field doctor
 
 Mỗi dòng `[THIẾU]` hoặc `[!]` nói rõ lý do, và có lệnh sửa nếu sửa được bằng lệnh.
 
+Nếu `/tmp` đã đầy (`df -h /tmp`), tạo một thư mục tạm khác và dùng `sudo TMPDIR=$HOME/tmp-nghiem-thu python3 ...` trong các lệnh dưới đây.
+
 Dùng bản `.deb` thì không cần build. Thay `scripts/accept/accept.py` bằng `/usr/share/eye-horus/accept.py` trong các lệnh dưới đây.
 
 ## 2. Các bài bắt buộc
@@ -132,7 +134,7 @@ Lệnh này tạo `nghiem-thu/nghiem-thu-<ngày giờ>.tar.gz`. Trong đó MAC c
 
 | Phần | Đã chạy thật | Còn chờ |
 |---|---|---|
-| Build và test trên Kali | Kali 2026.4, máy thật, 240/240 test đạt | |
+| Build và test trên Kali | Kali 2026.4, máy thật, 251/251 test đạt | |
 | Wi-Fi | Card Intel 8265 trên Kali: 13 điểm phát trong danh sách có sẵn, cùng số lượng với `iw`; kênh và RSSI của các mạng đã so đều khớp | Quét mới bằng quyền root |
 | Bắt gói | Card mạng ảo, khớp `tcpdump` 40/40 gói | Card vật lý |
 | Đăng nhập sai | OpenSSH và journald thật trên máy chủ đám mây | Máy của bạn |

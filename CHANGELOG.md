@@ -43,6 +43,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The packaged launchers open the graphical interface. The terminal interface stays available with `--terminal` and is used when there is no desktop.
 - "Eye Horus (Administrator)" on Windows opens the graphical interface; `eye-horus-admin.cmd --prompt` still opens a command window.
 
+### Fixed
+- Logins that happen while `journalctl` is still opening a large system journal are no longer missed on the security log page.
+
 ## [2.0.0-rc15] - 2027-01-01
 
 Eye Horus 2.0 is merged into `main`. Checks on physical hardware (Wi-Fi adapters, lab switches, RF registers) and an independent audit are still pending, so this stays a release candidate.

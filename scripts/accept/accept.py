@@ -124,7 +124,7 @@ def app_networks(text):
 
 def iw_networks(text):
     out = {}
-    for block in re.split(r"^(?=BSS )", text, flags=re.M):
+    for block in re.split(r"\n(?=BSS )", text):
         head = re.match(r"BSS ([0-9a-f:]{17})", block)
         freq = re.search(r"^\s+freq: (\d+)", block, re.M)
         if not head or not freq:
@@ -491,7 +491,8 @@ class Gui:
         for raw in self.process.stdout:
             self.lines.append(raw.decode("utf-8", "replace").strip())
 
-    def call(self, page, /, timeout=5, **values):
+    def call(*target, timeout=5, **values):
+        self, page = target  # so that a value may be called "page" or "name"; Python 3.6 has no "/"
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/api/{page}",
             data=urllib.parse.urlencode(values).encode() if values else None,
@@ -770,7 +771,8 @@ def test_login(bench):
             skip(f"journalctl chỉ thấy {seen} lần đăng nhập sai. "
                  + ("Chạy lại với sudo" if os.geteuid() else "Xem SSH ghi nhật ký ở đâu"))
         if not found:
-            raise Outcome(FAIL, f"Nhật ký có {seen} lần đăng nhập sai nhưng Eye Horus không báo", **measures)
+            raise Outcome(FAIL, f"Nhật ký có {seen} lần đăng nhập sai nhưng Eye Horus không báo "
+                                f"(nhận {len(state['events'])} sự kiện)", **measures)
         raise Outcome(PASS, f"Báo đúng: {found['vi']}", **measures)
     finally:
         gui.close()

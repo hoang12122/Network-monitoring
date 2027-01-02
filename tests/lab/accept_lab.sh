@@ -7,6 +7,10 @@ kit=$(realpath "$(dirname "$0")/../../scripts/accept/accept.py")
 lab=$(mktemp -d /tmp/eye_horus_accept.XXXXXX)
 sshd=
 cleanup() {
+    if [ $? -ne 0 ]; then # what the last test wrote, so that a failure in CI can be understood
+        find "$lab/out" -type f -path '*-login/*' -exec tail -n 60 {} + 2> /dev/null || true
+        journalctl --quiet --no-pager --output=short -n 20 _COMM=sshd + _COMM=sshd-session || true
+    fi
     [ -z "$sshd" ] || kill "$sshd" 2> /dev/null || true
     ip link del ehacc0 2> /dev/null || true
     ip netns del ehacc 2> /dev/null || true

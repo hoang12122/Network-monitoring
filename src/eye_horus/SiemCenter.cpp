@@ -278,15 +278,17 @@ void SiemCenter::start(std::uint16_t port) {
     followJournal();
 }
 // Logins and firewall of this computer itself. The command name comes from the system, so
-// another program cannot pretend to be sshd.
+// another program cannot pretend to be sshd. Reading starts at a fixed time, not at the moment
+// journalctl is ready: with a large journal that takes seconds, and logins would be missed.
 void SiemCenter::followJournal() {
 #if defined(__linux__)
     const auto journalctl = LocalPrograms::find("journalctl");
     if (!journalctl.empty())
         journal_ = journalReader_.start(
-            {journalctl, "--follow", "--lines=0", "--quiet", "--output=short", "_COMM=sshd",
-             "_COMM=sshd-session", "_COMM=sudo", "_COMM=useradd", "_COMM=dnsmasq",
-             "_COMM=pihole-FTL", "_COMM=unbound", "_COMM=named", "+", "_TRANSPORT=kernel"},
+            {journalctl, "--follow", "--no-tail", "--since=@" + std::to_string(now()), "--quiet",
+             "--output=short", "_COMM=sshd", "_COMM=sshd-session", "_COMM=sudo", "_COMM=useradd",
+             "_COMM=dnsmasq", "_COMM=pihole-FTL", "_COMM=unbound", "_COMM=named", "+",
+             "_TRANSPORT=kernel"},
             {}, [this](const std::string& line) { take(line, "127.0.0.1", now()); });
 #endif
 }
