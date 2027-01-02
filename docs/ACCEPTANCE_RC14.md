@@ -35,4 +35,5 @@ Review source-level bounds, SQLite transaction rollback, cycle loss detection, n
 - Gate 4: on Windows, capture through the built-in Packet Monitor recorded real traffic on Windows Server 2022 and 2025 virtual machines (`tests/lab/windows_capture.ps1`, run in CI). Windows 10/11, Wi-Fi adapters and the Npcap path are still pending.
 - Gates 4 and 6: LLDP, CDP, SNMPv2c and SNMPv3 were exercised between real `lldpd`/`snmpd` agents on virtual cables (`tests/lab/lldp_lab.sh`, also run in CI). Links are marked as agreed only when both ends report each other. Physical switches and mirrored ports are still pending.
 - Gate 5: access point survey, RSSI, noise and frequency are implemented for Linux, Windows and macOS; no run on a physical adapter yet.
+- Gates 3 to 7 now have a runnable check against independent tools, see [ACCEPTANCE_VI.md](ACCEPTANCE_VI.md); its last table lists what has been run.
 - Gate 8 is unchanged. Equipment needed for the pending gates is listed in [FIELD_GUIDE_VI.md](FIELD_GUIDE_VI.md).

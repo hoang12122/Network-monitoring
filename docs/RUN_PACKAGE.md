@@ -15,6 +15,8 @@ Giao diện mở trong cửa sổ riêng nếu máy có Edge, Chrome, Chromium h
 - Windows: mở `eye-horus-admin.cmd` (Start menu: Eye Horus (Administrator)). Không cần Npcap. Cần dòng lệnh có quyền quản trị: `eye-horus-admin.cmd --prompt`.
 - Linux: `sudo eye-horus`. Lệnh kiểm tra: `sudo eye_horus --field check`. Bản giải nén: `sudo ./bin/eye_horus --field check`.
 
+Máy còn thiếu gì: `eye_horus --field doctor`. Nghiệm thu trên thiết bị thật: `ACCEPTANCE_VI.md`.
+
 Hướng dẫn đầy đủ: `FIELD_GUIDE_VI.md` trong thư mục tài liệu.
 
 ## Trợ lý công cụ bảo mật

@@ -287,8 +287,13 @@ void elastic() {
           "rule":{"title":"Rootkit","level":"critical"}}}},
         {"_source":{"@timestamp":"2027-01-02T03:00:00Z","kibana.alert.rule.name":"Malware",
           "kibana.alert.severity":"high","host":{"name":"pc","ip":["fe80::1","10.0.0.7"]}}},
-        {"_source":{"@timestamp":"2027-01-02T03:00:00Z"}}]}})");
-    require(found.size() == 3, "equal alerts are joined");
+        {"_source":{"@timestamp":"2027-01-02T03:00:00Z"}}]},
+        "aggregations":{"sca":{"doc_count":94,"devices":{"buckets":[{"key":"web","doc_count":94,
+          "checks":{"value":47},"address":{"buckets":[{"key":"10.0.0.5","doc_count":94}]}}]}}}})");
+    require(found.size() == 4, "equal alerts are joined");
+    require(found[3].address == "10.0.0.5" && found[3].severity == Severity::Low &&
+                found[3].text == "Wazuh SCA: 47 hardening checks failed",
+            "hardening checks count once for each device: " + found[3].text);
     require(found[0].address == "10.0.0.5" && found[0].severity == Severity::High &&
                 found[0].text == "Shellshock attack (10.0.0.66) x2" && found[0].since == 1798858800,
             "Wazuh 4: " + found[0].text + " " + std::to_string(found[0].since));
