@@ -283,7 +283,14 @@ void incident() {
             "markdown has contain and egress stages");
     require(has(mdEn, "never hacks back") && has(md, "tấn công ngược"),
             "markdown states no hack-back in both languages");
+    // Every block command the dossier prints carries its undo. macOS has no scriptable block
+    // command, so there the Contain step is pf/disconnect guidance instead of a command + undo.
+#if defined(__APPLE__)
+    require(has(mdEn, "pf firewall") && has(md, "tường lửa pf"),
+            "markdown gives the macOS block guidance");
+#else
     require(has(md, "Hoàn tác:") && has(mdEn, "Undo:"), "markdown shows an undo for a block");
+#endif
     // The dossier never carries anything pulled from outside into a command.
     require(!has(md, "rm -rf") && !has(md, ";id") && !has(md, "reboot"),
             "no injected command in the dossier");
