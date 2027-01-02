@@ -34,6 +34,7 @@ Eye Horus không kiểm tra được giấy phép của bạn có thật hay kh�
 | Kế hoạch pentest của AI | chặn | có |
 | Gợi ý tấn công, lệnh quét trong phần điều tra và Zero Trust | ẩn; cách sửa và cách chặn vẫn hiện | không |
 | Truy vết một địa chỉ, hồ sơ sự cố | vẫn làm, vì đây là phòng thủ | có |
+| Mở gói bằng chứng, thêm file, ghi chú, bàn giao, xuất | vẫn làm | có |
 | Câu hỏi cho AI | vẫn trả lời | có, kèm mục tiêu được nhắc tới |
 | Vẽ sơ đồ mạng bằng SNMP | vẫn làm | có |
 

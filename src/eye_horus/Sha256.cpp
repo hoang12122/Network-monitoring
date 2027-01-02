@@ -4,7 +4,7 @@
 
 namespace eyehorus {
 namespace {
-constexpr std::uint32_t kRound[64] = {
+constexpr std::array<std::uint32_t, 64> kRound{
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U,
     0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU,
     0x9bdc06a7U, 0xc19bf174U, 0xe49b69c1U, 0xefbe4786U, 0x0fc19dc6U, 0x240ca1ccU, 0x2de92c6fU,
@@ -23,13 +23,15 @@ std::uint32_t turn(std::uint32_t value, unsigned bits) {
 void Sha256::block(const unsigned char* bytes) {
     std::array<std::uint32_t, 64> w{};
     for (std::size_t i = 0; i < 16; ++i)
-        w[i] = static_cast<std::uint32_t>(bytes[i * 4]) << 24U |
-               static_cast<std::uint32_t>(bytes[i * 4 + 1]) << 16U |
-               static_cast<std::uint32_t>(bytes[i * 4 + 2]) << 8U |
+        w[i] = (static_cast<std::uint32_t>(bytes[i * 4]) << 24U) |
+               (static_cast<std::uint32_t>(bytes[i * 4 + 1]) << 16U) |
+               (static_cast<std::uint32_t>(bytes[i * 4 + 2]) << 8U) |
                static_cast<std::uint32_t>(bytes[i * 4 + 3]);
-    for (std::size_t i = 16; i < 64; ++i)
-        w[i] = w[i - 16] + (turn(w[i - 15], 7) ^ turn(w[i - 15], 18) ^ (w[i - 15] >> 3U)) +
-               w[i - 7] + (turn(w[i - 2], 17) ^ turn(w[i - 2], 19) ^ (w[i - 2] >> 10U));
+    for (std::size_t i = 16; i < 64; ++i) {
+        const auto a = turn(w[i - 15], 7) ^ turn(w[i - 15], 18) ^ (w[i - 15] >> 3U);
+        const auto b = turn(w[i - 2], 17) ^ turn(w[i - 2], 19) ^ (w[i - 2] >> 10U);
+        w[i] = w[i - 16] + a + w[i - 7] + b;
+    }
     auto s = state_;
     for (std::size_t i = 0; i < 64; ++i) {
         const auto one = s[7] + (turn(s[4], 6) ^ turn(s[4], 11) ^ turn(s[4], 25)) +
@@ -41,37 +43,37 @@ void Sha256::block(const unsigned char* bytes) {
     for (std::size_t i = 0; i < 8; ++i)
         state_[i] += s[i];
 }
-void Sha256::update(const void* data, std::size_t size) {
-    const auto* bytes = static_cast<const unsigned char*>(data);
-    while (size != 0) {
-        const auto used = static_cast<std::size_t>(size_ % 64);
-        const auto take = std::min(size, 64 - used);
-        std::copy_n(bytes, take, waiting_.begin() + static_cast<std::ptrdiff_t>(used));
-        size_ += take;
-        bytes += take;
-        size -= take;
-        if (used + take == 64)
+void Sha256::update(const char* bytes, std::size_t size) {
+    total_ += size;
+    while (size > 0) {
+        const auto part = std::min(size, waiting_.size() - held_);
+        std::transform(bytes, bytes + part, waiting_.begin() + static_cast<std::ptrdiff_t>(held_),
+                       [](char c) { return static_cast<unsigned char>(c); });
+        held_ += part;
+        bytes += part;
+        size -= part;
+        if (held_ == waiting_.size()) {
             block(waiting_.data());
+            held_ = 0;
+        }
     }
 }
 std::string Sha256::finish() {
-    const auto bits = size_ * 8;
-    update("\x80", 1);
-    while (size_ % 64 != 56)
-        update("", 1); // the zero that ends the text
-    std::array<unsigned char, 8> length{};
-    for (std::size_t i = 0; i < 8; ++i)
-        length[i] = static_cast<unsigned char>(bits >> (56U - 8U * i));
-    update(length.data(), length.size());
+    const std::uint64_t bits = total_ * 8U;
+    std::string tail(1, static_cast<char>(0x80));
+    tail.append((held_ < 56 ? 55 : 119) - held_, '\0');
+    for (unsigned shift = 64; shift > 0; shift -= 8)
+        tail += static_cast<char>((bits >> (shift - 8U)) & 255U);
+    update(tail.data(), tail.size());
     std::string out;
     for (const auto word : state_)
-        for (unsigned shift = 32; shift != 0; shift -= 4)
+        for (unsigned shift = 32; shift > 0; shift -= 4)
             out += "0123456789abcdef"[(word >> (shift - 4U)) & 15U];
     return out;
 }
 std::string Sha256::hex(const std::string& text) {
-    Sha256 sum;
-    sum.update(text);
-    return sum.finish();
+    Sha256 hash;
+    hash.update(text.data(), text.size());
+    return hash.finish();
 }
 } // namespace eyehorus

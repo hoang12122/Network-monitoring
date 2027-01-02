@@ -68,6 +68,8 @@ Trong giao diện đồ họa, mỗi hồ sơ điều tra có nút **Tải hồ 
 
 Hồ sơ gom sẵn, theo đúng thứ tự chuỗi: **phát hiện → thu thập bằng chứng → phân tích → cô lập/chặn nguồn (mỗi lệnh chặn đều kèm lệnh hoàn tác) → vá điểm yếu → giám sát egress** (lệnh chỉ đọc để phát hiện kết nối ra ngoài bất thường, dấu hiệu C2 hoặc rò rỉ dữ liệu), kèm mốc thời gian. Eye Horus không tự chạy lệnh nào và không tấn công ngược; bạn bấm chạy từng lệnh và tự quyết định.
 
+Muốn dùng hồ sơ làm bằng chứng về sau, hãy mở **gói bằng chứng** có mã băm, mốc giờ UTC và nhật ký bàn giao: `eye_horus --evidence new 192.168.1.66`, hoặc nút **Tạo gói bằng chứng**. Xem [EVIDENCE_VI.md](EVIDENCE_VI.md).
+
 ### Gợi ý cách kiểm thử tấn công
 
 Mỗi hồ sơ điều tra, ở cuối, có mục **Kiểm thử tấn công**: với từng cổng rủi ro và từng CVE, trợ lý nêu công cụ phù hợp (hydra, Metasploit, sqlmap…) và cách kiểm thử để tự chứng minh lỗ hổng.

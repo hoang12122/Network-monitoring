@@ -123,6 +123,19 @@ std::string IncidentReport::markdown(bool vi) const {
     }
     line("");
 
+    line("## " + std::string(vi ? "Niêm phong bằng chứng" : "Seal the evidence"));
+    line(
+        vi ? "- Mở gói bằng chứng có SHA-256, mốc UTC và nhật ký bàn giao, rồi cho các file đã thu "
+             "thập vào gói:"
+           : "- Open an evidence package with SHA-256, UTC times and a custody log, then add the "
+             "files you collected:");
+    line("  - `eye_horus --evidence new " + incident_.subject + "`");
+    line(vi ? "  - `eye_horus --evidence add <gói> <file>`"
+            : "  - `eye_horus --evidence add <package> <file>`");
+    line(vi ? "- Ghi dấu vân tay được in ra ở một nơi khác để sau này đối chiếu."
+            : "- Write the printed fingerprint down elsewhere to compare later.");
+    line("");
+
     if (!incident_.attacks.empty()) {
         line("## " + std::string(vi ? "Kiểm thử tấn công (chỉ trên hệ thống bạn được phép; Eye "
                                       "Horus không tự chạy; thay <...> bằng giá trị của bạn)"

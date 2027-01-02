@@ -24,6 +24,7 @@
 int eyeHorusOperationsMain(int argc, char** argv);
 int eyeHorusAdvisorMain(int argc, char** argv);
 int eyeHorusAsmMain(int argc, char** argv);
+int eyeHorusEvidenceMain(int argc, char** argv);
 int eyeHorusWebMain(int argc, char** argv);
 int eyeHorusHubMain(int argc, char** argv);
 int eyeHorusScopeMain(int argc, char** argv);
@@ -211,6 +212,8 @@ int main(int argc, char** argv) {
             return runEmbedded(eyeHorusAdvisorMain);
         if (argc >= 2 && std::string(argv[1]) == "--asm")
             return runEmbedded(eyeHorusAsmMain);
+        if (argc >= 2 && std::string(argv[1]) == "--evidence")
+            return runEmbedded(eyeHorusEvidenceMain);
         if (argc >= 2 && std::string(argv[1]) == "--gui")
             return runEmbedded(eyeHorusWebMain);
         if (argc >= 2 && std::string(argv[1]) == "--hub")
@@ -427,6 +430,7 @@ int main(int argc, char** argv) {
         std::cout << "  --asm --help (native attack-surface scanning with real scanners)\n";
         std::cout << "  --scope --help (what may be scanned)\n  --audit --help (who scanned "
                      "what, and when)\n";
+        std::cout << "  --evidence --help (incident evidence that can be checked later)\n";
         std::cout << "  --ops --help (Core operations)\n  --advisor --help (security tool "
                      "assistant)\n";
 #endif

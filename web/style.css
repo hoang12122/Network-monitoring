@@ -235,3 +235,5 @@ dialog form, .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 .steps .actions { margin-top: 6px; }
 .pre { white-space: pre-wrap; }
 @media (max-width: 720px) { .history li { grid-template-columns: 1fr; gap: 0; } }
+
+.hash { overflow-wrap: anywhere; }

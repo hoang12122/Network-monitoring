@@ -314,6 +314,8 @@ void incident() {
     // The dossier never carries anything pulled from outside into a command.
     require(!has(md, "rm -rf") && !has(md, ";id") && !has(md, "reboot"),
             "no injected command in the dossier");
+    require(md.find("eye_horus --evidence new 192.168.1.66") != std::string::npos,
+            "the dossier says how to seal the evidence");
     const auto js = dossier.json();
     const auto doc = netops::JsonValue::parse(js, "dossier");
     require(doc.string("subject") == "192.168.1.66" &&

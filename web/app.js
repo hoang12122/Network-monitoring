@@ -58,6 +58,14 @@ const phrases = [
   [/^Enter an address of the local network.*/, () => 'Nhập địa chỉ trong mạng nội bộ, ví dụ 192.168.1.20:514.'],
   [/^Enter the address of the server only.*/, () => 'Chỉ nhập địa chỉ máy chủ, ví dụ http://192.168.1.10:9090.'],
   [/^Use https:\/\/ for a server outside.*/, () => 'Máy chủ ngoài mạng nội bộ phải dùng https://, nếu không khóa sẽ bị đọc trên đường đi.'],
+  [/^The package is not intact, so nothing was added.*/, () => 'Gói không còn nguyên vẹn nên không ghi thêm. Bấm Kiểm tra để xem lý do.'],
+  [/^The package was handed over and waits for: (.*)$/, m => `Gói đã bàn giao, đang chờ ${m[1]} xác nhận nhận.`],
+  [/^The package belongs to: (.*?)\. Use that name.*/, m => `Người đang giữ gói là ${m[1]}. Hãy nhập đúng tên đó ở ô Người thực hiện, hoặc bàn giao trước.`],
+  [/^Write a note \(at most.*/, () => 'Hãy viết ghi chú (tối đa 2000 ký tự).'],
+  [/^Give the name of the person.*/, () => 'Hãy ghi tên người thực hiện (tối đa 120 ký tự).'],
+  [/^Another program is writing to this package.*/, () => 'Gói đang được chương trình khác ghi, hoặc không có quyền ghi.'],
+  [/^Cannot create a folder in (.*)$/, m => `Không tạo được thư mục trong ${m[1]}.`],
+  [/^Give an IPv4 address$/, () => 'Hãy nhập một địa chỉ IPv4.'],
   [/^local port (\d+) is not available$/, m => `Cổng ${m[1]} đang được chương trình khác dùng.`],
   [/^Enter an IPv4 address.*/, () => 'Nhập một địa chỉ IPv4, ví dụ 192.168.1.1.'],
   [/^Ports are numbers.*/, () => 'Cổng là số từ 1 đến 65535, ví dụ 22, 80.'],
@@ -1275,6 +1283,48 @@ pages.advisor = (root, shown = 'advisor') => {
     const downloadText = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
     const dossierButton = (subject) => { const b = h('button', {}, t('Tải hồ sơ sự cố (.md + .json)', 'Download incident dossier (.md + .json)')); b.onclick = () => doing(b, async () => { const r = await read('advisor/incident', { address: subject }); downloadText(`incident-${subject}.md`, lang === 'vi' ? r.markdownVi : r.markdownEn, 'text/markdown'); downloadText(`incident-${subject}.json`, r.dossierJson, 'application/json'); }); return b; };
     const hiddenNote = () => h('p.note', t('Máy này ngoài phạm vi được phép, nên lệnh quét và cách tấn công thử bị ẩn. ', 'This is outside the authorised scope, so scan commands and test attacks are hidden. '), h('a', { href: '#scope' }, t('Khai báo phạm vi', 'Declare the scope')));
+    // Evidence packages: hashed files and a custody log that anybody can check later.
+    const evidenceList = h('div.stack'), evidenceWho = h('input', { maxlength: 120, 'aria-label': t('Người thực hiện', 'Person') });
+    let captures = [];
+    const actionNames = { open: t('Mở gói', 'Opened'), collect: t('Thu thập', 'Collected'), note: t('Ghi chú', 'Note'), handover: t('Bàn giao', 'Handed over'), receive: t('Nhận', 'Received'), export: t('Xuất file', 'Exported') };
+    function checked(view, r, asked) {
+      const fingerprint = h('input', { maxlength: 64, placeholder: t('Dấu vân tay đã ghi ở nơi khác', 'Fingerprint written down elsewhere'), 'aria-label': t('Dấu vân tay', 'Fingerprint'), value: asked || '' });
+      const again = h('button', { onclick: () => doing(again, async () => checked(view, await read('evidence/verify', { id: r.id, fingerprint: fingerprint.value.trim().toLowerCase() }), fingerprint.value.trim())) }, t('Đối chiếu', 'Compare'));
+      const change = (button, name, values) => doing(button, async () => checked(view, await act(name, { id: r.id, person: evidenceWho.value, ...values })));
+      const note = h('input', { maxlength: 2000, placeholder: t('Việc đã làm với bằng chứng', 'What was done with the evidence'), 'aria-label': t('Ghi chú', 'Note') });
+      const noteButton = h('button', { onclick: () => change(noteButton, 'evidence/note', { note: note.value }) }, t('Ghi vào nhật ký', 'Add to the log'));
+      const pick = h('select', { 'aria-label': t('File bắt gói', 'Capture file') }, captures.map(x => h('option', { value: x }, x)));
+      const pickButton = h('button', { onclick: () => change(pickButton, 'evidence/capture', { name: pick.value }) }, t('Thêm file bắt gói', 'Add capture file'));
+      const save = h('button', { onclick: () => doing(save, async () => {
+        const made = await act('evidence/export', { id: r.id, person: evidenceWho.value });
+        const a = h('a', { href: '/api/evidence/file?' + query({ name: made.file }), download: made.file }); document.body.append(a); a.click(); a.remove();
+        checked(view, await read('evidence/verify', { id: r.id }));
+      }) }, t('Tải gói (.tar)', 'Download package (.tar)'));
+      view.replaceChildren(h('div.stack',
+        h('div', h(`span.chip.${r.intact ? 'good' : 'bad'}`, mark(r.intact ? 'good' : 'bad'), r.intact ? t('Nguyên vẹn', 'Intact') : t('Không còn nguyên vẹn', 'Not intact'))),
+        r.problems.length ? h('ul.reasons', r.problems.map(x => h('li', words(x)))) : null,
+        r.warnings.map(x => h('p.soft.small', words(x))),
+        h('p', r.awaiting ? t(`Người giao: ${r.holder}. Đang chờ ${r.awaiting} xác nhận nhận.`, `Handed over by ${r.holder}. Waiting for ${r.awaiting}.`) : t(`Người giữ: ${r.holder}`, `Held by: ${r.holder}`)),
+        h('div.soft.small', t('Dấu vân tay của gói. Hãy ghi lại ở nơi khác (biên bản, email) để sau này đối chiếu.', 'Fingerprint of the package. Write it down elsewhere (minutes, e-mail) to compare later.')), copyLine(r.fingerprint),
+        h('div.form', h('div.grow', fingerprint), again), h('div', r.matchedStep ? h('span.state.good', mark('good'), t(`Khớp bước ${r.matchedStep}/${r.steps.length}`, `Matches step ${r.matchedStep} of ${r.steps.length}`)) : h('span.soft.small', t('Chưa đối chiếu thì chưa loại trừ được việc viết lại cả gói.', 'Until compared, a rewrite of the whole package is not ruled out.'))),
+        r.intact ? [h('div.form', h('div.grow', note), noteButton), h('div.form', captures.length ? [pick, pickButton] : null, save)] : null,
+        h('details', h('summary', t(`Nhật ký bàn giao (${r.steps.length} bước)`, `Custody log (${r.steps.length} steps)`)), h('div.inside', h('ol.steps', r.steps.map(x => h('li', h('b', actionNames[x.action] || x.action), ' ', h('span', x.time), h('div.soft.small', `${x.person} (${x.account} @ ${x.host})`, x.to ? ` → ${x.to}` : ''), x.item ? [h('div.small', `${x.item} · ${x.size} byte`), h('div.small.hash', `SHA-256 ${x.sha256}`), h('div.soft.small.hash', t('Từ: ', 'From: '), x.from)] : null, x.note ? h('div.small', x.note) : null))))),
+        h('div.soft.small.hash', r.folder)));
+    }
+    const packageView = (id, result) => {
+      const view = h('div.stack'), node = h('details', h('summary', h('b', id)), h('div.inside', view));
+      if (result) { checked(view, result); node.open = true; }
+      node.addEventListener('toggle', () => { if (node.open && !view.childNodes.length) doing(null, async () => checked(view, await read('evidence/verify', { id }))); });
+      return node;
+    };
+    const paintEvidence = async fresh => {
+      const r = await read('evidence');
+      captures = r.captures;
+      if (!evidenceWho.value) evidenceWho.value = r.person;
+      evidenceList.replaceChildren(...(r.packages.length ? r.packages.map(id => packageView(id, fresh && fresh.id === id ? fresh : null)) : [empty(t('Chưa có gói nào. Mở một thiết bị ở trên và bấm Tạo gói bằng chứng.', 'No package yet. Open a device above and press Create evidence package.'))]));
+    };
+    const sealButton = address => { const b = h('button', {}, t('Tạo gói bằng chứng', 'Create evidence package')); b.onclick = () => doing(b, async () => { const r = await act('evidence/create', { address, person: evidenceWho.value }); await paintEvidence(r); toast(t('Đã tạo gói bằng chứng.', 'Evidence package created.')); evidenceList.scrollIntoView({ block: 'center' }); }); return b; };
+    doing(null, () => paintEvidence());
     function caseView(item, opened) {
       const groups = [];
       for (const s of item.steps) { const name = pickText(s, 'phase'); if (!groups.length || groups[groups.length - 1].name !== name) groups.push({ name, steps: [] }); groups[groups.length - 1].steps.push(s); }
@@ -1283,7 +1333,7 @@ pages.advisor = (root, shown = 'advisor') => {
         h('div.inside', h('ul.reasons', pickText(item, 'reasons').map(x => h('li', x))), h('ol.steps', groups.map(g => h('li', h('b', g.name), g.steps.map(s => h('div.step', h('span', pickText(s, 'text')), s.command ? copyLine(s.command) : null,
           s.undo ? [h('span.soft.small', t('Lệnh trên thay đổi máy này. Hoàn tác:', 'The command above changes this computer. Undo:')), copyLine(s.undo)] : null,
           s.tool && !s.installed ? [h('span.soft.small', t(`${s.tool} chưa cài.`, `${s.tool} is not installed.`)), s.install ? copyLine(s.install) : null] : null))))),
-        h('div.row.dossier', dossierButton(item.subject), h('span.soft.small', t('Gom bằng chứng, lệnh cô lập + hoàn tác, cách vá và giám sát egress thành một hồ sơ để lưu.', 'Bundles evidence, isolation commands + undo, patching and egress watch into one saved dossier.'))),
+        h('div.row.dossier', dossierButton(item.subject), /^[\d.]+$/.test(item.subject) ? sealButton(item.subject) : null, h('span.soft.small', t('Gom bằng chứng, lệnh cô lập + hoàn tác, cách vá và giám sát egress thành một hồ sơ để lưu.', 'Bundles evidence, isolation commands + undo, patching and egress watch into one saved dossier.'))),
         item.outsideScope ? hiddenNote() : null,
         (item.attacks && item.attacks.length) ? [h('div.soft.small.attack', t('Kiểm thử tấn công — chỉ trên hệ thống bạn được phép kiểm thử. Eye Horus không tự chạy; thay <…> bằng giá trị của bạn.', 'Offensive testing — only on systems you are allowed to test. Eye Horus runs nothing; replace <…> with your own values.')),
           h('ul.reasons', item.attacks.map(a => h('li', h('div.step', h('span', pickText(a, 'method')), a.command ? copyLine(a.command) : null,
@@ -1380,6 +1430,8 @@ pages.advisor = (root, shown = 'advisor') => {
       part('investigate', panel(t('Điều tra từng bước', 'Step-by-step investigation'), data.oasm ? h('div.row', oasmButton, data.oasmReports ? sendButton : null) : null, h('p.soft', t('Làm theo thứ tự: giữ bằng chứng trước, chỉ chặn sau khi đã phân tích.', 'Follow the order: keep evidence first, and block only after the analysis.')), oasmNote, sendNote, cases,
         h('div.form', h('div.grow', h('label', t('Nghi ngờ một địa chỉ khác?', 'Suspicious of another address?'), suspect)), traceButton), traced,
         data.oasm ? null : h('p.soft.small', data.oasmBuilt ? t('Có máy chủ OASM? Đặt EYE_HORUS_OASM_URL và EYE_HORUS_OASM_KEY rồi mở lại Eye Horus để đưa lỗ hổng vào đây. Xem docs/TOOL_ASSISTANT_VI.md.', 'Have an OASM server? Set EYE_HORUS_OASM_URL and EYE_HORUS_OASM_KEY and start Eye Horus again to include its vulnerabilities. See docs/TOOL_ASSISTANT_VI.md.') : t('Bản build này không đọc được OASM. Các gói cài sẵn có phần này.', 'This build cannot read OASM. The ready-made packages can.')))),
+      part('investigate', panel(t('Gói bằng chứng', 'Evidence packages'), null, h('p.soft', t('Mỗi file có mã băm SHA-256 và mốc giờ UTC; mỗi việc là một dòng trong nhật ký bàn giao nối chuỗi. Mọi chỗ bị sửa sẽ lộ ra khi đối chiếu với dấu vân tay đã ghi ở nơi khác.', 'Every file has a SHA-256 hash and a UTC time; every action is a line in a chained custody log. Any change shows when the package is compared with a fingerprint kept elsewhere.')),
+        h('div.form', h('div.grow', h('label', t('Người thực hiện', 'Person'), evidenceWho))), evidenceList, h('p.soft.small', t('Bàn giao, nhận và thêm file khác: xem docs/EVIDENCE_VI.md.', 'Handing over, receiving and adding other files: see docs/EVIDENCE_VI.md.')))),
       panel(t('Gợi ý theo mạng của bạn', 'Suggestions for your network'), h('span.soft.small', data.system), data.suggestions.length ? h('div', data.suggestions.map(x => h('div.advice', h('b', pickText(x, 'reason')), h('span', pickText(x, 'action')), x.command ? copyLine(x.command) : null, x.tool && !x.installed && x.install ? [h('span.soft.small', t(`${x.tool} chưa cài:`, `${x.tool} is not installed:`)), copyLine(x.install)] : null))) : empty(t('Chưa có gợi ý. Thêm cổng cần theo dõi cho thiết bị rồi kiểm tra một lượt.', 'No suggestions yet. Add ports to your devices and run a check.'))),
       panel(t('Công cụ', 'Tools'), count, h('div.form', h('div.grow', find), segments([['all', t('Tất cả', 'All')], ['installed', t('Đã cài', 'Installed')], ['observe', side.observe], ['defend', side.defend], ['assess', side.assess], ['exploit', t('Tấn công thử', 'Exploit')]], only, v => { only = v; paint(); }, t('Lọc', 'Filter'))), tools),
       panel(t('Hỏi AI (trợ lý bảo mật)', 'Ask AI (security assistant)'), null, data.ai ? [
