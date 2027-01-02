@@ -391,6 +391,14 @@ void asmCase() {
     }
     require(refused, "asm scan refuses an invalid target");
 }
+void zerotrustCase() {
+    Fixture f;
+    const auto answer = f.console.handle(Fixture::request("GET", "/api/advisor/zerotrust"));
+    require(answer.status == 200, "zero trust read answers");
+    require(has(answer.body, "\"score\"") && has(answer.body, "\"findings\"") &&
+                has(answer.body, "\"pathsEn\""),
+            "zero trust read carries score, findings and paths");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -416,6 +424,8 @@ int main(int argc, char** argv) {
             share();
         else if (name == "asm")
             asmCase();
+        else if (name == "zerotrust")
+            zerotrustCase();
         else if (name == "child")
             child();
         else

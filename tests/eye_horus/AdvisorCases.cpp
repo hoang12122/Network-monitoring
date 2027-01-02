@@ -304,6 +304,77 @@ void incident() {
     const auto now = IncidentReport::nowIso();
     require(now.size() == 20 && now.back() == 'Z' && now[4] == '-', "iso utc time format");
 }
+void zerotrust() {
+    // nmap installed, hydra/metasploit not, so the "not installed" hint is exercised.
+    const auto kali = advisorOn(kKali, {"nmap", "tcpdump"});
+    AdvisorContext context;
+    context.services = {{"192.168.1.66", 445},  // SMB: least privilege, lateral
+                        {"192.168.1.66", 2375}, // Docker API: no login at all, critical
+                        {"192.168.1.66", 443},  // HTTPS: not trust-relevant, must be skipped
+                        {"192.168.1.80", 23},   // Telnet: plaintext admin
+                        {"192.168.1.80", 3389}, // Remote Desktop
+                        {"8.8.8.8", 23}};       // public: must be skipped
+    const ZeroTrust model(kali, context, computer());
+    const ZeroTrustReport report = model.assess();
+    require(!report.empty(), "zero trust finds weak points");
+    require(report.score > 0 && report.score < 100, "posture score is dented, not zero");
+    require(report.findings.front().severity == Severity::Critical, "most severe weak point first");
+
+    std::string subjects, reasonsEn, attackCommands;
+    bool segment = false, dockerNoLogin = false, metasploitUninstalled = false;
+    for (const auto& finding : report.findings) {
+        subjects += finding.subject + "\n";
+        reasonsEn += finding.reasonEn + "\n";
+        if (finding.principle == ZeroTrustPrinciple::Segmentation &&
+            finding.subject == "192.168.1.0/24")
+            segment = true;
+        if (has(finding.subject, "2375") && has(finding.reasonEn, "no login"))
+            dockerNoLogin = true;
+        for (const auto& attack : finding.attacks) {
+            attackCommands += attack.command + "\n";
+            if (attack.tool == "metasploit" && !attack.installed)
+                metasploitUninstalled = true;
+        }
+    }
+    require(segment, "flat /24 raised as a microsegmentation weak point");
+    require(dockerNoLogin, "unauthenticated Docker called out as implicit trust");
+    require(metasploitUninstalled, "an uninstalled attack tool is marked");
+    require(!has(subjects, "8.8.8.8") && !has(subjects, "192.168.1.10"),
+            "public and this computer are not weak points");
+    // Attack commands keep their placeholders and never aim at a real or injected address.
+    require(has(attackCommands, "<host>") && has(attackCommands, "<subnet>"),
+            "attack commands keep placeholders");
+    require(!has(attackCommands, "192.168.1") && !has(attackCommands, "rm -rf") &&
+                !has(attackCommands, "8.8.8.8"),
+            "no real or injected address in an attack command");
+    // An attack path names a reachable service across the flat segment.
+    std::string paths;
+    for (const auto& line : report.pathsEn)
+        paths += line + "\n";
+    require(has(paths, "192.168.1.0/24") && has(paths, ":445"),
+            "an attack path crosses the flat segment");
+
+    const auto lines = zeroTrustLines(kali, report, false);
+    require(contains(lines, "Zero Trust posture") &&
+                contains(lines, "Vulnerability architecture") &&
+                contains(lines, "Microsegmentation") && contains(lines, "is not installed"),
+            "english report renders posture, architecture and install hint");
+    const auto vi = zeroTrustLines(kali, report, true);
+    require(contains(vi, "Tư thế Zero Trust") && contains(vi, "Vi phân đoạn"),
+            "vietnamese report renders");
+
+    require(principleName(ZeroTrustPrinciple::Identity, false) == "Identity" &&
+                principleName(ZeroTrustPrinciple::Verify, true) == "Xác minh liên tục",
+            "principle names");
+
+    // Nothing trust-relevant observed: a clean posture with a clear message.
+    AdvisorContext quiet;
+    quiet.services = {{"192.168.1.66", 443}};
+    const ZeroTrustReport clean = ZeroTrust(kali, quiet, computer()).assess();
+    require(clean.empty() && clean.score == 100, "a quiet network scores a clean posture");
+    require(contains(zeroTrustLines(kali, clean, false), "No Zero Trust violations"),
+            "clean posture is explained");
+}
 void reports() {
     const auto kali = advisorOn(kKali, {});
     AdvisorContext context;
@@ -483,6 +554,8 @@ int main(int argc, char** argv) {
             incident();
         else if (name == "oasm")
             oasm();
+        else if (name == "zerotrust")
+            zerotrust();
         else if (name == "reports")
             reports();
         else if (name == "assistant")

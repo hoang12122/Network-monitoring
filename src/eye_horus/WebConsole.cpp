@@ -337,6 +337,49 @@ void WebConsole::registerReads() {
         json.field("markdownEn", dossier.markdown(false));
         json.field("dossierJson", dossier.json());
     };
+    reads_["advisor/zerotrust"] = [this](const HttpRequest&, Json& json) {
+        // The Zero Trust posture of everything Eye Horus has seen: a score, the weak points
+        // (the vulnerability architecture) and the attack paths they open. It runs nothing.
+        static constexpr const char* levels[] = {"info", "low", "medium", "high", "critical"};
+        const ToolAdvisor advisor;
+        OasmResult oasm;
+        {
+            const std::lock_guard<std::mutex> lock(oasmMutex_);
+            oasm = oasm_;
+        }
+        LocalAsm::merge(oasm, LocalAsm::load(LocalAsm::defaultPath(controller_.getDataDir())));
+        const ZeroTrust model(advisor, observed(), ThisComputer::look(), std::move(oasm));
+        const ZeroTrustReport report = model.assess();
+        json.field("score", report.score);
+        json.key("findings").open('[');
+        for (const auto& finding : report.findings) {
+            json.open('{').field("subject", finding.subject);
+            json.field("severity", levels[static_cast<std::size_t>(finding.severity)]);
+            json.field("principleVi", principleName(finding.principle, true));
+            json.field("principleEn", principleName(finding.principle, false));
+            json.field("reasonVi", finding.reasonVi).field("reasonEn", finding.reasonEn);
+            json.field("fixVi", finding.fixVi).field("fixEn", finding.fixEn);
+            json.key("attacks").open('[');
+            for (const auto& attack : finding.attacks) {
+                const auto* tool = ToolAdvisor::find(attack.tool);
+                json.open('{')
+                    .field("methodVi", attack.methodVi)
+                    .field("methodEn", attack.methodEn);
+                json.field("tool", attack.tool).field("command", attack.command);
+                json.field("installed", attack.installed);
+                json.field("install", tool ? advisor.installCommand(*tool) : std::string())
+                    .close('}');
+            }
+            json.close(']').close('}');
+        }
+        json.close(']').key("pathsVi").open('[');
+        for (const auto& path : report.pathsVi)
+            json.value(path);
+        json.close(']').key("pathsEn").open('[');
+        for (const auto& path : report.pathsEn)
+            json.value(path);
+        json.close(']');
+    };
     reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
     reads_["snmp"] = [this](const HttpRequest& r, Json& json) {
         hub_.writeSnmp(json);
