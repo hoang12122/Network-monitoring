@@ -1151,10 +1151,51 @@ pages.ransom = root => {
       plan.package ? h('p.soft.small', t('Gói bằng chứng: ', 'Evidence package: '), plan.package) : '');
     for (const d of guide.querySelectorAll('details')) d.open = fresh ? !!now && d.dataset.step === now.id : open.has(d.dataset.step);
   }
+  // From afar, when nobody can go to the computer. A person starts each action.
+  let remoteTimer = null;
+  const admin = h('input', { placeholder: 'Administrator', autocomplete: 'off', spellcheck: false }), adminKey = h('input', { type: 'password', autocomplete: 'off' });
+  const remoteLog = h('div.stack', { role: 'status' }), remoteNote = h('div'), remoteLogin = h('div.pair', h('label.field', t('Tài khoản quản trị của máy đó', 'Administrator of that computer'), admin), h('label.field', t('Mật khẩu (không được lưu)', 'Password (not stored)'), adminKey));
+  const remoteAct = (action, name, question, main) => { const b = h(main ? 'button.main' : 'button', { onclick: () => {
+    if (!shown) { toast(t('Chọn một máy ở góc trên trước.', 'Choose a computer at the top first.'), true); return; }
+    confirmThen(question(shown), () => doing(b, async () => { await act('ransom/remote', { action, address: shown, user: admin.value.trim(), password: adminKey.value }); await showRemote(); }), name);
+  } }, name); return b; };
+  const remoteButtons = [
+    remoteAct('isolate', t('Cô lập từ xa', 'Isolate from afar'), ip => t(`Tường lửa của ${ip} sẽ chặn mọi kết nối, trừ với máy này. Người dùng và phần mềm đang nối tới nó sẽ mất kết nối.`, `The firewall of ${ip} will block every connection except with this computer. People and programs that use it lose their connection.`), true),
+    remoteAct('collect', t('Thu chứng cứ từ xa', 'Collect from afar'), ip => t(`Đăng nhập vào ${ip}, lấy kết nối, tiến trình, registry, nhật ký rồi niêm phong? Việc này để lại dấu vết trên máy đó.`, `Sign in to ${ip}, take connections, processes, registry and logs, and seal them? This leaves traces on that computer.`)),
+    remoteAct('release', t('Gỡ cô lập', 'Release'), ip => t(`Trả lại tường lửa cũ của ${ip}? Máy sẽ vào lại mạng.`, `Put the old firewall of ${ip} back? It returns to the network.`))];
+  async function showRemote() {
+    clearTimeout(remoteTimer);
+    const r = await read('ransom/remote');
+    if (!alive) return;
+    remoteLogin.hidden = !r.login;
+    for (const b of remoteButtons) b.disabled = r.running;
+    remoteNote.replaceChildren(...[r.tool ? null : h('p.note', t('Máy này còn thiếu công cụ. Trên Kali: ', 'Tools are missing. On Kali: '), copyLine('sudo apt install smbclient samba-common-bin')),
+      r.login ? null : h('p.note', t('Trên Windows, hãy đăng nhập trước: ', 'On Windows, sign in first: '), copyLine('net use \\\\<IP>\\IPC$ /user:Administrator *'))].filter(Boolean));
+    remoteLog.replaceChildren(...(r.address ? [h('p', h('b', r.address), r.running ? t(': đang làm…', ': working…') : r.done ? t(': xong', ': done') : t(': không xong', ': failed')), h('ul.reasons', r.lines.map(x => h('li.hash', words(x))))] : []));
+    if (r.running) { remoteBusy = true; remoteTimer = setTimeout(() => showRemote().catch(() => {}), 1000); }
+    else if (remoteBusy) { remoteBusy = false; adminKey.value = ''; await load(); await showPlan(shown || ''); }
+  }
+  let remoteBusy = false;
+  // Free decryptors: names and pages only. Nothing is downloaded or run from here.
+  const cureTable = list => table([t('Dòng mã độc', 'Family'), t('Công cụ của', 'Tool by'), t('Điều kiện', 'Limits'), ''], list.map(x => [h('span.name', x.family), x.publisher, h('span.small.wrap', words(x) || '–'), h('a', { href: x.source, target: '_blank', rel: 'noopener noreferrer' }, t('Trang tải', 'Page'))]));
+  const cureSearch = h('input', { 'aria-label': t('Tìm dòng mã độc', 'Find a family'), placeholder: t('Tên dòng mã độc, ví dụ Phobos', 'Name of the family, such as Phobos'), autocomplete: 'off', spellcheck: false, oninput: () => paintCures() });
+  const cureList = h('div.stack', { role: 'status' }), cureWays = h('div.stack');
+  let cures = null;
+  function paintCures() {
+    const wanted = cureSearch.value.trim().toLowerCase(), found = wanted ? cures.cures.filter(x => x.family.toLowerCase().includes(wanted)) : [];
+    cureList.replaceChildren(!wanted ? h('p.soft.small', t(`${cures.cures.length} dòng có công cụ miễn phí, tính đến ${cures.asOf}.`, `${cures.cures.length} families have a free tool, as of ${cures.asOf}.`)) : found.length ? cureTable(found) : h('p.soft', t('Chưa có công cụ miễn phí trong danh sách cho tên này.', 'No free tool in the list for this name.')));
+  }
+  read('ransom/cures').then(r => {
+    if (!alive) return;
+    cures = r; paintCures();
+    cureWays.replaceChildren(h('details', h('summary', t('Các cách lấy lại dữ liệu', 'Ways to get data back')), h('div.inside', h('ol.steps', r.ways.map(x => h('li', words(x)))))),
+      h('details', h('summary', t('Trước khi chạy công cụ giải mã', 'Before running a decryptor')), h('div.inside', h('ol.steps', r.care.map(x => h('li', words(x)))))));
+  }).catch(e => toast(say(e.message), true));
   const clue = h('input', { maxlength: 260, 'aria-label': t('Tên ghi chú hoặc đuôi file', 'Name of the note, or extension'), placeholder: t('Tên ghi chú hoặc đuôi file, ví dụ .lockbit', 'Name of the note or extension, such as .lockbit'), autocomplete: 'off', spellcheck: false }), family = h('div', { role: 'status' });
   const recognise = h('button', { onclick: () => doing(recognise, async () => {
     const r = await read('ransom/identify', { name: clue.value.trim() });
-    family.replaceChildren(h('p', h('b', r.family || t('Chưa rõ dòng nào', 'Unknown family')), '. ', words(r), '.'), h('ul.reasons', r.advice.map(x => h('li', words(x)))));
+    family.replaceChildren(h('p', h('b', r.family || t('Chưa rõ dòng nào', 'Unknown family')), '. ', words(r), '.'), h('ul.reasons', r.advice.map(x => h('li', words(x)))),
+      r.cures.length ? cureTable(r.cures) : r.family ? h('p.soft', t('Chưa có công cụ giải mã miễn phí trong danh sách.', 'No free decryptor in the list.')) : '');
   }) }, t('Nhận dạng', 'Identify'));
   async function load() {
     clearTimeout(timer);
@@ -1173,6 +1214,11 @@ pages.ransom = root => {
     panel(t('Kết quả', 'Result'), null, result, h('p.soft.small', t('"Không thấy" chỉ nói về file đã đọc được, không có nghĩa là máy sạch. Máy có file bị mã hóa trên thư mục chia sẻ có thể chỉ là nạn nhân của một máy khác.', '"No sign" only speaks for what was read; it does not mean clean. A computer with encrypted files on a share may only be the victim of another one.'))),
     panel(t('Quy trình ứng cứu', 'Response'), h('label', h('span.soft.small', t('Máy ', 'Computer ')), pick),
       h('p.soft', t('Làm theo thứ tự: giữ chứng cứ trước, xử lý sau. Eye Horus chỉ hướng dẫn và ghi lại, bạn là người chạy lệnh.', 'Work in this order: evidence first, repair later. Eye Horus guides and records, you run the commands.')), guide),
+    panel(t('Giải mã', 'Decryption'), null,
+      h('p.soft', t('Eye Horus không tự giải mã. Nó chỉ ra công cụ miễn phí của các hãng và cảnh sát. Chỉ chạy trên bản sao của file.', 'Eye Horus does not decrypt. It names the free tools of vendors and the police. Run them only on copies of the files.')), cureSearch, cureList, cureWays),
+    panel(t('Can thiệp từ xa', 'From afar'), null,
+      h('p.soft', t('Dùng khi không có ai tại chỗ, cho máy Windows đang chọn ở trên. Rút mạng hoặc snapshot máy ảo vẫn tốt hơn: cách này phải đăng nhập và để lại dấu vết. Dùng tài khoản Administrator của chính máy đó, đừng dùng tài khoản quản trị miền.', 'For when nobody can go there, for the Windows computer chosen above. Unplugging it or a snapshot of a virtual machine is better: this signs in and leaves traces. Use the Administrator account of that computer, not a domain administrator.')),
+      remoteNote, remoteLogin, h('div.actions', remoteButtons), remoteLog),
     panel(t('Tìm trong mạng nội bộ', 'Search the local network'), null,
       h('p.soft', t('Tìm ghi chú tống tiền, file bị mã hóa và dấu vết ransomware trên thư mục chia sẻ của từng máy. Chỉ đọc tên file, không sửa, không chặn, không giải mã. Chạy từ một máy sạch, sau khi đã cô lập máy bị nhiễm.', 'Looks for ransom notes, encrypted files and traces of ransomware on the shares of each computer. It reads file names only; it changes, blocks and decrypts nothing. Run it on a clean computer after the infected ones are isolated.')),
       notes, h('div.pair', h('label.field', t('Mạng hoặc IP', 'Network or addresses'), targets)), login,
@@ -1181,7 +1227,8 @@ pages.ransom = root => {
   login.append(h('label.field', t('Tài khoản đọc thư mục chia sẻ (có thể bỏ trống)', 'Account that may read the shares (optional)'), user), h('label.field', t('Mật khẩu (không được lưu)', 'Password (not stored)'), password),
     h('p.soft.small', t('Đừng dùng tài khoản quản trị miền khi mạng đang bị tấn công. Hãy tạo tài khoản tạm và khóa nó khi xong.', 'Do not use a domain administrator while the network is under attack. Make a temporary account and disable it afterwards.')));
   load().catch(e => toast(say(e.message), true));
-  return { leave: () => { alive = false; clearTimeout(timer); } };
+  showRemote().catch(() => {});
+  return { leave: () => { alive = false; clearTimeout(timer); clearTimeout(remoteTimer); } };
 };
 
 pages.map = root => {

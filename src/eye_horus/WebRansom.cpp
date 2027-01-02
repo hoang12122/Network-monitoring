@@ -3,11 +3,25 @@
 #include "eye_horus/EvidencePackage.h"
 #include "eye_horus/RansomPlan.h"
 #include "eye_horus/RansomTrace.h"
+#include "eye_horus/RemoteHelp.h"
 #include "eye_horus/WebConsole.h"
 
 #include <ctime>
 
 namespace eyehorus {
+namespace {
+void writeCures(Json& json, const std::vector<RansomCure>& cures) {
+    for (const auto& cure : cures)
+        json.open('{')
+            .field("family", cure.family)
+            .field("publisher", cure.publisher)
+            .field("source", cure.source)
+            .field("vi", cure.vi)
+            .field("en", cure.en)
+            .close('}');
+}
+} // namespace
+
 void WebConsole::registerRansom() {
     reads_["ransom"] = [this](const HttpRequest&, Json& json) {
         const auto now = ransom_.progress();
@@ -64,7 +78,42 @@ void WebConsole::registerRansom() {
         json.field("vi", found.vi).field("en", found.en).key("advice").open('[');
         for (const auto& item : found.advice)
             json.open('{').field("vi", item.vi).field("en", item.en).close('}');
+        json.close(']').key("cures").open('[');
+        writeCures(json, found.cures);
         json.close(']');
+    };
+    reads_["ransom/cures"] = [](const HttpRequest&, Json& json) {
+        json.field("asOf", RansomCures::kAsOf).key("cures").open('[');
+        writeCures(json, RansomCures::all());
+        json.close(']');
+        const auto list = [&](const char* name, const std::vector<RansomCures::Text>& texts) {
+            json.key(name).open('[');
+            for (const auto& text : texts)
+                json.open('{').field("vi", text.vi).field("en", text.en).close('}');
+            json.close(']');
+        };
+        list("ways", RansomCures::ways());
+        list("care", RansomCures::care());
+    };
+    reads_["ransom/remote"] = [this](const HttpRequest&, Json& json) {
+        const auto now = remote_.progress();
+        json.field("running", now.running).field("done", now.done).field("error", now.error);
+        json.field("action", now.action).field("address", now.address);
+        json.field("login", ShareReader::takesLogin()).field("tool", RemoteWindows::available());
+        json.key("lines").open('[');
+        for (const auto& line : now.lines)
+            json.open('{').field("vi", line.vi).field("en", line.en).close('}');
+        json.close(']');
+    };
+    actions_["ransom/remote"] = [this](const HttpRequest& r, Json& json) {
+        RemoteHelp::Order order;
+        order.action = r.value("action");
+        order.address = r.value("address");
+        order.allow = r.value("allow");
+        order.login = {r.value("user"), r.value("password")};
+        order.person = EvidencePackage::defaultPerson();
+        remote_.start(std::move(order));
+        json.field("ok", true);
     };
     actions_["ransom/step"] = [this](const HttpRequest& r, Json& json) {
         const RansomPlan plan(controller_.getDataDir());

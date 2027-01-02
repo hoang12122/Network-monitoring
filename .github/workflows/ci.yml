@@ -174,6 +174,13 @@ jobs:
         run: |
           Expand-Archive (Get-Item package/*.zip) -DestinationPath app
           ./tests/lab/windows_capture.ps1 (Get-ChildItem app -Recurse -Filter eye_horus.exe).FullName
+      - name: Isolate, release and collect on this Windows computer
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem app -Recurse -Filter eye_horus.exe).FullName
+          ./tests/lab/remote_help.ps1 $exe
+          & $exe --evidence list "$env:TEMP\eh-remote"
+          Get-ChildItem "$env:TEMP\eh-remote\evidence" -Recurse -File | Select-Object Length, Name
       - name: Installer
         shell: pwsh
         run: ./tests/package/windows_installer.ps1 (Get-Item package/*-setup.exe).FullName
@@ -246,6 +253,37 @@ jobs:
           sudo ./tests/lab/lldp_lab.sh /usr/bin/eye_horus
       - name: Installed service as in production
         run: sudo ./tests/lab/production_lab.sh
+
+  remote-from-linux:
+    # The Linux program and the samba tools against a real Windows computer: they run in WSL 1,
+    # which shares the network of the host.
+    needs: package-linux
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: EyeHorus-linux-packages
+          path: dist
+      - name: Linux beside Windows
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://cloud-images.ubuntu.com/wsl/releases/22.04/current/ubuntu-jammy-wsl-amd64-wsl.rootfs.tar.gz -OutFile root.tar.gz
+          wsl --import eh C:\eh-wsl root.tar.gz --version 1
+          wsl -d eh -u root -- bash -c "apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q smbclient samba-common-bin ./dist/*.deb"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Isolate, release and collect
+        shell: pwsh
+        run: |
+          $secret = 'Aa1%' + [guid]::NewGuid().ToString('N')
+          New-LocalUser ehadmin -Password (ConvertTo-SecureString $secret -AsPlainText -Force) | Out-Null
+          Add-LocalGroupMember Administrators ehadmin
+          # Windows lets only the built-in Administrator in from afar unless this is set.
+          New-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
+          $env:EYE_HORUS_SMB_PASSWORD = $secret
+          $env:WSLENV = 'EYE_HORUS_SMB_PASSWORD'
+          ./tests/lab/remote_help.ps1 wsl -Before '-d','eh','-u','root','--','eye_horus' -Login '--user','ehadmin' -Data /root/data
+          wsl -d eh -u root -- bash -c "find /root/data/evidence -type f | xargs ls -l"
 
   release:
     # A "v*" tag publishes what the jobs above built and tested.

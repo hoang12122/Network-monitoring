@@ -5,6 +5,7 @@
 #include "eye_horus/EvidencePackage.h"
 #include "eye_horus/RansomPlan.h"
 #include "eye_horus/RansomTrace.h"
+#include "eye_horus/RemoteHelp.h"
 #include "eye_horus/ToolAdvisor.h"
 
 #include <csignal>
@@ -28,9 +29,9 @@ void onInterrupt(int) {
 class Options {
 public:
     std::vector<std::string> words;
-    std::string dataDir = "data", user, by;
+    std::string dataDir = "data", user, by, allow, memory, drive;
     unsigned seconds = 60;
-    bool vi = true, good = true;
+    bool vi = true, good = true, yes = false;
 
     Options(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
@@ -41,6 +42,14 @@ public:
                 dataDir = argv[++i];
             } else if (arg == "--user" && i + 1 < argc) {
                 user = argv[++i];
+            } else if (arg == "--yes") {
+                yes = true;
+            } else if (arg == "--allow" && i + 1 < argc) {
+                allow = argv[++i];
+            } else if (arg == "--memory" && i + 1 < argc) {
+                memory = argv[++i];
+            } else if (arg == "--memory-drive" && i + 1 < argc) {
+                drive = argv[++i];
             } else if (arg == "--by" && i + 1 < argc) {
                 by = argv[++i];
             } else if (arg == "--seconds" && i + 1 < argc) {
@@ -87,7 +96,18 @@ int help(const Options& o, int code) {
         "  --ransom done|undo <IP> <bước> [ghi chú]   Đánh dấu một bước đã làm, hoặc chưa\n"
         "  --ransom seal <IP> <bước> <file>   Niêm phong file thu được vào gói bằng chứng\n"
         "       --by <tên>                    Người làm (mặc định: tài khoản máy tính)\n"
+        "Can thiệp từ xa vào một máy Windows bị nhiễm, khi không có ai tại chỗ:\n"
+        "  --ransom isolate <IP> --user <quản trị>   Tường lửa máy đó chỉ còn cho máy này kết "
+        "nối\n"
+        "       --allow <IP,IP>               Các máy được phép thay cho máy này\n"
+        "  --ransom collect <IP> --user <quản trị>   Lấy kết nối, tiến trình, registry, nhật ký "
+        "và niêm phong\n"
+        "       --memory <winpmem.exe> --memory-drive <D>   Chụp RAM trước, ghi vào ổ D của máy "
+        "đó\n"
+        "  --ransom release <IP> --user <quản trị>   Trả lại tường lửa cũ\n"
         "  --ransom identify <file | tên>     Nhận ra dòng mã độc từ ghi chú, file hay đuôi file\n"
+        "  --ransom decrypt [dòng mã độc]     Công cụ giải mã miễn phí và các cách lấy lại dữ "
+        "liệu\n"
         "  Thêm --data-dir <thư mục> nếu dữ liệu không nằm ở data/; --en: tiếng Anh\n"
         "  Mã thoát: 0 không thấy dấu hiệu, 1 có máy bị đánh dấu, 2 sai cú pháp, 3 lỗi\n",
         "Traces ransomware (LockBit and others) in the local network. It only reads file "
@@ -112,8 +132,18 @@ int help(const Options& o, int code) {
         "  --ransom done|undo <address> <step> [note]   Mark a step as done, or not\n"
         "  --ransom seal <address> <step> <file>   Seal a collected file as evidence\n"
         "       --by <name>                   Who did it (default: this account)\n"
+        "Help an infected Windows computer from afar, when nobody can go there:\n"
+        "  --ransom isolate <address> --user <administrator>   Its firewall lets only this "
+        "computer through\n"
+        "       --allow <address,address>     These computers instead of this one\n"
+        "  --ransom collect <address> --user <administrator>   Take connections, processes, "
+        "registry and logs, and seal them\n"
+        "       --memory <winpmem.exe> --memory-drive <D>   Memory first, written to drive D "
+        "there\n"
+        "  --ransom release <address> --user <administrator>   Put the old firewall back\n"
         "  --ransom identify <file | name>    Recognise the family from a note, file or "
         "extension\n"
+        "  --ransom decrypt [family]          Free decryptors and the ways to get data back\n"
         "  Add --data-dir <folder> when the data is not in data/\n"
         "  Exit code: 0 no sign, 1 a computer is marked, 2 usage, 3 failed\n");
     return code;
@@ -189,6 +219,41 @@ void plan(const Options& o, const std::string& address) {
     if (!state.package.empty())
         std::cout << o.say("\nGói bằng chứng: ", "\nEvidence package: ") << safe(state.package)
                   << '\n';
+}
+void printCures(const std::vector<RansomCure>& cures, bool vi, bool notes) {
+    for (const auto& cure : cures) {
+        std::cout << "  " << cure.family << ": " << cure.publisher << '\n';
+        if (notes && !cure.vi.empty())
+            std::cout << "      " << (vi ? cure.vi : cure.en) << ".\n";
+        if (notes)
+            std::cout << "      " << cure.source << '\n';
+    }
+}
+int decrypt(const Options& o) {
+    const bool one = o.words.size() > 1;
+    std::string family;
+    for (std::size_t i = 1; i < o.words.size(); ++i)
+        family += (i > 1 ? " " : "") + o.words[i];
+    const auto cures = one ? RansomCures::find(family) : RansomCures::all();
+    if (one && cures.empty())
+        std::cout << o.say("Chưa có công cụ giải mã miễn phí nào trong danh sách cho: ",
+                           "No free decryptor in the list for: ")
+                  << safe(family) << ".\n";
+    else
+        std::cout << o.say("Công cụ giải mã miễn phí:\n", "Free decryptors:\n");
+    printCures(cures, o.vi, one);
+    std::cout << o.say("Danh sách tính đến ", "The list is of ") << RansomCures::kAsOf
+              << o.say(". Xem bản mới: ", ". Newer ones: ") << "https://www.nomoreransom.org\n";
+    const auto list = [&](const char* title, const std::vector<RansomCures::Text>& texts) {
+        std::cout << '\n' << title << '\n';
+        int number = 0;
+        for (const auto& text : texts)
+            std::cout << "  " << ++number << ". " << (o.vi ? text.vi : text.en) << ".\n";
+    };
+    list(o.say("CÁC CÁCH LẤY LẠI DỮ LIỆU", "WAYS TO GET DATA BACK"), RansomCures::ways());
+    list(o.say("TRƯỚC KHI CHẠY CÔNG CỤ GIẢI MÃ", "BEFORE RUNNING A DECRYPTOR"),
+         RansomCures::care());
+    return one && cures.empty() ? 1 : 0;
 }
 std::string password(const Options& o) {
     if (const char* given = std::getenv("EYE_HORUS_SMB_PASSWORD"))
@@ -296,6 +361,48 @@ int scan(const Options& o) {
     }
     return end.hit || end.suspect ? 1 : 0;
 }
+int remote(const Options& o, const std::string& person) {
+    RemoteHelp::Order order;
+    order.action = o.words[0];
+    order.address = o.words[1];
+    order.person = person;
+    order.allow = o.allow;
+    order.memoryTool = o.memory;
+    order.memoryDrive = o.drive.empty() ? '\0' : o.drive[0];
+    if (order.action == "isolate" && order.allow.empty())
+        order.allow = RemoteHelp::ownAddress(order.address);
+    if (!o.yes) {
+        if (order.action == "isolate")
+            std::cerr << o.say("Máy này sẽ mất mọi kết nối mạng, trừ với: ",
+                               "This computer will lose every connection except with: ")
+                      << safe(order.allow) << '\n';
+        std::cerr << o.say("Việc này đăng nhập và để lại dấu vết trên máy đó. Gõ lại địa chỉ IP để "
+                           "đồng ý: ",
+                           "This signs in and leaves traces on that computer. Type its address to "
+                           "agree: ")
+                  << std::flush;
+        std::string answer;
+        std::getline(std::cin, answer);
+        if (answer != order.address) {
+            std::cerr << o.say("Không làm gì.\n", "Nothing was done.\n");
+            return 2;
+        }
+    }
+    if (ShareReader::takesLogin() && !o.user.empty())
+        order.login = {o.user, password(o)};
+    RemoteHelp help(o.dataDir);
+    help.start(order);
+    std::size_t shown = 0;
+    for (bool running = true; running;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        const auto now = help.progress();
+        running = now.running;
+        for (; shown < now.lines.size(); ++shown)
+            std::cout << safe(o.vi ? now.lines[shown].vi : now.lines[shown].en) << ".\n"
+                      << std::flush;
+    }
+    return help.progress().done ? 0 : 3;
+}
 } // namespace
 
 int eyeHorusRansomMain(int argc, char** argv) {
@@ -310,6 +417,8 @@ int eyeHorusRansomMain(int argc, char** argv) {
             return help(o, 0);
         if (mode == "scan")
             return scan(o);
+        if (mode == "decrypt")
+            return decrypt(o);
         const RansomStore store(o.dataDir);
         if (mode == "folder" && count == 2) {
             const auto reader = ShareReader::system();
@@ -390,6 +499,8 @@ int eyeHorusRansomMain(int argc, char** argv) {
             return 0;
         }
         const auto person = o.by.empty() ? EvidencePackage::defaultPerson() : o.by;
+        if ((mode == "isolate" || mode == "release" || mode == "collect") && count == 2)
+            return remote(o, person);
         if (mode == "done" && (count == 3 || count == 4)) {
             RansomPlan(o.dataDir).done(words[1], words[2], person, count == 4 ? words[3] : "");
             plan(o, words[1]);
@@ -424,6 +535,16 @@ int eyeHorusRansomMain(int argc, char** argv) {
                       << safe(o.vi ? found.vi : found.en) << ".\n";
             for (const auto& item : found.advice)
                 std::cout << " - " << (o.vi ? item.vi : item.en) << ".\n";
+            if (!found.cures.empty()) {
+                std::cout << o.say("Công cụ giải mã miễn phí, chỉ thử trên bản sao:\n",
+                                   "Free decryptors, to be tried on copies only:\n");
+                printCures(found.cures, o.vi, true);
+            } else if (!found.family.empty()) {
+                std::cout << o.say("Chưa có công cụ giải mã miễn phí trong danh sách.\n",
+                                   "No free decryptor in the list.\n");
+            }
+            std::cout << o.say("Các cách khác: eye_horus --ransom decrypt\n",
+                               "Other ways: eye_horus --ransom decrypt\n");
             return found.family.empty() ? 0 : 1;
         }
         return help(o, 2);

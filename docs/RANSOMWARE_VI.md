@@ -5,7 +5,9 @@ Eye Horus giúp hai việc:
 - **Quy trình ứng cứu** (`--ransom plan`): cô lập, thu chứng cứ, xác định dòng mã độc, rồi mới xử lý. Mỗi bước có lệnh gợi ý để bạn tự chạy, và file thu được được niêm phong vào [gói bằng chứng](EVIDENCE_VI.md).
 - **Truy vết trong mạng** (`--ransom scan`): từ một máy sạch, tìm xem máy nào khác cũng có dấu vết.
 
-Truy vết không thay cho điều tra số. Eye Horus không tự chạy lệnh thu thập, không chặn máy nào và **không giải mã được**.
+- **Can thiệp từ xa** (`--ransom isolate`, `collect`, `release`): cô lập và thu chứng cứ trên một máy Windows khi không có ai tại chỗ.
+
+Truy vết không thay cho điều tra số. Eye Horus không bao giờ tự can thiệp: mỗi việc đều do bạn ra lệnh cho từng máy. Nó **không giải mã được**.
 
 > **Đừng chạy Eye Horus hay công cụ quét nào trên máy bị nhiễm.** Mỗi thao tác ghi đè RAM, nhật ký và thời gian truy cập file, tức là làm mất dấu vết.
 
@@ -32,6 +34,51 @@ Lưu ý khi thu thập:
 - Để công cụ trên USB khóa ghi và chỉ cắm ổ ngoài trong lúc ghi: mã độc còn chạy có thể mã hóa cả ổ đó.
 - `seal` tính SHA-256, chép file vào gói và ghi tên người làm. File từ 8 GB trở lên không được chép: gói chỉ ghi mã băm và đường dẫn, bạn tự giữ file gốc. Hãy ghi dấu vân tay in ra ở nơi khác.
 - Thứ tự này theo [RFC 3227](https://www.rfc-editor.org/rfc/rfc3227) và [hướng dẫn StopRansomware của CISA](https://www.cisa.gov/stopransomware/ransomware-guide). Công cụ gợi ý: [WinPmem](https://github.com/Velocidex/WinPmem), FTK Imager. Các lệnh Windows trong quy trình chưa được chạy thử trên máy thật; hãy thử trước trên một máy sạch.
+
+## Giải mã
+
+Eye Horus **không tự giải mã**. Nó chỉ ra công cụ miễn phí mà các hãng bảo mật và cảnh sát đã công bố, điều kiện dùng, và các cách lấy lại dữ liệu khác.
+
+```bash
+eye_horus --ransom identify <bản sao ghi chú hoặc file bị mã hóa>   # dòng nào, có công cụ không
+eye_horus --ransom decrypt Phobos                                   # tra một dòng
+eye_horus --ransom decrypt                                          # cả danh sách và các cách khác
+```
+
+Trong giao diện đồ họa: trang **Ransomware**, khung **Giải mã**.
+
+- Danh sách có khoảng 180 dòng, lấy từ [No More Ransom](https://www.nomoreransom.org/en/decryption-tools.html) và [Kaspersky](https://noransom.kaspersky.com/) ngày 01/01/2027. Hãy xem trang gốc để có bản mới nhất.
+- Có công cụ không có nghĩa là chắc chắn giải mã được: nhiều công cụ chỉ hợp với bản cũ. Điều kiện của Akira, BlackBasta, LockBit 3, Mallox, Phobos, REvil và STOP đã được đối chiếu với trang của hãng hoặc bài báo; các dòng khác thì chưa.
+- **InternalTool2M** (giả danh LockBit) chưa có công cụ nào. Công cụ của LockBit 3.0 không dùng được cho nó.
+- Chưa có trong danh sách: Play, Medusa, Qilin, RansomHub, Interlock, SafePay, Lynx, INC, DragonForce, BlackCat, LockBit 5 và các bản Akira mới.
+- Chỉ chạy công cụ trên **bản sao** của file, sau khi đã thu đủ chứng cứ và diệt mã độc.
+
+## Can thiệp từ xa
+
+Rút dây mạng, tắt cổng switch hoặc snapshot máy ảo kèm bộ nhớ luôn tốt hơn. Chỉ dùng cách dưới đây khi không làm được những việc đó. Chạy từ một máy sạch:
+
+```bash
+sudo apt install smbclient samba-common-bin                          # Kali, một lần
+
+eye_horus --ransom isolate 192.168.12.105 --user Administrator       # 1. cô lập
+eye_horus --ransom collect 192.168.12.105 --user Administrator       # 2. thu chứng cứ và niêm phong
+eye_horus --ransom release 192.168.12.105 --user Administrator       # khi đã xử lý xong
+```
+
+Trong giao diện đồ họa: trang **Ransomware**, khung **Can thiệp từ xa**.
+
+- **isolate** lưu lại tường lửa hiện có của máy đó, rồi chỉ cho máy đang chạy Eye Horus kết nối tới. Ổ mạng, Internet và mọi máy khác bị ngắt. Dùng `--allow IP,IP` để chọn những máy khác được phép.
+- **collect** lấy kết nối, tiến trình, người đăng nhập, registry, Event Log, Prefetch, Scheduled Tasks, CryptoGuard, nhật ký SQL Server và IIS, rồi niêm phong vào [gói bằng chứng](EVIDENCE_VI.md).
+- Chụp RAM trước khi lấy các thứ khác: thêm `--memory winpmem_mini_x64.exe --memory-drive D`. File RAM được ghi tạm vào ổ D của máy đó, nên cần đủ chỗ trống và sẽ ghi đè phần trống của ổ. Hãy chọn ổ không cần khôi phục file đã xóa.
+- **release** trả lại đúng tường lửa cũ.
+
+Cần biết trước khi dùng:
+
+- **Tài khoản:** dùng `Administrator` có sẵn của chính máy đó. Windows mặc định không cho tài khoản quản trị nội bộ khác vào từ xa. Đừng dùng tài khoản quản trị miền: sau khi cô lập, máy không hỏi được máy chủ miền nên bạn cũng mất đường vào.
+- **Cổng:** cổng 445 của máy đó phải mở cho máy bạn.
+- **Dấu vết để lại:** một lần đăng nhập, một dịch vụ tạm tên `EyeHorus…` và hai thư mục `C:\Windows\EyeHorus-isolation`, `C:\Windows\EyeHorus-evidence`. Chỉ quản trị viên đọc được hai thư mục này. Phần mềm diệt virus có thể cảnh báo hoặc chặn.
+- **Giới hạn:** mã độc có quyền quản trị có thể gỡ tường lửa. Chính sách tường lửa từ máy chủ miền (GPO) có thể vẫn cho qua một số kết nối. Hãy rút mạng ngay khi có người tới.
+- **Đã thử:** cả ba lệnh trên Windows Server 2022 và 2025 thật (máy thử của GitHub), chạy từ Windows và từ Linux. Máy điều khiển và máy bị điều khiển khi đó là một, nên chưa chứng minh được đường vào còn giữ qua mạng thật. Chưa thử bước chụp RAM và máy chịu GPO tường lửa. Nếu có thể, hãy thử trước với một máy Windows sạch trong mạng.
 
 ## Truy vết cả mạng
 
@@ -104,6 +151,8 @@ Get-ChildItem C:\,D:\ -Recurse -Force -ErrorAction SilentlyContinue -Include LOC
 `eye_horus --ransom signs` in ra toàn bộ. Nguồn chính:
 
 - **InternalTool2M**, mã độc giả danh LockBit 3.0, xuất hiện cuối tháng 12/2026: [bài phân tích của OALABS](https://research.openanalysis.net/internaltool2m/ransomware/lockbit/potato/2026/12/29/internaltool2m.html). Nó tạo `LOCKBIT-README.md`, thêm đuôi `.lockbit`, chỉ mã hóa file trên 2 MB và mã hóa cả ổ mạng. Bài phân tích không thấy nó tự lây sang máy khác. Bộ công cụ đi kèm leo quyền từ tài khoản dịch vụ như IIS hoặc SQL Server.
+- **Interlock** ([AA25-203A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa25-203a)), **Medusa** ([AA25-071A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa25-071a)), **Play** ([AA23-352A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-352a)).
+- Khoảng 50 dòng khác (Akira, BlackBasta, Rhysida, Phobos, Dharma, STOP/Djvu, GandCrab, Ryuk, WannaCry…): tên ghi chú và đuôi file đã được biết rộng rãi, chưa đối chiếu từng dòng với nguồn. Tên dễ trùng với file thường chỉ được tính là nghi ngờ, hoặc không đưa vào.
 - **LockBit**: cảnh báo [AA23-075A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-075a) của CISA.
 
 LockBit 3 và 5 thường dùng đuôi ngẫu nhiên, nên Eye Horus còn báo nghi ngờ khi thấy từ 10 tài liệu trở lên cùng có một đuôi lạ.

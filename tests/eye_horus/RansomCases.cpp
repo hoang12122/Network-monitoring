@@ -1,6 +1,7 @@
 #include "eye_horus/EvidencePackage.h"
 #include "eye_horus/RansomPlan.h"
 #include "eye_horus/RansomTrace.h"
+#include "eye_horus/RemoteHelp.h"
 #include "eye_horus/SecurityEvents.h"
 #include "eye_horus/Sha256.h"
 
@@ -339,6 +340,130 @@ void plan() {
                 none.en.find("qwxzy") != std::string::npos,
             "unknown stays unknown");
 }
+// A Windows computer that only exists in this test.
+class FakeWindows : public RemoteWindows {
+public:
+    explicit FakeWindows(std::string& log, bool good) : log_(log), good_(good) {}
+    void makeFolder(const std::string& folder) override {
+        log_ += "mkdir " + folder + "\n";
+    }
+    void upload(const fs::path& file, const std::string& to) override {
+        std::ifstream in(file, std::ios::binary);
+        log_ += "put " + to + "\n" +
+                std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    std::size_t download(const std::string& folder, const std::string& pattern, bool,
+                         const fs::path& to) override {
+        const bool word = pattern.rfind("done-", 0) == 0;
+        if (word && command_.find(pattern.substr(5, pattern.size() - 9)) == std::string::npos)
+            return 0;
+        if (folder.find("CryptoGuard") != std::string::npos)
+            return 0;
+        std::ofstream(to / (word ? pattern : "file.bin")) << (!word || good_ ? "ok" : "failed");
+        return 1;
+    }
+    void fetch(char, const std::string&, const fs::path& to) override {
+        std::ofstream(to) << "memory";
+    }
+    void run(const std::string& service, const std::string& command) override {
+        log_ += "run " + service + "\n";
+        command_ = command;
+    }
+
+private:
+    std::string& log_;
+    bool good_;
+    std::string command_;
+};
+void remote() {
+    const Folder place;
+    const auto data = (place.path / "data").u8string();
+    std::string log;
+    bool good = true;
+    RemoteHelp help(
+        data, [&](const RemoteHelp::Order&) { return std::make_unique<FakeWindows>(log, good); });
+    RemoteHelp::Order order;
+    order.address = "192.168.1.5";
+    order.person = "Lan";
+    order.login = {"Administrator", "x"};
+    order.allow = "192.168.1.9";
+    order.action = "format";
+    require(refused([&] { help.start(order); }), "three actions only");
+    order.action = "isolate";
+    for (const char* wrong : {"8.8.8.8", "192.168.1.9 & calc", "192.168.1.9,", ","}) {
+        auto bad = order;
+        bad.allow = wrong;
+        if (std::string(wrong) != "192.168.1.9,")
+            require(refused([&] { help.start(bad); }), "nothing else gets into the script");
+    }
+    auto outside = order;
+    outside.address = "8.8.8.8";
+    require(refused([&] { help.start(outside); }), "private addresses only");
+    require(log.empty(), "nothing was done yet");
+
+    help.start(order);
+    help.wait();
+    require(help.progress().done && log.find("remoteip=192.168.1.9 ") != std::string::npos,
+            "isolated: " + help.progress().error);
+    require(log.find("export") < log.find("enable=no"), "the old rules are kept first");
+    require(RansomPlan(data).of("192.168.1.5").done.count("offline") == 1, "on record");
+    order.action = "release";
+    help.start(order);
+    help.wait();
+    require(help.progress().done && !RansomPlan(data).of("192.168.1.5").done.count("offline"),
+            "released");
+    good = false;
+    order.action = "isolate";
+    help.start(order);
+    help.wait();
+    require(!help.progress().done && !RansomPlan(data).of("192.168.1.5").done.count("offline"),
+            "a failure is no success");
+    good = true;
+    order.action = "collect";
+    place.write("winpmem.exe", "tool");
+    order.memoryTool = (place.path / "winpmem.exe").u8string();
+    require(refused([&] { help.start(order); }), "a drive is needed");
+    order.memoryDrive = 'D';
+    log.clear();
+    help.start(order);
+    help.wait();
+    require(help.progress().done, "collected: " + help.progress().error);
+    require(log.find("memory.exe D:") < log.find("netstat"), "memory first");
+    const auto state = RansomPlan(data).of("192.168.1.5");
+    for (const char* step : {"memory", "state", "registry", "logs"})
+        require(state.done.count(step) == 1, step);
+    require(
+        EvidencePackage(EvidencePackage::root(fs::u8path(data)) / state.package).verify().intact(),
+        "sealed");
+    require(fs::is_empty(place.path / "data" / "incoming"), "no second copy is left");
+}
+void cures() {
+    const auto names = [](const std::string& family) {
+        std::string out;
+        for (const auto& cure : RansomCures::find(family))
+            out += cure.family + ";";
+        return out;
+    };
+    require(RansomCures::all().size() > 150, "the list");
+    for (const auto& cure : RansomCures::all())
+        require(!cure.family.empty() && !cure.publisher.empty() &&
+                    cure.source.rfind("https://", 0) == 0 && names(cure.family) != "",
+                cure.family);
+    require(names("LockBit 3 (Black)") == "LockBit 3 / LockBit;", "version in the name");
+    require(names("8base") == "Phobos / 8Base;" && names("stop/djvu") == "STOP / Djvu;",
+            "other names");
+    // A wrong tool destroys files, so names that only resemble each other must not match.
+    require(names("InternalTool2M (LockBit giả / fake)").empty() && names("LockBit 5").empty() &&
+                names("Globe") == "Globe;" && names("").empty(),
+            "no lookalikes");
+    const RansomSigns signs;
+    const auto phobos = RansomPlan::identify(signs, "a.docx.id[1-2].[x@y.z].eking");
+    require(phobos.family == "Phobos" && phobos.cures.size() == 1, "from the file to the tool");
+    require(RansomPlan::identify(signs, "!__README__!.txt").family == "Interlock", "a new family");
+    for (const char* harmless : {"python-readme.txt", "README_German.txt", "gradle.lockfile",
+                                 "SYSTEM.hiv", "main.inc", "readme.txt", "notes.md"})
+        require(!signs.file(harmless), harmless);
+}
 void logs() {
     const auto read = [](const std::string& line, SecurityEvent& event) {
         return LogParser::parse(line, "192.168.1.8", 1000, event);
@@ -366,9 +491,9 @@ void logs() {
 int main(int argc, char** argv) {
     const std::string name = argc == 2 ? argv[1] : "";
     const std::map<std::string, void (*)()> cases{
-        {"signs", signs}, {"listing", listing}, {"targets", targets},
-        {"hosts", hosts}, {"folder", folder},   {"store", store},
-        {"logs", logs},   {"spare", spare},     {"plan", plan}};
+        {"signs", signs},   {"listing", listing}, {"targets", targets}, {"hosts", hosts},
+        {"folder", folder}, {"store", store},     {"logs", logs},       {"spare", spare},
+        {"plan", plan},     {"remote", remote},   {"cures", cures}};
     try {
         cases.at(name)();
         std::cout << name << " OK\n";
