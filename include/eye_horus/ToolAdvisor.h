@@ -26,6 +26,11 @@ class OpenService {
 public:
     std::string address;
     std::uint16_t port = 0;
+    std::uint64_t seen = 0; // UTC seconds of the check, 0: not known
+
+    Proof proof() const { // it answered; what it is follows from the port number only
+        return {"Eye Horus", seen, "TCP " + std::to_string(port), true};
+    }
 };
 class OpenAlert {
 public:
@@ -40,6 +45,7 @@ class SecuritySign {
 public:
     std::string address, textVi, textEn;
     Severity severity = Severity::Medium;
+    Proof proof = {};
 };
 class AdvisorContext {
 public:

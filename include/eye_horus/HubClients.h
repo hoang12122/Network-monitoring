@@ -23,6 +23,7 @@ public:
     std::string host, address, text;
     std::string textVi;           // empty: the same in Vietnamese
     std::string detail, detailVi; // what an analyst or an AI on the other side added
+    std::string evidence;         // the log line or file it rests on, when the source gives it
     Severity severity = Severity::Medium;
     std::uint64_t since = 0;             // UTC seconds, 0: not known
     bool breach = false;                 // somebody may already be inside

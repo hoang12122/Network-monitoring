@@ -70,6 +70,13 @@ std::uint16_t toPort(const std::string& text) {
     return static_cast<std::uint16_t>(value);
 }
 
+std::uint64_t toSeconds(const netops::JsonValue& item) {
+    std::uint64_t value = 0;
+    if (const auto* seen = item.field("seen"); seen)
+        std::from_chars(seen->text.data(), seen->text.data() + seen->text.size(), value);
+    return value;
+}
+
 std::vector<std::string> splitFields(const std::string& line, char sep) {
     std::vector<std::string> out;
     std::string cur;
@@ -188,6 +195,11 @@ std::vector<OasmService> LocalAsm::parseNmapGreppable(const std::string& text) {
                 continue;
             OasmService service;
             service.port = port;
+            service.scanner = "nmap";
+            // port/state/protocol/owner/service/rpc/version/
+            for (const std::size_t i : {4U, 6U})
+                if (i < fields.size() && !fields[i].empty())
+                    service.evidence += (service.evidence.empty() ? "" : " ") + fields[i];
             placeHost(host, service.host, service.address);
             out.push_back(service);
         }
@@ -210,6 +222,7 @@ std::vector<OasmService> LocalAsm::parseNaabu(const std::string& text) {
             continue;
         OasmService service;
         service.port = port;
+        service.scanner = "naabu";
         placeHost(line.substr(0, colon), service.host, service.address);
         out.push_back(service);
     }
@@ -263,6 +276,13 @@ std::vector<OasmFinding> LocalAsm::parseNucleiJsonl(const std::string& text) {
         if (finding.host.empty() && finding.address.empty())
             placeHost(doc.string("ip"), finding.host, finding.address);
         const std::string matched = doc.string("matched-at");
+        finding.evidence = matched;
+        if (const auto* got = doc.field("extracted-results"); got)
+            for (std::size_t i = 0; i < got->items.size() && i < 3; ++i)
+                finding.evidence += (finding.evidence.empty() ? "" : " ") + got->items[i].text;
+        if (const auto rule = doc.string("template-id"); !rule.empty())
+            finding.evidence += (finding.evidence.empty() ? "" : " ") + ("[" + rule + "]");
+        finding.evidence = Proof::clean(finding.evidence);
         if (const auto colon = matched.find_last_of(':'); colon != std::string::npos)
             if (const auto port = toPort(matched.substr(
                     colon + 1, matched.find_first_of("/?", colon + 1) - (colon + 1)));
@@ -315,31 +335,50 @@ OasmResult LocalAsm::scan(const std::string& target, const Runner& runner) {
             result.findings.insert(result.findings.end(), findings.begin(), findings.end());
         }
     }
+    const auto now = Proof::now();
+    for (auto& service : result.services)
+        service.seen = now;
+    for (auto& finding : result.findings)
+        finding.seen = now;
     OasmResult deduped;
     deduped.servicesRead = result.servicesRead;
     LocalAsm::merge(deduped, result);
     return deduped;
 }
 
+namespace {
+// Of two equal results the one that can be shown better: the later scan, or more detail.
+template <typename Item> bool newer(const Item& known, const Item& other) {
+    return other.seen != known.seen ? other.seen > known.seen
+                                    : known.evidence.empty() && !other.evidence.empty();
+}
+} // namespace
 void LocalAsm::merge(OasmResult& into, const OasmResult& extra) {
     for (const auto& service : extra.services) {
-        const bool dup =
-            std::any_of(into.services.begin(), into.services.end(), [&](const OasmService& s) {
+        const auto known =
+            std::find_if(into.services.begin(), into.services.end(), [&](const OasmService& s) {
                 return s.port == service.port && s.host == service.host &&
                        s.address == service.address;
             });
-        if (!dup)
+        if (known == into.services.end())
             into.services.push_back(service);
+        else if (newer(*known, service))
+            *known = service;
     }
     for (const auto& finding : extra.findings) {
-        const bool dup =
-            std::any_of(into.findings.begin(), into.findings.end(), [&](const OasmFinding& f) {
+        const auto known =
+            std::find_if(into.findings.begin(), into.findings.end(), [&](const OasmFinding& f) {
                 return f.name == finding.name && f.host == finding.host &&
                        f.address == finding.address && f.ports == finding.ports &&
                        f.cves == finding.cves;
             });
-        if (!dup)
+        if (known == into.findings.end()) {
             into.findings.push_back(finding);
+        } else if (newer(*known, finding)) {
+            const bool exploited = known->knownExploited || finding.knownExploited;
+            *known = finding;
+            known->knownExploited = exploited;
+        }
     }
     std::stable_sort(into.findings.begin(), into.findings.end(),
                      [](const OasmFinding& a, const OasmFinding& b) {
@@ -360,6 +399,7 @@ std::string LocalAsm::toJson(const std::string& target, const OasmResult& result
         json.field("scanner", finding.scanner);
         json.field("severity", static_cast<int>(finding.severity));
         json.field("solution", finding.solution);
+        json.field("evidence", finding.evidence).field("seen", finding.seen);
         json.key("ports").open('[');
         for (auto port : finding.ports)
             json.value(static_cast<unsigned>(port));
@@ -377,6 +417,8 @@ std::string LocalAsm::toJson(const std::string& target, const OasmResult& result
         json.field("host", service.host);
         json.field("address", service.address);
         json.field("port", static_cast<unsigned>(service.port));
+        json.field("scanner", service.scanner).field("evidence", service.evidence);
+        json.field("seen", service.seen);
         json.close('}');
     }
     json.close(']');
@@ -398,6 +440,8 @@ OasmResult LocalAsm::fromJson(const std::string& text) {
             finding.address = item.string("address");
             finding.scanner = item.string("scanner");
             finding.solution = item.string("solution");
+            finding.evidence = item.string("evidence");
+            finding.seen = toSeconds(item);
             if (const auto* sev = item.field("severity"); sev)
                 finding.severity = static_cast<Severity>(toPort(sev->text) % 5);
             if (const auto* ports = item.field("ports"); ports)
@@ -418,6 +462,9 @@ OasmResult LocalAsm::fromJson(const std::string& text) {
             service.address = item.string("address");
             if (const auto* port = item.field("port"); port)
                 service.port = toPort(port->text);
+            service.scanner = item.string("scanner");
+            service.evidence = item.string("evidence");
+            service.seen = toSeconds(item);
             result.services.push_back(service);
         }
     }
@@ -477,9 +524,16 @@ void LocalAsm::save(const std::string& path, const std::string& target, const Oa
     try {
         exec(db, "CREATE TABLE IF NOT EXISTS asm_finding (target TEXT, name TEXT, host TEXT, "
                  "address TEXT, scanner TEXT, severity INTEGER, solution TEXT, ports TEXT, "
-                 "cves TEXT)");
+                 "cves TEXT, evidence TEXT, seen INTEGER)");
         exec(db, "CREATE TABLE IF NOT EXISTS asm_service (target TEXT, host TEXT, address TEXT, "
-                 "port INTEGER)");
+                 "port INTEGER, scanner TEXT, evidence TEXT, seen INTEGER)");
+        // A store of an earlier version has no source and no time.
+        for (const char* column :
+             {"asm_finding ADD COLUMN evidence TEXT", "asm_finding ADD COLUMN seen INTEGER",
+              "asm_service ADD COLUMN scanner TEXT", "asm_service ADD COLUMN evidence TEXT",
+              "asm_service ADD COLUMN seen INTEGER"})
+            sqlite3_exec(db, (std::string("ALTER TABLE ") + column).c_str(), nullptr, nullptr,
+                         nullptr); // fails when it is there already
         exec(db, "BEGIN");
         const auto bindText = [](sqlite3_stmt* stmt, int i, const std::string& v) {
             sqlite3_bind_text(stmt, i, v.c_str(), -1, SQLITE_TRANSIENT);
@@ -494,8 +548,10 @@ void LocalAsm::save(const std::string& path, const std::string& target, const Oa
             del = nullptr;
         }
         sqlite3_stmt* fi = nullptr;
-        sqlite3_prepare_v2(db, "INSERT INTO asm_finding VALUES (?,?,?,?,?,?,?,?,?)", -1, &fi,
-                           nullptr);
+        sqlite3_prepare_v2(db,
+                           "INSERT INTO asm_finding (target,name,host,address,scanner,severity,"
+                           "solution,ports,cves,evidence,seen) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                           -1, &fi, nullptr);
         for (const auto& f : result.findings) {
             bindText(fi, 1, target);
             bindText(fi, 2, f.name);
@@ -506,17 +562,25 @@ void LocalAsm::save(const std::string& path, const std::string& target, const Oa
             bindText(fi, 7, f.solution);
             bindText(fi, 8, joinPorts(f.ports));
             bindText(fi, 9, joinStrings(f.cves));
+            bindText(fi, 10, f.evidence);
+            sqlite3_bind_int64(fi, 11, static_cast<sqlite3_int64>(f.seen));
             sqlite3_step(fi);
             sqlite3_reset(fi);
         }
         sqlite3_finalize(fi);
         sqlite3_stmt* se = nullptr;
-        sqlite3_prepare_v2(db, "INSERT INTO asm_service VALUES (?,?,?,?)", -1, &se, nullptr);
+        sqlite3_prepare_v2(db,
+                           "INSERT INTO asm_service (target,host,address,port,scanner,evidence,"
+                           "seen) VALUES (?,?,?,?,?,?,?)",
+                           -1, &se, nullptr);
         for (const auto& s : result.services) {
             bindText(se, 1, target);
             bindText(se, 2, s.host);
             bindText(se, 3, s.address);
             sqlite3_bind_int(se, 4, s.port);
+            bindText(se, 5, s.scanner);
+            bindText(se, 6, s.evidence);
+            sqlite3_bind_int64(se, 7, static_cast<sqlite3_int64>(s.seen));
             sqlite3_step(se);
             sqlite3_reset(se);
         }
@@ -545,9 +609,14 @@ OasmResult LocalAsm::load(const std::string& path) {
         return ports;
     };
     sqlite3_stmt* fi = nullptr;
+    // The second query reads a store of an earlier version.
     if (sqlite3_prepare_v2(db,
-                           "SELECT name,host,address,scanner,severity,solution,ports,cves FROM "
-                           "asm_finding",
+                           "SELECT name,host,address,scanner,severity,solution,ports,cves,evidence,"
+                           "seen FROM asm_finding",
+                           -1, &fi, nullptr) == SQLITE_OK ||
+        sqlite3_prepare_v2(db,
+                           "SELECT name,host,address,scanner,severity,solution,ports,cves,'',0 "
+                           "FROM asm_finding",
                            -1, &fi, nullptr) == SQLITE_OK) {
         while (sqlite3_step(fi) == SQLITE_ROW) {
             const auto col = [&](int i) {
@@ -565,13 +634,17 @@ OasmResult LocalAsm::load(const std::string& path) {
             for (auto& cve : splitFields(col(7), ','))
                 if (!cve.empty())
                     f.cves.push_back(cve);
+            f.evidence = col(8);
+            f.seen = static_cast<std::uint64_t>(sqlite3_column_int64(fi, 9));
             result.findings.push_back(std::move(f));
         }
     }
     sqlite3_finalize(fi);
     sqlite3_stmt* se = nullptr;
-    if (sqlite3_prepare_v2(db, "SELECT host,address,port FROM asm_service", -1, &se, nullptr) ==
-        SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "SELECT host,address,port,scanner,evidence,seen FROM asm_service",
+                           -1, &se, nullptr) == SQLITE_OK ||
+        sqlite3_prepare_v2(db, "SELECT host,address,port,'','',0 FROM asm_service", -1, &se,
+                           nullptr) == SQLITE_OK) {
         while (sqlite3_step(se) == SQLITE_ROW) {
             const auto col = [&](int i) {
                 const auto* t = sqlite3_column_text(se, i);
@@ -581,6 +654,9 @@ OasmResult LocalAsm::load(const std::string& path) {
             s.host = col(0);
             s.address = col(1);
             s.port = static_cast<std::uint16_t>(sqlite3_column_int(se, 2));
+            s.scanner = col(3);
+            s.evidence = col(4);
+            s.seen = static_cast<std::uint64_t>(sqlite3_column_int64(se, 5));
             result.services.push_back(s);
         }
     }

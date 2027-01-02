@@ -111,7 +111,10 @@ void writeIncident(Json& json, const Incident& item) {
     json.field("adviceVi", item.adviceVi).field("adviceEn", item.adviceEn);
     json.field("closed", item.closed).field("confidence", item.confidence);
     json.field("whyVi", item.whyVi).field("whyEn", item.whyEn).field("keys", item.keys);
-    json.field("repeats", item.repeats).field("quiet", item.quiet);
+    json.field("repeats", item.repeats).field("quiet", item.quiet).key("lines").open('[');
+    for (const auto& line : item.lines)
+        json.open('{').field("time", line.time).field("text", line.text).close('}');
+    json.close(']');
 }
 void writeException(Json& json, const Exception& item) {
     json.open('{').field("rule", item.rule).field("source", item.source);
@@ -208,6 +211,9 @@ void SiemCenter::load() {
                 incident.keys = known->string("keys");
                 incident.repeats = static_cast<unsigned>(whole(*known, "repeats"));
                 incident.quiet = whole(*known, "quiet");
+                if (const auto* lines = known->field("lines"))
+                    for (const auto& one : lines->items)
+                        incident.lines.push_back({whole(one, "time"), one.string("text")});
                 correlator_.restore(incident);
             } else if (const auto allowed = root.string("allow"); !allowed.empty()) {
                 correlator_.allow(allowed, true);
@@ -526,6 +532,8 @@ std::vector<HubProblem> SiemCenter::problems(std::uint64_t time) const {
         problem.textVi = item.textVi;
         problem.severity = item.severity;
         problem.since = item.first;
+        for (const auto& line : item.lines)
+            problem.evidence += (problem.evidence.empty() ? "" : " | ") + line.text;
         problem.breach = item.severity == Severity::Critical;
         problem.techniques = techniquesOf(item.rule);
         if (!problem.host.empty() || !problem.address.empty())

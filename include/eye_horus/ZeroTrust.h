@@ -25,6 +25,7 @@ public:
     std::string subject; // "192.168.1.66:445", an address, or "192.168.1.0/24"
     Severity severity = Severity::Medium;
     std::string reasonVi, reasonEn;  // the implicit trust that breaks the principle
+    Proof proof;                     // who saw it and when; says when it is only a guess
     std::string fixVi, fixEn;        // the Zero Trust way to remove that trust
     std::vector<CaseAttack> attacks; // authorized tests; placeholders, never run
     bool outsideScope = false;       // tests are left out: nobody allowed them
@@ -33,7 +34,8 @@ public:
 // severe first, and the attack paths they open across the network.
 class ZeroTrustReport {
 public:
-    int score = 100; // 0..100 posture, higher is tighter
+    int score = 100;                  // 0..100 posture, higher is tighter
+    std::size_t hosts = 0, ports = 0; // what the score rests on
     std::vector<ZeroTrustFinding> findings;
     std::vector<std::string> pathsVi, pathsEn;
 

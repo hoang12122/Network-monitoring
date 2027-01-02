@@ -31,6 +31,7 @@ public:
     std::string subject; // an IPv4 address, or a host name that only OASM knows
     Severity severity = Severity::Medium;
     std::vector<std::string> reasonsVi, reasonsEn;
+    std::vector<Proof> proofs; // one for each reason; empty when there is nothing to show
     std::vector<CaseStep> steps;
     std::vector<std::uint16_t> riskyPorts;
     std::vector<CaseAttack> attacks; // authorized testing; placeholders, never run
