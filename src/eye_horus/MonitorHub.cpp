@@ -26,8 +26,12 @@ std::uint64_t now() {
                                           std::chrono::system_clock::now().time_since_epoch())
                                           .count());
 }
+const std::vector<std::string> kSnmpSecrets{"NETMON_SNMP_COMMUNITY", "NETMON_SNMP_USER",
+                                            "NETMON_SNMP_AUTH", "NETMON_SNMP_PRIV"};
 bool knownName(const std::string& name) {
     if (name == kMetrics || name == kSiem || name == kForward)
+        return true;
+    if (std::find(kSnmpSecrets.begin(), kSnmpSecrets.end(), name) != kSnmpSecrets.end())
         return true;
     const auto& all = HubClients::systems();
     return std::any_of(all.begin(), all.end(), [&](const HubSystem& system) {
@@ -51,19 +55,31 @@ std::string label(const std::string& text) {
     }
     return out + '"';
 }
+// The old versions send the community in clear text, so they need a yes: typing one is that.
+void useSnmpSecrets(const HubValues& stored) {
+    for (const auto& name : kSnmpSecrets) {
+        const auto value = stored.find(name);
+        netops::setSnmpSecret(name, value == stored.end() ? std::string() : value->second);
+    }
+    const auto community = stored.find(kSnmpSecrets[0]);
+    netops::setSnmpSecret("NETMON_SNMP_ALLOW_LEGACY",
+                          community != stored.end() && !community->second.empty() ? "1" : "");
+}
 constexpr const char* kLevels[] = {"info", "low", "medium", "high", "critical"};
 } // namespace
 
 MonitorHub::MonitorHub(AppController& controller)
     : controller_(controller),
       metricsServer_([this](const HttpRequest& request) { return metricsPage(request); }),
-      siem_(controller.getDataDir()) {
+      siem_(controller.getDataDir()), snmp_(controller.getDataDir()),
+      discovery_(controller.getDataDir()) {
     std::ifstream in(std::filesystem::path(controller_.getDataDir()) / "integrations.conf");
     for (std::string line; std::getline(in, line);) {
         const auto sign = line.find('=');
         if (sign != std::string::npos && knownName(line.substr(0, sign)))
             stored_[line.substr(0, sign)] = line.substr(sign + 1);
     }
+    useSnmpSecrets(stored_);
 }
 MonitorHub::~MonitorHub() {
     stop();
@@ -203,6 +219,7 @@ void MonitorHub::start() {
             const std::lock_guard<std::mutex> lock(mutex_);
             metricsProblem_ = e.what();
         }
+    snmp_.start();
     thread_ = std::thread([this] { work(); });
 }
 void MonitorHub::stop() {
@@ -215,6 +232,62 @@ void MonitorHub::stop() {
         thread_.join();
     metricsServer_.stop();
     siem_.stop();
+    discovery_.stop();
+    snmp_.stop();
+}
+void MonitorHub::setSnmpAccount(const HubValues& given, bool forget) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    auto next = stored_;
+    for (const auto& name : kSnmpSecrets) {
+        const auto value = given.find(name);
+        if (forget)
+            next.erase(name);
+        else if (value != given.end() && !value->second.empty())
+            next[name] = value->second;
+        const auto& kept = next[name];
+        if (kept.size() > 128 ||
+            std::any_of(kept.begin(), kept.end(), [](char c) { return c < ' ' || c > '~'; }))
+            throw std::invalid_argument("Use at most 128 plain characters");
+    }
+    for (const auto* name : {"NETMON_SNMP_AUTH", "NETMON_SNMP_PRIV"})
+        if (!next[name].empty() && next[name].size() < 8)
+            throw std::invalid_argument("SNMPv3 passwords have at least 8 characters");
+    stored_ = next;
+    store();
+    useSnmpSecrets(stored_);
+}
+void MonitorHub::discover(netops::SnmpVersion version) {
+    const auto graph = this->graph();
+    std::vector<std::string> first, rest;
+    for (const auto& asset : graph.assets()) {
+        if (asset.self || asset.address.empty() || asset.state == HostState::Down)
+            continue;
+        // The network devices first: they know the cables.
+        const bool likely =
+            !asset.affected.empty() || asset.sources.count("snmp") || asset.sources.count("lldp");
+        (likely ? first : rest).push_back(asset.address);
+    }
+    first.insert(first.end(), rest.begin(), rest.end());
+    std::map<std::string, std::string> macToAddress;
+    for (const auto& item : netops::NeighborInventory::collect())
+        macToAddress[item.mac()] = item.ip();
+    for (const auto& item : netops::PacketTelemetry::describedInterfaces())
+        if (!item.mac.empty())
+            macToAddress[item.mac] = "127.0.0.1";
+    discovery_.start(first, version, macToAddress);
+}
+void MonitorHub::writeSnmp(Json& json) const {
+    snmp_.write(json);
+    json.key("discovery").open('{');
+    discovery_.write(json);
+    json.close('}').key("account").open('{');
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& name : kSnmpSecrets) {
+        const auto value = stored_.find(name);
+        const char* set = std::getenv(name.c_str());
+        json.field(name, (set && *set) || (value != stored_.end() && !value->second.empty()));
+    }
+    json.close('}');
 }
 void MonitorHub::setSiem(bool on, const std::string& forward) {
     if (!forward.empty())
@@ -308,6 +381,7 @@ AssetGraph MonitorHub::graph(const OasmResult& more) const {
     for (const auto& item : buildTopology(TopologyStore(dataDir).load(), now()))
         if (item.status != LinkStatus::Stale)
             input.cables.push_back(item.link);
+    input.switches = MapDiscovery::addresses(dataDir);
     const auto env = netops::NetworkEnvironment::collect();
     unsigned best = ~0U;
     for (const auto& route : env.routes())
@@ -330,6 +404,8 @@ AssetGraph MonitorHub::graph(const OasmResult& more) const {
         input.readings = readings_;
         input.notes = AssetNotes::load(dataDir);
     }
+    if (auto snmp = snmp_.reading(); !snmp.hosts.empty())
+        input.readings.push_back(std::move(snmp));
     return AssetGraph(std::move(input));
 }
 void MonitorHub::writeAsset(Json& json, const LinkedAsset& asset) {

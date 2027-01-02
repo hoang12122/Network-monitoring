@@ -92,6 +92,8 @@ public:
 // management session. Does not acquire credentials from captured traffic.
 std::unique_ptr<SnmpBackend> makeNativeSnmpBackend();
 bool nativeSnmpSupported();
+// A value the user typed in, used when the NETMON_SNMP_* variable of this name is not set.
+void setSnmpSecret(const std::string& name, const std::string& value);
 // Read-only, bounded walk of one table. Throws with a reason on failure.
 std::vector<SnmpRow> snmpWalk(const SnmpProfile& profile, const std::string& root,
                               int timeoutMs = 2000);

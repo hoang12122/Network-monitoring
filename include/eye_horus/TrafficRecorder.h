@@ -29,8 +29,9 @@ class TrafficRecorder {
 public:
     using Reader = std::function<std::vector<netops::InterfaceCounters>()>;
 
-    explicit TrafficRecorder(std::string dataDir,
-                             Reader reader = netops::TrafficCounters::snapshot);
+    // windowMs: shortest window for the journal, which takes up to 60 s.
+    explicit TrafficRecorder(std::string dataDir, Reader reader = netops::TrafficCounters::snapshot,
+                             std::uint64_t windowMs = 58500);
     ~TrafficRecorder();
     TrafficRecorder(const TrafficRecorder&) = delete;
     TrafficRecorder& operator=(const TrafficRecorder&) = delete;
@@ -60,6 +61,7 @@ private:
 
     const std::string dataDir_;
     const Reader reader_;
+    const std::uint64_t windowMs_;
     mutable std::mutex mutex_;
     std::map<std::string, Track> tracks_;
     std::atomic<bool> running_{false};

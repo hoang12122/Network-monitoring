@@ -4,6 +4,7 @@
 #include "eye_horus/HttpServer.h"
 #include "eye_horus/Json.h"
 #include "eye_horus/SiemCenter.h"
+#include "eye_horus/SnmpWatch.h"
 #include <condition_variable>
 #include <mutex>
 #include <set>
@@ -38,6 +39,14 @@ public:
         return siem_;
     }
     void writeSiem(Json& json) const;
+    // Passwords for SNMP; empty values keep what is stored, forget removes all.
+    void setSnmpAccount(const HubValues& given, bool forget);
+    SnmpWatch& snmp() {
+        return snmp_;
+    }
+    // Asks the known devices for their cables in the background.
+    void discover(netops::SnmpVersion version);
+    void writeSnmp(Json& json) const;
     void setNote(const std::string& asset, const AssetNote& note);
 
     AssetGraph graph(const OasmResult& more = {}) const;
@@ -66,5 +75,7 @@ private:
     std::string metricsProblem_, siemProblem_;
     SiemCenter siem_;
     std::set<std::string> forwarded_;
+    SnmpWatch snmp_;
+    MapDiscovery discovery_;
 };
 } // namespace eyehorus

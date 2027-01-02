@@ -38,6 +38,16 @@ const phrases = [
   [/^(.+) needs: .*/, m => `Hãy điền đủ thông tin để nối ${m[1]}.`],
   [/^The address must start with.*/, () => 'Địa chỉ phải bắt đầu bằng http:// hoặc https://.'],
   [/^UDP port (\d+) is in use.*/, m => `Cổng UDP ${m[1]} đang bị chương trình khác dùng.`],
+  [/^SNMP session refused.*/, () => 'Chưa có tài khoản SNMP. Bấm Tài khoản SNMP để nhập.'],
+  [/^SNMP timeout.*/, () => 'Thiết bị không trả lời SNMP: kiểm tra địa chỉ, tên cộng đồng hoặc tài khoản, và cổng UDP 161.'],
+  [/^SNMP request rejected.*/, () => 'Thiết bị từ chối yêu cầu SNMP này.'],
+  [/^This device answers SNMP but reports no ports.*/, () => 'Thiết bị trả lời SNMP nhưng không báo cổng nào.'],
+  [/^Enter the IPv4 address of a device in the local.*/, () => 'Nhập địa chỉ IPv4 của thiết bị trong mạng nội bộ.'],
+  [/^SNMPv3 passwords have at least.*/, () => 'Mật khẩu SNMPv3 cần ít nhất 8 ký tự.'],
+  [/^Use at most 128 plain.*/, () => 'Chỉ dùng tối đa 128 ký tự không dấu.'],
+  [/^At most (\d+) SNMP devices$/, m => `Tối đa ${m[1]} thiết bị SNMP.`],
+  [/^The map is already being drawn$/, () => 'Sơ đồ đang được vẽ.'],
+  [/^this build has no Net-SNMP.*/, () => 'Bản này được build khi máy chưa có Net-SNMP (libsnmp-dev).'],
   [/^Enter an address of the local network.*/, () => 'Nhập địa chỉ trong mạng nội bộ, ví dụ 192.168.1.20:514.'],
   [/^Enter the address of the server only.*/, () => 'Chỉ nhập địa chỉ máy chủ, ví dụ http://192.168.1.10:9090.'],
   [/^Use https:\/\/ for a server outside.*/, () => 'Máy chủ ngoài mạng nội bộ phải dùng https://, nếu không khóa sẽ bị đọc trên đường đi.'],
@@ -435,16 +445,71 @@ pages.overview = root => {
 
 // --- Traffic -----------------------------------------------------------------------
 
+const snmpVersion = () => h('select', { 'aria-label': t('Phiên bản SNMP', 'SNMP version') }, h('option', { value: '2c' }, 'SNMPv2c'), h('option', { value: '3' }, 'SNMPv3'));
+async function snmpAccount(done) {
+  const has = (await read('snmp')).account;
+  const fields = [['NETMON_SNMP_COMMUNITY', t('Tên cộng đồng (v2c)', 'Community (v2c)')], ['NETMON_SNMP_USER', t('Người dùng (v3)', 'User (v3)')], ['NETMON_SNMP_AUTH', t('Mật khẩu xác thực (v3, SHA-256)', 'Authentication password (v3, SHA-256)')], ['NETMON_SNMP_PRIV', t('Mật khẩu mã hóa (v3, AES-128)', 'Privacy password (v3, AES-128)')]];
+  const inputs = fields.map(([name]) => h('input', { type: 'password', autocomplete: 'off', placeholder: has[name] ? t('Đã lưu, để trống để giữ nguyên', 'Stored; leave empty to keep') : '' }));
+  const error = h('p.error', { role: 'alert' }), save = h('button.main', { type: 'submit' }, t('Lưu', 'Save'));
+  const send = values => doing(save, async () => { try { await act('snmp/account', values); } catch (e) { error.textContent = say(e.message); return; } dialog.close(); toast(t('Đã lưu.', 'Saved.')); if (done) done(); });
+  openDialog(h('form.stack', { onsubmit: e => { e.preventDefault(); send(Object.fromEntries(fields.map(([name], i) => [name, inputs[i].value]))); } }, h('h2', t('Tài khoản SNMP', 'SNMP account')),
+    h('p.soft', t('Dùng tài khoản chỉ đọc. Khóa lưu trên máy này, chỉ bạn đọc được. SNMPv2c gửi tên cộng đồng ở dạng đọc được, nên dùng SNMPv3 nếu thiết bị hỗ trợ.', 'Use a read-only account. It is stored on this computer for you only. SNMPv2c sends the community in clear text, so prefer SNMPv3.')),
+    fields.map(([, text], i) => h('label.field', text, inputs[i])), error,
+    h('div.actions.end', h('button.risk', { type: 'button', onclick: () => send({ forget: 1 }) }, t('Xóa tài khoản', 'Delete account')), h('button', { type: 'button', onclick: () => dialog.close() }, t('Thôi', 'Cancel')), save)));
+}
+function openPort(device, port) {
+  let seconds = '86400', timer = null, alive = true;
+  const host = h('div'), facts = h('p.soft'), pick = h('div');
+  const spans = [['3600', t('1 giờ', '1 h')], ['86400', t('24 giờ', '24 h')], ['604800', t('7 ngày', '7 days')], ['2592000', t('30 ngày', '30 days')], ['7776000', t('90 ngày', '90 days')]];
+  openDialog(h('div.stack', h('h2', `${device.name || device.address}, ${port.name}`), port.alias ? h('p.soft', port.alias) : null, pick, h('div.keys', key(t('Vào cổng', 'Into the port'), '--s1'), key(t('Ra khỏi cổng', 'Out of the port'), '--s2')), host, facts,
+    h('div.actions.end', h('button', { onclick: () => dialog.close() }, t('Đóng', 'Close')))), () => { alive = false; clearTimeout(timer); chart.destroy(); });
+  const chart = new Charts.TimeChart(host, { height: 260, mode: 'mirror', floor: 125, format: rateText, label: t('Lưu lượng của cổng theo thời gian', 'Traffic of the port over time') });
+  const load = async () => {
+    clearTimeout(timer);
+    pick.replaceChildren(segments(spans, seconds, v => { seconds = v; load(); }, t('Khoảng thời gian', 'Time range')));
+    const points = (await read('snmp', { device: device.address, port: port.name, seconds })).points;
+    if (!alive) return;
+    const end = Date.now(), total = k => points.reduce((sum, p, i) => sum + (i ? p[k] * Math.min((p[0] - points[i - 1][0]) / 1000, 3600) : 0), 0), top = k => Math.max(0, ...points.map(p => p[k]));
+    chart.o.gap = Math.max(180000, seconds * 1000 / 600 * 2.5);
+    chart.set(points.map(p => p[0]), [{ name: t('Vào', 'In'), color: '--s1', values: points.map(p => p[1]) }, { name: t('Ra', 'Out'), color: '--s2', values: points.map(p => p[2]) }], [end - seconds * 1000, end], t('Chưa có dữ liệu. Điểm đầu tiên hiện sau khoảng một phút.', 'No data yet. The first point appears after about a minute.'));
+    facts.textContent = points.length ? t(`Cao nhất: vào ${rateText(top(1))}, ra ${rateText(top(2))}. Tổng khoảng ${sizeText(total(1))} vào, ${sizeText(total(2))} ra.`, `Peak: in ${rateText(top(1))}, out ${rateText(top(2))}. About ${sizeText(total(1))} in, ${sizeText(total(2))} out.`) : '';
+    timer = setTimeout(() => load().catch(() => {}), 30000);
+  };
+  doing(null, load);
+}
+function snmpView() {
+  let alive = true, timer = null;
+  const where = h('input', { placeholder: '192.168.1.2', inputmode: 'decimal', 'aria-label': t('Địa chỉ thiết bị', 'Device address') }), version = snmpVersion(), list = h('div.stack');
+  const add = h('button.main', { onclick: () => doing(add, async () => { await act('snmp/add', { target: where.value.trim(), version: version.value }); where.value = ''; await load(); }) }, t('Theo dõi', 'Follow'));
+  async function load() {
+    clearTimeout(timer);
+    const data = await read('snmp');
+    if (!alive) return;
+    add.disabled = !data.built;
+    list.replaceChildren(...data.devices.map(d => h('div.stack', h('div.head', h('h3', d.name || d.address), h('span.soft', d.address), d.cpu >= 0 && !d.error ? h('span.soft', `CPU ${digits(d.cpu, 0)}%`) : null, d.error ? h('span.state.bad', mark('bad'), h('span.wrap', say(d.error))) : null,
+      h('button.risk', { onclick: () => confirmThen(t(`Ngừng theo dõi ${d.name || d.address}? Dữ liệu đã ghi vẫn giữ.`, `Stop following ${d.name || d.address}? Recorded data stays.`), () => doing(null, async () => { await act('snmp/remove', { address: d.address }); await load(); }), t('Ngừng', 'Stop')) }, t('Ngừng', 'Stop'))),
+      d.ports.length ? table([t('Cổng', 'Port'), t('Trạng thái', 'State'), { num: t('Vào', 'In') }, { num: t('Ra', 'Out') }, { num: t('Băng thông', 'Used') }, { num: t('Lỗi', 'Errors') }], d.ports.map(p => [h('span', h('span.name', p.name), p.alias ? h('span.soft.small', p.alias) : null), h(`span.state.${p.up ? 'good' : 'idle'}`, mark(p.up ? 'good' : 'idle'), p.up ? t('Có kết nối', 'Connected') : t('Không có dây', 'No link')), rateText(p.rx), rateText(p.tx), p.speed ? digits(p.use, p.use < 10 ? 1 : 0) + '%' : '–', digits(p.errors, 0)]), i => ({ class: 'open', onclick: () => openPort(d, d.ports[i]) })) : h('p.soft', t('Đang đọc…', 'Reading…')))));
+    if (!data.devices.length) list.replaceChildren(empty(t('Thêm switch, router hoặc máy chủ có bật SNMP để vẽ lưu lượng từng cổng, giữ 90 ngày.', 'Add a switch, router or server with SNMP on to chart each port, kept for 90 days.')));
+    timer = setTimeout(() => load().catch(() => {}), 15000);
+  }
+  const view = panel(t('Thiết bị mạng (SNMP)', 'Network devices (SNMP)'), h('button', { onclick: () => doing(null, () => snmpAccount()) }, t('Tài khoản SNMP', 'SNMP account')), h('div.form', h('label.field', t('Địa chỉ', 'Address'), where), version, add), list);
+  doing(null, load);
+  view.leave = () => { alive = false; clearTimeout(timer); };
+  return view;
+}
+
 pages.traffic = root => {
   const live = trafficView(340, true), list = h('div');
   root.append(h('div.head', h('h1', t('Lưu lượng', 'Traffic'))), live, panel(t('Mọi card mạng của máy này', 'All interfaces of this computer'), null, list));
+  const snmp = guest ? null : snmpView();
+  if (snmp) root.append(snmp);
   live.onData = data => {
     const rows = [...data.interfaces].sort((a, b) => b.rxSinceBoot + b.txSinceBoot - a.rxSinceBoot - a.txSinceBoot);
     list.replaceChildren(table([t('Card mạng', 'Interface'), { num: t('Tải xuống', 'Download') }, { num: t('Tải lên', 'Upload') }, { num: t('Đã nhận', 'Received') }, { num: t('Đã gửi', 'Sent') }, { num: t('Lỗi', 'Errors') }],
       rows.map(i => [h('span.name', i.label), rateText(i.rx), rateText(i.tx), sizeText(i.rxSinceBoot), sizeText(i.txSinceBoot), digits(i.errors, 0)])),
     h('p.soft.small', t('Đã nhận và đã gửi tính từ khi card mạng được bật. Số liệu là của riêng máy này, không phải của cả mạng.', 'Received and sent count from when the interface came up. They belong to this computer, not to the whole network.')));
   };
-  return { leave: live.leave };
+  return { leave() { live.leave(); if (snmp) snmp.leave(); } };
 };
 
 // --- Devices -----------------------------------------------------------------------
@@ -569,7 +634,7 @@ const levels = { info: ['good', 'Bình thường', 'Normal'], low: ['idle', 'Th�
 const levelBadge = id => h(`span.state.${levels[id][0]}`, mark(levels[id][0]), t(levels[id][1], levels[id][2]));
 const assetStates = { up: ['good', 'Đang chạy', 'Up'], down: ['bad', 'Không trả lời', 'Down'], unknown: ['idle', 'Chưa rõ', 'Unknown'] };
 const assetState = id => h(`span.state.${assetStates[id][0]}`, mark(assetStates[id][0]), t(assetStates[id][1], assetStates[id][2]));
-const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', siem: 'SIEM', arp: 'ARP', lldp: 'LLDP' };
+const sourceNames = { 'eye-horus': 'Eye Horus', zabbix: 'Zabbix', prometheus: 'Prometheus', checkmk: 'Checkmk', opmanager: 'OpManager', elastic: 'Wazuh / Elastic', siem: 'SIEM', snmp: 'SNMP', arp: 'ARP', lldp: 'LLDP' };
 const sourceName = id => sourceNames[id] || (id === 'scan' ? t('Quét lỗ hổng', 'Weakness scan') : id === 'alert' ? t('Cảnh báo', 'Alert') : id);
 const assetName = a => a.name && a.name !== a.address ? a.name : a.address || a.id;
 
@@ -717,13 +782,45 @@ pages.siem = root => {
 // --- Network map -------------------------------------------------------------------
 
 pages.map = root => {
-  let links = [], nodes = [], moved = JSON.parse(store.get('map', '{}')), snmp = false;
+  let linked = null, links = [], nodes = [], moved = JSON.parse(store.get('map', '{}')), snmp = false;
   const canvas = h('div'), cables = h('div'), job = h('p.soft');
   const listenTo = h('select', { 'aria-label': t('Card mạng dây', 'Wired interface') }), listen = h('button.main', { onclick: () => doing(listen, async () => { await act('capture', { interface: listenTo.value, seconds: 65, discovery: 1 }); watch(); }) }, t('Nghe switch 65 giây', 'Listen for 65 seconds'));
   const switchIp = h('input', { placeholder: '192.168.1.2', inputmode: 'decimal' }), version = h('select', h('option', { value: '3' }, 'SNMPv3'), h('option', { value: '2c' }, 'SNMPv2c'));
   const ask = h('button', { onclick: () => doing(ask, async () => { const r = await act('topology/snmp', { target: switchIp.value, version: version.value }); toast(t(`${r.name}: ${r.links} thiết bị nối vào.`, `${r.name}: ${r.links} neighbours.`)); await load(); }) }, t('Đọc switch', 'Read switch'));
-  let timer = null, alive = true;
+  let timer = null, again = null, follow = null, alive = true;
+  const drawVersion = snmpVersion(), progress = h('p.soft');
+  const auto = h('button.main', { onclick: () => confirmThen(t('Eye Horus sẽ hỏi từng thiết bị đã biết trong mạng nội bộ bằng tài khoản SNMP của bạn để tìm dây nối. Chỉ làm trong mạng bạn quản lý. Với SNMPv2c, tên cộng đồng đi qua mạng ở dạng đọc được.', 'Eye Horus asks each known device of the local network with your SNMP account to find the cables. Only do this in a network you manage. With SNMPv2c the community travels in clear text.'), () => doing(auto, async () => { await act('map/discover', { version: drawVersion.value }); await discovery(); }), t('Vẽ', 'Draw')) }, t('Tự vẽ sơ đồ', 'Draw the map'));
+  async function discovery() {
+    clearTimeout(follow);
+    const r = (await read('snmp')).discovery;
+    if (!alive) return;
+    auto.disabled = r.running;
+    progress.textContent = r.running ? t(`Đã hỏi ${r.asked}/${r.total} thiết bị, ${r.answered} trả lời…`, `Asked ${r.asked} of ${r.total} devices, ${r.answered} answered…`) : r.error ? say(r.error) : r.finished ? r.answered ? t(`${r.answered} thiết bị trả lời SNMP, tìm thấy ${r.cables} dây nối.`, `${r.answered} devices answered SNMP, ${r.cables} cables found.`) : t('Không thiết bị nào trả lời SNMP. Hãy quét mạng ở trang Thiết bị trước, bật SNMP trên switch và kiểm tra Tài khoản SNMP.', 'No device answered SNMP. Scan the network on the Devices page first, turn SNMP on at the switch and check the SNMP account.') : '';
+    if (r.running) follow = setTimeout(() => discovery().then(() => auto.disabled || load()).catch(() => {}), 1000);
+  }
+  // The joined view of every connected system, seen from this computer.
+  function buildLinked() {
+    const gateway = (network.routes.find(r => r.network === '0.0.0.0/0' && r.gateway) || {}).gateway;
+    const byId = new Map(linked.assets.map(a => [a.id, a])), shown = new Set(), tiers = new Map();
+    for (const a of linked.assets) {
+      if (shown.size >= 120) break;
+      for (let x = a; x && !shown.has(x.id); x = byId.get(x.upstream)) shown.add(x.id);
+    }
+    const tier = a => {
+      if (a.self) return 2;
+      if (a.id === gateway) return 1;
+      if (a.address && publicIp(a.address)) return -1;
+      if (!tiers.has(a.id)) { tiers.set(a.id, 3); const up = byId.get(a.upstream); tiers.set(a.id, up && !up.self && up.id !== gateway ? Math.max(3, tier(up) + 1) : 3); }
+      return tiers.get(a.id);
+    };
+    nodes = [...shown].map(id => byId.get(id)).map(a => ({ id: a.id, tier: tier(a), name: !a.address && assetName(a) === a.id ? t('Chưa rõ máy', 'Unknown') : assetName(a), sub: a.address || (assetName(a) === a.id ? a.id : ''), self: a.self, kind: assetStates[a.state][0], asset: a }));
+    const edges = linked.edges.filter(e => shown.has(e.from) && shown.has(e.to)).map(e => { const far = byId.get(e.to); return [far.address && publicIp(far.address) ? 'net' : e.from, e.to, e.label.replace(/^ – | – $/g, ''), e.source]; });
+    if (gateway || nodes.some(n => n.tier === -1)) { nodes.push({ id: 'net', tier: 0, name: 'Internet', sub: '', kind: nodes.some(n => n.tier === -1 && n.kind === 'good') ? 'good' : 'idle' }); edges.push([shown.has(gateway) ? gateway : (linked.assets.find(a => a.self) || {}).id, 'net', '']); }
+    return edges;
+  }
+  const details = n => { if (n.asset) openAsset(n.asset, linked.assets, load); else if (n.device) openDevice(n.device.id); };
   function build() {
+    if (linked) return buildLinked();
     const gateway = (network.routes.find(r => r.network === '0.0.0.0/0' && r.gateway) || {}).gateway;
     const own = new Set(network.interfaces.map(i => i.ip));
     const device = ip => state.devices.find(d => d.ip === ip);
@@ -748,21 +845,21 @@ pages.map = root => {
     return edges;
   }
   function draw() {
-    const edges = build(), W = 1180, perRow = 7, rows = [];
-    for (const tier of [-1, 0, 1, 2, 3]) { const own = nodes.filter(n => n.tier === tier); for (let i = 0; i < own.length; i += perRow) rows.push(own.slice(i, i + perRow)); }
+    const edges = build(), W = 1180, perRow = 6, rows = [];
+    for (const tier of [...new Set(nodes.map(n => n.tier))].sort((a, b) => a - b)) { const own = nodes.filter(n => n.tier === tier); for (let i = 0; i < own.length; i += perRow) rows.push(own.slice(i, i + perRow)); }
     rows.forEach((row, y) => row.forEach((n, x) => { n.x = W * (x + 1) / (row.length + 1); n.y = 42 + y * 104; if (moved[n.id]) [n.x, n.y] = moved[n.id]; }));
     const H = Math.max(160, ...nodes.map(n => n.y + 42));
     const svg = s('svg', { class: 'map', viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': t('Sơ đồ mạng', 'Network map') });
-    const lines = edges.map(([a, b, label]) => ({ a: nodes.find(n => n.id === a), b: nodes.find(n => n.id === b), label })).filter(e => e.a && e.b);
+    const lines = edges.map(([a, b, label, source]) => ({ a: nodes.find(n => n.id === a), b: nodes.find(n => n.id === b), label, source })).filter(e => e.a && e.b);
     for (const e of lines) {
-      e.line = s('line', { class: e.label ? 'edge cable' : 'edge' });
+      e.line = s('line', { class: e.label || e.source === 'lldp' || e.source === 'fdb' ? 'edge cable' : e.source === 'parent' ? 'edge parent' : 'edge' });
       svg.append(e.line);
-      if (e.label) { e.text = s('text', { class: 'sub', 'text-anchor': 'middle' }); e.text.textContent = e.label; svg.append(e.text); }
+      if (e.label) { e.text = s('text', { class: 'sub port', 'text-anchor': 'middle' }); e.text.textContent = e.label; svg.append(e.text); }
     }
     const place = () => {
       for (const e of lines) {
         for (const [k, v] of Object.entries({ x1: e.a.x, y1: e.a.y, x2: e.b.x, y2: e.b.y })) e.line.setAttribute(k, v);
-        if (e.text) { e.text.setAttribute('x', (e.a.x + e.b.x) / 2); e.text.setAttribute('y', (e.a.y + e.b.y) / 2 - 6); }
+        if (e.text) { e.text.setAttribute('x', (e.a.x + e.b.x) / 2); e.text.setAttribute('y', (e.a.y + e.b.y) / 2 + 4); }
       }
       for (const n of nodes) n.g.setAttribute('transform', `translate(${n.x - 74} ${n.y - 24})`);
     };
@@ -771,9 +868,9 @@ pages.map = root => {
       const name = s('text', { x: 28, y: n.sub ? 20 : 29 }), sub = s('text', { class: 'sub', x: 28, y: 37 }), full = s('title');
       name.textContent = cut(n.name, 15);
       sub.textContent = cut(n.sub, 17);
-      full.textContent = `${n.name} ${n.sub}` + (n.device ? ', ' + healthText(n.device.health) : '');
+      full.textContent = `${n.name} ${n.sub}` + (n.asset ? `, ${t(...assetStates[n.asset.state].slice(1))}, ${t('rủi ro', 'risk')} ${n.asset.risk}` + (n.asset.reasons.length ? '\n' + n.asset.reasons.map(r => lang === 'vi' ? r.vi : r.en).join('\n') : '') : n.device ? ', ' + healthText(n.device.health) : '');
       const dot = s('path', { class: n.kind, d: marks[n.kind], transform: 'translate(10 18)' });
-      n.g = s('g', { class: n.self ? 'node self' : 'node', tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
+      n.g = s('g', { class: 'node' + (n.self ? ' self' : '') + (n.asset && n.asset.risk >= 45 ? ' hot' : n.asset && n.asset.risk >= 20 ? ' warm' : ''), tabindex: 0 }, full, s('rect', { width: 148, height: 48, rx: 8 }), dot, name, sub);
       let start = null;
       n.g.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY, n.x, n.y, false]; n.g.setPointerCapture(e.pointerId); });
       n.g.addEventListener('pointermove', e => {
@@ -782,8 +879,8 @@ pages.map = root => {
         if (Math.hypot(dx, dy) > 5) start[4] = true;
         if (start[4]) { n.x = Math.max(76, Math.min(W - 76, start[2] + dx)); n.y = Math.max(26, Math.min(H - 26, start[3] + dy)); place(); }
       });
-      n.g.addEventListener('pointerup', () => { if (!start) return; if (start[4]) { moved[n.id] = [n.x, n.y]; store.set('map', JSON.stringify(moved)); } else if (n.device) openDevice(n.device.id); start = null; });
-      n.g.addEventListener('keydown', e => { if (e.key === 'Enter' && n.device) openDevice(n.device.id); });
+      n.g.addEventListener('pointerup', () => { if (!start) return; if (start[4]) { moved[n.id] = [n.x, n.y]; store.set('map', JSON.stringify(moved)); } else details(n); start = null; });
+      n.g.addEventListener('keydown', e => { if (e.key === 'Enter') details(n); });
       svg.append(n.g);
     }
     place();
@@ -795,7 +892,7 @@ pages.map = root => {
     cables.replaceChildren(rows.length ? table([t('Từ', 'From'), t('Cổng', 'Port'), t('Tới', 'To'), t('Cổng', 'Port'), t('Nguồn', 'Source'), t('Độ tin cậy', 'Confidence'), t('Lúc', 'Seen')], rows.map(l => [l.local.name || l.local.id, l.local.port, h('span', h('span.name', l.remote.name || l.remote.id), h('span.soft.small', l.address)), l.remote.port, l.source.toUpperCase(), h(`span.state.${status[l.status][0]}`, mark(status[l.status][0]), status[l.status][1]), Charts.full(l.seen * 1000)]))
       : empty(t('Chưa đọc được dây nào. Cắm dây mạng vào switch có bật LLDP hoặc CDP, rồi nghe switch hoặc đọc bằng SNMP ở trên.', 'No cables read yet. Connect to a switch with LLDP or CDP on, then listen or read it by SNMP above.')));
   }
-  async function load() { const r = await read('topology'); links = r.links; snmp = r.snmp; if (alive) { draw(); drawCables(); ask.disabled = !snmp; } }
+  async function load() { const r = await read('topology'), all = guest ? null : await read('hub').catch(() => null); links = r.links; snmp = r.snmp; linked = all; if (alive) { draw(); drawCables(); ask.disabled = !snmp; } }
   async function watch() {
     clearTimeout(timer);
     if (!alive) return;
@@ -809,9 +906,10 @@ pages.map = root => {
     }
   }
   root.append(h('div.head', h('h1', t('Sơ đồ mạng', 'Network map')), h('button', { onclick: () => { moved = {}; store.set('map', '{}'); draw(); } }, t('Sắp xếp lại', 'Reset layout'))),
-    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)')), canvas),
+    panel(null, null, h('div.keys', h('span.soft.small', t('Kéo để di chuyển, bấm để xem chi tiết.', 'Drag to move, click for details.')), key(t('Cùng mạng (suy ra từ địa chỉ)', 'Same network (from addresses)'), 'var(--ink2)'), key(t('Dây thật do switch báo', 'Cable reported by a switch'), 'var(--accent)'), guest ? null : key(t('Cha con trong Checkmk', 'Parent in Checkmk'), 'var(--s3)'), guest ? null : key(t('Rủi ro cao', 'High risk'), 'var(--bad)'), guest ? null : key(t('Rủi ro vừa', 'Medium risk'), 'var(--warn)')), canvas),
+    panel(t('Tự vẽ sơ đồ', 'Automatic map'), h('button.own', { onclick: () => doing(null, () => snmpAccount()) }, t('Tài khoản SNMP', 'SNMP account')), h('p.soft', t('Hỏi switch và router xem cổng nào nối với máy nào, rồi vẽ lại sơ đồ.', 'Asks switches and routers which port leads to which device, then draws the map again.')), h('div.form.own', drawVersion, auto), progress),
     panel(t('Dây mạng vật lý', 'Physical cables'), null, h('div.form.own', h('label.field', t('Card mạng dây', 'Wired interface'), listenTo), listen, h('label.field', t('Hoặc địa chỉ switch', 'Or switch address'), switchIp), version, ask), job,
-      h('details.own', h('summary.soft', t('Tài khoản SNMP đặt ở đâu?', 'Where do SNMP credentials go?')), h('div.inside', h('p.soft', t('Eye Horus đọc các biến môi trường NETMON_SNMP_* khi khởi động, nên mật khẩu không đi qua trang này. Xem docs/FIELD_GUIDE_VI.md.', 'Eye Horus reads the NETMON_SNMP_* environment variables at start, so passwords never pass through this page. See docs/FIELD_GUIDE_VI.md.')))), cables));
+      cables));
   doing(null, async () => {
     if (guest) { await refreshNetwork(); await load(); return; }
     const list = await read('capture', { list: 1 });
@@ -821,9 +919,11 @@ pages.map = root => {
     if ([...listenTo.options].some(o => o.value === network.main)) listenTo.value = network.main;
     await load();
     watch();
+    await discovery();
+    again = setInterval(() => { if (!dialog.open && !document.hidden) load().catch(() => {}); }, 30000);
   });
   let last = '';
-  return { state() { const now = JSON.stringify(state.devices.map(d => [d.id, d.ip, d.name, d.health])); if (now !== last && network.interfaces.length) draw(); last = now; }, leave() { alive = false; clearTimeout(timer); } };
+  return { state() { const now = JSON.stringify(state.devices.map(d => [d.id, d.ip, d.name, d.health])); if (now !== last && network.interfaces.length) draw(); last = now; }, leave() { alive = false; clearTimeout(timer); clearTimeout(follow); clearInterval(again); } };
 };
 
 // --- Packets -----------------------------------------------------------------------

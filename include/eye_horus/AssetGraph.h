@@ -34,8 +34,9 @@ public:
     OasmResult weaknesses;                         // local scan and OASM
     std::vector<HubReading> readings;
     std::vector<NeighborLink> cables;
-    std::map<std::string, AssetNote> notes; // by asset id
-    std::set<std::string> own;              // addresses of this computer
+    std::map<std::string, std::string> switches; // id in the cables -> address
+    std::map<std::string, AssetNote> notes;      // by asset id
+    std::set<std::string> own;                   // addresses of this computer
     std::string ownName, gateway;
     std::function<bool(const std::string& address)> onLink; // reached without the gateway
 };
