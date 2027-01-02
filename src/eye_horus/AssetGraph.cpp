@@ -245,8 +245,8 @@ void AssetGraph::gather() {
                                        : HostState::Unknown;
         for (const auto& reading : input_.readings)
             if (reading.system != "snmp" && reading.system != "prometheus" &&
-                reading.system != "elastic" && reading.error.empty() && reading.complete &&
-                !asset.self && !asset.sources.count(reading.system))
+                reading.system != "elastic" && reading.system != "aisoc" && reading.error.empty() &&
+                reading.complete && !asset.self && !asset.sources.count(reading.system))
                 asset.missing.push_back(reading.system);
         if (!asset.managed && !asset.self && !asset.address.empty())
             asset.missing.push_back("eye-horus");

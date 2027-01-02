@@ -100,6 +100,8 @@ private:
     void readOasm(Json& json);
     void previewReports(const HttpRequest& request, Json& json);
     void sendReports(Json& json);
+    void previewAisoc(const HttpRequest& request, Json& json);
+    void sendAisoc(Json& json);
     static void writeCase(Json& json, const ToolAdvisor& advisor, const InvestigationCase& item);
 
     AppController& controller_;
@@ -116,8 +118,9 @@ private:
     Clock::time_point saved_ = Clock::now();
     std::atomic<Clock::rep> asked_{0};
     mutable std::mutex oasmMutex_;
-    OasmResult oasm_;                 // from the last time the user asked for them
-    std::vector<OasmReport> reports_; // as shown to the user; only these can be sent
+    OasmResult oasm_; // from the last time the user asked for them
+    // As shown to the user; only these can be sent.
+    std::vector<OasmReport> reports_, aisocReports_;
     std::mutex ticketMutex_;
     std::map<std::string, Clock::time_point> tickets_;
     OnlineShare share_; // its server asks the members above

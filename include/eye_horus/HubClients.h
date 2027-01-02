@@ -21,7 +21,8 @@ class HubProblem {
 public:
     std::string source; // "zabbix", ...; "eye-horus" for its own alerts
     std::string host, address, text;
-    std::string textVi; // empty: the same in Vietnamese
+    std::string textVi;           // empty: the same in Vietnamese
+    std::string detail, detailVi; // what an analyst or an AI on the other side added
     Severity severity = Severity::Medium;
     std::uint64_t since = 0; // UTC seconds, 0: not known
     bool breach = false;     // somebody may already be inside
@@ -48,8 +49,8 @@ public:
 };
 using HubValues = std::map<std::string, std::string>;
 
-// Reads other monitoring systems of the user through their official APIs. It only reads:
-// nothing is created, acknowledged or changed there.
+// Reads other monitoring systems of the user through their official APIs. Reading changes
+// nothing there; only sendAisoc writes, when the user asked for it.
 class HubClients {
 public:
     static const std::vector<HubSystem>& systems();
@@ -82,6 +83,16 @@ public:
     static void opManagerAlarms(HubReading& reading, const std::string& json);
     // Alerts of Wazuh and Elastic Security; the same rule on one device becomes one problem.
     static std::vector<HubProblem> elasticAlerts(const std::string& json);
+    // Open alerts and cases of AiSOC (https://github.com/beenuar/AiSOC), a separate program.
+    // An alert on several devices becomes one problem for each. Without a device it is kept
+    // with an empty host.
+    static std::vector<HubProblem> aisocProblems(const std::vector<std::string>& alertPages,
+                                                 const std::string& cases);
+    static std::string aisocBody(const OasmReport& report);
+    // Sent twice, the same report stays one alert there.
+    static std::string aisocKey(const OasmReport& report);
+    // Returns how many were accepted. Throws like read().
+    static std::size_t sendAisoc(const HubValues& values, const std::vector<OasmReport>& reports);
     // 127.0.0.1 in the answer of another computer is that computer, not this one.
     static void relocate(HubReading& reading, const std::string& serverHost);
 };

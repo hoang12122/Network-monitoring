@@ -1,4 +1,5 @@
 #include "HttpCall.h"
+#include "JsonReader.h"
 #include "SimulationMonitor.h"
 #include "eye_horus/MonitorHub.h"
 #include "eye_horus/OutboundLog.h"
@@ -292,6 +293,84 @@ void elastic() {
             "Wazuh 4: " + found[0].text + " " + std::to_string(found[0].since));
     require(found[1].host == "db" && found[1].severity == Severity::Critical, "Wazuh 5");
     require(found[2].address == "10.0.0.7" && found[2].text == "Malware", "Elastic");
+}
+void aisoc() {
+    const std::string cases =
+        R"([{"id":"c1","case_number":"CASE-7","title":"Web server","severity":"high",
+             "status":"investigating","alert_ids":["a1"],"opened_at":"2027-01-02T03:00:00Z"},
+            {"id":"c2","case_number":"CASE-8","title":"Phishing","severity":"low","status":"new",
+             "alert_ids":[],"opened_at":"2027-01-02T03:00:00+00:00"}])";
+    const std::string alerts =
+        R"({"items":[
+        {"id":"a1","title":"Web shell","severity":"critical","status":"triaged","case_id":null,
+         "disposition":"true_positive","mitre_techniques":["T1505.003"],"ai_summary":"Upload.",
+         "connector_type":"wazuh","affected_ips":["8.8.8.8","10.0.0.5"],"affected_hosts":["web"],
+         "event_time":"2027-01-02T03:00:00Z"},
+        {"id":"a2","title":"Scan","severity":"high","status":"new","disposition":"false_positive",
+         "affected_ips":["10.0.0.6","10.0.0.7"],"affected_hosts":[],"created_at":null},
+        {"id":"a3","title":"Login","severity":"medium","affected_ips":["fe80::1"],
+         "affected_hosts":["db"]},
+        {"id":"a4","title":"Ours","severity":"high","connector_type":"eye-horus",
+         "affected_ips":["10.0.0.5"]},
+        {"id":"a5","title":"Nobody","severity":"low"}],"total":5,"page":1,"pages":1})";
+    const auto found = HubClients::aisocProblems({alerts}, cases);
+    require(found.size() == 6,
+            "one for each device, and the case without alerts: " + std::to_string(found.size()));
+    const auto& first = found[0];
+    require(first.address == "10.0.0.5" && first.host == "web" &&
+                first.severity == Severity::Critical && first.text == "Web shell (8.8.8.8)" &&
+                first.since == 1798858800,
+            "joined to the local device: " + first.text);
+    require(first.detail == "Case CASE-7 (investigating). AiSOC verdict: a real attack. "
+                            "MITRE ATT&CK: T1505.003. AI: Upload.",
+            first.detail);
+    require(found[1].address == "10.0.0.6" && found[2].address == "10.0.0.7" &&
+                found[1].severity == Severity::Info,
+            "harmless alerts do not raise the risk");
+    require(found[3].host == "db" && found[3].address.empty(), "by name");
+    require(found[4].text == "Nobody" && found[4].host.empty(), "without a device");
+    require(found[5].text == "CASE-8: Phishing", found[5].text);
+    bool refused = false;
+    try {
+        HubClients::aisocProblems({R"({"detail":"no"})"}, "[]");
+    } catch (const std::runtime_error&) {
+        refused = true;
+    }
+    require(refused, "an answer without alerts is an error, not an empty list");
+
+    OasmReport report;
+    report.name = "Port \"scan\"";
+    report.address = "10.0.0.5";
+    report.description = "Many ports";
+    report.ports = {22, 445};
+    report.severity = Severity::High;
+    const auto body = netops::JsonValue::parse(HubClients::aisocBody(report), "test");
+    require(body.string("title") == report.name && body.string("severity") == "high" &&
+                body.field("events")->items[0].field("client")->string("ipAddress") == "10.0.0.5",
+            "report");
+    const auto key = HubClients::aisocKey(report);
+    require(key == HubClients::aisocKey(report) && key.size() <= 128 &&
+                key.rfind("eye-horus:10.0.0.5:", 0) == 0,
+            key);
+    report.description = "More ports";
+    require(key != HubClients::aisocKey(report), "another report is another alert");
+
+    // Joined with the rest: on the device, and no gap in an inventory AiSOC does not have.
+    AssetInput input;
+    HubReading reading;
+    reading.system = "aisoc";
+    reading.problems = found;
+    for (auto& problem : reading.problems)
+        problem.source = "aisoc";
+    input.readings = {reading};
+    input.devices.push_back({"10.0.0.5", "web", HostState::Up});
+    const auto graph = AssetGraph(input);
+    for (const auto& asset : graph.assets())
+        require(std::find(asset.missing.begin(), asset.missing.end(), "aisoc") ==
+                    asset.missing.end(),
+                "AiSOC is no inventory");
+    require(graph.assets().front().id == "10.0.0.5" && graph.assets().front().problems.size() == 1,
+            "the alert is on the device");
 }
 SecurityEvent event(const std::string& line, const std::string& sender = "10.0.0.5") {
     SecurityEvent out;
@@ -673,12 +752,12 @@ void switches() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
-        {"addresses", addresses},   {"zabbix", zabbix},       {"prometheus", prometheus},
-        {"checkmk", checkmk},       {"opmanager", opmanager}, {"graph", graph},
-        {"outage", outage},         {"notes", notes},         {"settings", settings},
-        {"elastic", elastic},       {"logs", logs},           {"attacks", attacks},
-        {"automation", automation}, {"receiver", receiver},   {"snmp", snmp},
-        {"switches", switches}};
+        {"addresses", addresses}, {"zabbix", zabbix},         {"prometheus", prometheus},
+        {"checkmk", checkmk},     {"opmanager", opmanager},   {"graph", graph},
+        {"outage", outage},       {"notes", notes},           {"settings", settings},
+        {"elastic", elastic},     {"aisoc", aisoc},           {"logs", logs},
+        {"attacks", attacks},     {"automation", automation}, {"receiver", receiver},
+        {"snmp", snmp},           {"switches", switches}};
     const std::string name = argc == 2 ? argv[1] : "";
     try {
         cases.at(name)();

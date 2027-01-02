@@ -352,6 +352,24 @@ std::vector<HubReading> MonitorHub::readings() const {
     return readings_;
 }
 
+std::vector<OasmReport> MonitorHub::attackReports(bool vi) const {
+    std::vector<OasmReport> out;
+    for (const auto& problem : siem_.problems(now())) {
+        if (problem.address.empty())
+            continue;
+        OasmReport report;
+        report.address = problem.address;
+        report.name = vi && !problem.textVi.empty() ? problem.textVi : problem.text;
+        report.description = report.name;
+        report.severity = problem.severity;
+        out.push_back(report);
+    }
+    return out;
+}
+std::size_t MonitorHub::sendAisoc(const std::vector<OasmReport>& reports) const {
+    return HubClients::sendAisoc(values(), reports);
+}
+
 // --- Joining ---
 
 AssetGraph MonitorHub::graph(const OasmResult& more) const {
@@ -454,6 +472,8 @@ void MonitorHub::writeAsset(Json& json, const LinkedAsset& asset) {
             .field("source", problem.source)
             .field("text", problem.text)
             .field("textVi", problem.textVi)
+            .field("detail", problem.detail)
+            .field("detailVi", problem.detailVi)
             .field("severity", kLevels[static_cast<std::size_t>(problem.severity)])
             .field("since", problem.since)
             .close('}');

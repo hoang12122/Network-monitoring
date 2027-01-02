@@ -1,8 +1,8 @@
-# Liên kết với Zabbix, Prometheus, Checkmk, OpManager và OASM
+# Liên kết với Zabbix, Prometheus, Checkmk, OpManager, OASM và AiSOC
 
 Trang **Liên kết** đọc các hệ giám sát bạn đang dùng, rồi gộp với những gì Eye Horus tự biết thành một danh mục: mỗi thiết bị một dòng, kèm trạng thái, lỗ hổng, cảnh báo và lý do nên xử lý trước hay sau. Không có hệ nào khác thì trang này vẫn chạy với dữ liệu của riêng Eye Horus.
 
-Eye Horus **chỉ đọc**. Nó không sửa, không thêm và không xóa gì trong các hệ kia.
+Eye Horus **chỉ đọc**. Nó không sửa và không xóa gì trong các hệ kia. Nó chỉ gửi cảnh báo sang OASM hoặc AiSOC khi bạn xem trước rồi bấm gửi.
 
 ## Mỗi hệ góp phần gì
 
@@ -13,6 +13,7 @@ Eye Horus **chỉ đọc**. Nó không sửa, không thêm và không xóa gì t
 | Sơ đồ | Checkmk | thiết bị, quan hệ cha con, dịch vụ đang lỗi |
 | Tài sản | ManageEngine OpManager | thiết bị, loại, trạng thái, cảnh báo |
 | SIEM | Wazuh, Elastic Security, nhật ký bảo mật của Eye Horus | cảnh báo an ninh, cuộc tấn công đang diễn ra |
+| Vụ việc | AiSOC | cảnh báo đã phân loại, kết luận của AI bên đó, kỹ thuật ATT&CK, vụ việc đang mở |
 | Lỗ hổng | `eye_horus --asm`, OASM | cổng mở, lỗ hổng, CVE |
 | Switch, router | SNMP, đọc trực tiếp | lưu lượng và lỗi của từng cổng, CPU, cổng nào cắm máy nào |
 | Mạng nội bộ | Eye Horus | ping, cổng, bảng ARP, LLDP/CDP, cảnh báo |
@@ -57,6 +58,18 @@ Chép API key trong phần **Settings** của OpManager (tìm "API Key"). Địa
 - Tạo người dùng chỉ có quyền đọc các index cảnh báo. Với Elastic có thể dùng API key thay cho mật khẩu.
 - Eye Horus đọc cảnh báo 24 giờ qua: Wazuh 4 từ mức 7, Wazuh 5 trừ mức `informational`, Elastic trừ cảnh báo đã đóng. Cảnh báo giống nhau trên một máy được gộp lại.
 - Wazuh indexer thường dùng chứng chỉ tự ký: xem phần An toàn bên dưới.
+
+### AiSOC
+
+[AiSOC](https://github.com/beenuar/AiSOC) là trung tâm an ninh mã nguồn mở dùng AI để phân loại cảnh báo. Nó là chương trình riêng, giấy phép AGPL-3.0; Eye Horus chỉ gọi API và không chứa mã của nó.
+
+1. Cài AiSOC theo hướng dẫn của dự án. Nó cần Docker và khoảng 8 GB RAM.
+2. Tạo API key với hai quyền `alerts:read` và `cases:read` (`POST /api/v1/api-keys`, hoặc trang cài đặt của AiSOC).
+3. Địa chỉ là API, không phải trang web, ví dụ `http://192.168.1.15:8000`. Mặc định AiSOC chỉ nghe trên chính máy nó; đặt `AISOC_BIND_ADDR` nếu Eye Horus chạy ở máy khác.
+
+Eye Horus đọc tối đa 1000 cảnh báo chưa xử lý, ưu tiên cao trước, và các vụ việc đang mở. Cảnh báo được gắn vào máy theo `affected_ips`, rồi theo `affected_hosts`. Cảnh báo mà AiSOC kết luận vô hại vẫn hiện nhưng không làm tăng điểm rủi ro.
+
+**Gửi cảnh báo** đưa cảnh báo và các cuộc tấn công Eye Horus thấy sang AiSOC. Bạn xem trước nội dung rồi mới gửi, và khóa phải có thêm quyền `alerts:write`. Gửi lại cùng nội dung không tạo cảnh báo trùng.
 
 ### OASM
 
@@ -205,4 +218,4 @@ Linux tự dùng libcurl nếu máy có: `sudo apt install libcurl4-openssl-dev`
 
 ## Đã thử gì
 
-Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Phần tấn công tự động đã thử với nhật ký thật của nginx và dnsmasq trên một máy; Squid, unbound, BIND và Suricata mới thử bằng dòng mẫu. Chưa thử với một cuộc tấn công thật hay với chính ARTEX. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
+Ngày 02/01/2027, trên Linux, với Zabbix 7.4, Prometheus và Checkmk 2.4 chạy thật trong phòng lab nhỏ. Phần SIEM đã thử với nhật ký của OpenSSH thật và Elasticsearch 8.19 chứa cảnh báo mẫu theo dạng Wazuh 4; chưa thử với Wazuh, Elastic Security, Suricata hay MikroTik thật. Phần tấn công tự động đã thử với nhật ký thật của nginx và dnsmasq trên một máy; Squid, unbound, BIND và Suricata mới thử bằng dòng mẫu. Chưa thử với một cuộc tấn công thật hay với chính ARTEX. Phần SNMP đã thử với hai `snmpd` thật chứa bảng LLDP và bảng MAC mẫu; chưa thử với switch vật lý. Phần AiSOC viết theo tài liệu API và mã nguồn bản 25.4, mới thử với máy chủ giả lập, chưa thử với AiSOC thật. Chưa thử trên OpManager thật, và chưa thử với hàng nghìn thiết bị.
