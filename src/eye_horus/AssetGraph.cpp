@@ -23,6 +23,8 @@ std::string lower(std::string text) {
 std::string title(const std::string& system) {
     if (system == "eye-horus")
         return "Eye Horus";
+    if (system == "siem")
+        return "SIEM";
     const auto* known = HubClients::find(system);
     return known ? known->title : system;
 }
@@ -230,8 +232,9 @@ void AssetGraph::gather() {
                       : down           ? HostState::Down
                                        : HostState::Unknown;
         for (const auto& reading : input_.readings)
-            if (reading.system != "prometheus" && reading.error.empty() && reading.complete &&
-                !asset.self && !asset.sources.count(reading.system))
+            if (reading.system != "prometheus" && reading.system != "elastic" &&
+                reading.error.empty() && reading.complete && !asset.self &&
+                !asset.sources.count(reading.system))
                 asset.missing.push_back(reading.system);
         if (!asset.managed && !asset.self && !asset.address.empty())
             asset.missing.push_back("eye-horus");
@@ -388,6 +391,10 @@ void AssetGraph::score(LinkedAsset& asset) const {
             add(10, "Máy vừa có lỗ hổng nặng vừa đang có cảnh báo: hãy xem trước các máy khác",
                 "A serious weakness and open alerts at once: look at this one first");
     }
+    if (std::any_of(asset.problems.begin(), asset.problems.end(),
+                    [](const HubProblem& problem) { return problem.breach; }))
+        add(40, "Có dấu hiệu đã bị đăng nhập trái phép: xem máy này ngay",
+            "Signs that somebody already got in: look at this device now");
     for (const auto& metric : asset.metrics)
         if (metric.second >= 90) {
             const auto amount = std::to_string(static_cast<int>(metric.second)) + "%";
@@ -404,6 +411,8 @@ void AssetGraph::score(LinkedAsset& asset) const {
         add(5, "Có trong mạng nhưng chưa có trong danh mục nào: kiểm tra đây là máy của ai",
             "On the network but in no inventory: find out whose it is");
 
+    std::stable_sort(asset.reasons.begin(), asset.reasons.end(),
+                     [](const auto& a, const auto& b) { return a.points > b.points; });
     unsigned total = 0;
     for (const auto& reason : asset.reasons)
         total += reason.points;

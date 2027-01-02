@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -11,6 +12,7 @@
 #include <iterator>
 #include <memory>
 #include <stdexcept>
+#include <thread>
 
 using namespace eyehorus;
 namespace {
@@ -270,13 +272,159 @@ void settings() {
     request.headers["host"] = "evil.example:9477";
     require(hub.metricsPage(request).status == 403, "foreign name");
 }
+void elastic() {
+    // Wazuh 4, Wazuh 5 and Elastic Security side by side; Elastic keeps dots in the names.
+    const auto found = HubClients::elasticAlerts(
+        R"({"hits":{"hits":[
+        {"_source":{"@timestamp":"2027-01-02T03:04:05.123Z","agent":{"name":"web","ip":"10.0.0.5"},
+          "rule":{"level":12,"description":"Shellshock attack"},"data":{"srcip":"10.0.0.66"}}},
+        {"_source":{"@timestamp":"2027-01-02T03:00:00Z","agent":{"name":"web","ip":"10.0.0.5"},
+          "rule":{"level":12,"description":"Shellshock attack"},"data":{"srcip":"10.0.0.66"}}},
+        {"_source":{"@timestamp":"2027-01-02T03:00:00Z","wazuh":{"agent":{"name":"db"},
+          "rule":{"title":"Rootkit","level":"critical"}}}},
+        {"_source":{"@timestamp":"2027-01-02T03:00:00Z","kibana.alert.rule.name":"Malware",
+          "kibana.alert.severity":"high","host":{"name":"pc","ip":["fe80::1","10.0.0.7"]}}},
+        {"_source":{"@timestamp":"2027-01-02T03:00:00Z"}}]}})");
+    require(found.size() == 3, "equal alerts are joined");
+    require(found[0].address == "10.0.0.5" && found[0].severity == Severity::High &&
+                found[0].text == "Shellshock attack (10.0.0.66) x2" && found[0].since == 1798858800,
+            "Wazuh 4: " + found[0].text + " " + std::to_string(found[0].since));
+    require(found[1].host == "db" && found[1].severity == Severity::Critical, "Wazuh 5");
+    require(found[2].address == "10.0.0.7" && found[2].text == "Malware", "Elastic");
+}
+SecurityEvent event(const std::string& line, const std::string& sender = "10.0.0.5") {
+    SecurityEvent out;
+    require(LogParser::parse(line, sender, 1000, out), "understood: " + line);
+    return out;
+}
+void logs() {
+    using Kind = SecurityEvent::Kind;
+    auto e = event("<86>Jan  2 03:04:05 web sshd[812]: Failed password for invalid user admin from "
+                   "10.0.0.66 port 51234 ssh2");
+    require(e.kind == Kind::LoginFailed && e.host == "web" && e.address == "10.0.0.5" &&
+                e.user == "admin" && e.source == "10.0.0.66",
+            "sshd");
+    e = event(
+        "<86>1 2027-01-02T03:04:05.1Z web sshd-session 812 - [x@1 a=\"]\"] Accepted publickey "
+        "for root from 10.0.0.9 port 1 ssh2: ED25519 SHA256:abc");
+    require(e.kind == Kind::LoginOk && e.user == "root" && e.source == "10.0.0.9", "RFC 5424");
+    e = event("Jan  2 03:04:05 web sshd[1]: Failed password for invalid user x from 1.1.1.1 port 1 "
+              "ssh2 from 10.0.0.66 port 2 ssh2");
+    require(e.source == "10.0.0.66", "a forged user name cannot blame another address");
+    e = event("Jan  2 03:04:05 web sshd[1]: message repeated 4 times: [ Failed password for root "
+              "from 10.0.0.66 port 2 ssh2]");
+    require(e.count == 4 && e.source == "10.0.0.66", "repeated");
+    e = event("<4>Jan  2 03:04:05 web kernel: [12.3] [UFW BLOCK] IN=eth0 OUT= SRC=10.0.0.66 "
+              "DST=10.0.0.5 LEN=44 PROTO=TCP SPT=40000 DPT=445 WINDOW=1024 SYN URGP=0");
+    require(e.kind == Kind::Blocked && e.port == 445, "firewall");
+    e = event("<85>Jan  2 03:04:05 web sudo:    eve : user NOT in sudoers ; TTY=pts/0 ; COMMAND=x");
+    require(e.kind == Kind::SudoFailed, "sudo");
+    e = event("<86>Jan  2 03:04:05 web useradd[9]: new user: name=evil, UID=1001, GID=1001");
+    require(e.kind == Kind::AccountNew && e.user == "evil", "account");
+    e = event("<14>Jan  2 03:04:05 ids suricata[1]: [1:2010935:3] ET SCAN Suspicious inbound to "
+              "MSSQL port 1433 [**] [Classification: Potentially Bad Traffic] [Priority: 2] {TCP} "
+              "10.0.0.66:5 -> 10.0.0.8:1433");
+    require(e.kind == Kind::Intrusion && e.address == "10.0.0.8" && e.port == 1433 &&
+                e.severity == Severity::Medium &&
+                e.text == "ET SCAN Suspicious inbound to MSSQL port 1433",
+            "fast.log: " + e.text);
+    e = event(R"(<14>Jan  2 03:04:05 ids suricata: {"event_type":"alert","src_ip":"10.0.0.66",)"
+              R"("dest_ip":"10.0.0.8","dest_port":80,"alert":{"signature":"ET X","severity":1}})");
+    require(e.severity == Severity::High && e.text == "ET X", "eve.json");
+    e = event("system,error,critical login failure for user admin from 10.0.0.66 via ssh",
+              "10.0.0.1");
+    require(e.kind == Kind::LoginFailed && e.address == "10.0.0.1", "RouterOS");
+    SecurityEvent none;
+    for (const std::string line :
+         {"", "<", "<34>", "<34>1 ", "1 2 3 4 5 6 7 8 9", "<86>1 a b sshd - - [", "[", "[1:] -> } ",
+          "<86>Jan  2 03:04:05 web CRON[1]: session opened", "{\"event_type\":\"alert\"",
+          "Jan  2 03:04:05 web sshd[1]: message repeated 4 times: [ ",
+          "Jan  2 03:04:05 web sshd[1]: Failed", "] [1] [Priority: 1] } -> "})
+        require(!LogParser::parse(line, "10.0.0.5", 1, none), "ignored: " + line);
+}
+void attacks() {
+    const Folder folder;
+    const auto fail = [](const std::string& host) {
+        return "Jan  2 03:04:05 " + host +
+               " sshd[1]: Failed password for root from 10.0.0.66 port 2 ssh2";
+    };
+    std::string id;
+    {
+        SiemCenter siem(folder.text());
+        for (std::uint64_t i = 0; i < 4; ++i)
+            siem.take(fail("web"), "10.0.0.5", 1000 + i);
+        require(siem.open(1010).empty(), "four mistakes are no attack");
+        siem.take(fail("web"), "10.0.0.5", 1005);
+        require(siem.open(1010).size() == 1 && siem.open(1010)[0].rule == "bruteforce", "guessing");
+        siem.take("Jan  2 03:04:05 web sshd[1]: Accepted password for root from 10.0.0.66 port 3 "
+                  "ssh2",
+                  "10.0.0.5", 1010);
+        require(siem.open(1010).back().rule == "breach", "success after failures");
+        siem.take(fail("db"), "10.0.0.6", 1011);
+        siem.take(fail("nas"), "10.0.0.7", 1012);
+        require(siem.open(1012).back().rule == "spray", "one source on three devices");
+        for (int port = 1; port <= 10; ++port)
+            siem.take("Jan  2 03:04:05 web kernel: [UFW BLOCK] IN=e SRC=10.0.0.77 DST=10.0.0.5 "
+                      "PROTO=TCP DPT=" +
+                          std::to_string(port) + " SYN",
+                      "10.0.0.5", 1013);
+        require(siem.open(1013).back().rule == "portscan", "port scan");
+        id = siem.open(1013).back().id;
+        siem.save();
+    }
+    SiemCenter again(folder.text());
+    require(again.open(1013).size() == 4, "kept after a restart");
+    require(again.close(id) && again.open(1013).size() == 3, "closed");
+    require(again.open(1013 + 90000).size() == 1, "only a possible break-in stays open");
+
+    // The same facts seen from the devices: the victim and the local attacker.
+    AssetInput input;
+    input.alerts = again.problems(1013);
+    OasmFinding weak;
+    weak.name = "weak";
+    weak.address = "10.0.0.5";
+    weak.severity = Severity::High;
+    input.weaknesses.findings.push_back(weak);
+    const AssetGraph graph(std::move(input));
+    const auto victim = asset(graph, "10.0.0.5"), attacker = asset(graph, "10.0.0.66");
+    require(graph.assets().front().id == "10.0.0.5" && victim.level == Severity::Critical &&
+                says(victim, "already got in"),
+            "the victim comes first");
+    require(!attacker.problems.empty() &&
+                attacker.problems[0].text.rfind("Attacks from this device", 0) == 0,
+            "the attacker is shown too");
+}
+void receiver() {
+    const Folder folder;
+    SiemCenter siem(folder.text());
+    siem.start(0);
+    const auto target = "127.0.0.1:" + std::to_string(siem.port());
+    for (int i = 0; i < 5; ++i)
+        require(SiemCenter::send(target,
+                                 "<86>1 2027-01-02T03:04:05Z web sshd 1 - - Failed password "
+                                 "for root from 10.0.0.66 port 2 ssh2"),
+                "sent");
+    const auto now = static_cast<std::uint64_t>(std::time(nullptr));
+    for (int i = 0; i < 100 && siem.open(now).empty(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    require(siem.open(now).size() == 1, "received over the network");
+    siem.stop();
+    require(!siem.running(), "stopped");
+    require(SiemCenter::syslog("my pc", Severity::High, "a\nb", 1798858800)
+                    .rfind("<131>1 2027-01-02T03:00:00Z mypc eye-horus - - - ", 0) == 0,
+            "RFC 5424 message");
+    for (const auto* bad : {"8.8.8.8", "10.0.0.1:0", "10.0.0.1:99999", "host", ""})
+        require(refused([&] { SiemCenter::checkTarget(bad); }), bad);
+}
 } // namespace
 
 int main(int argc, char** argv) {
     const std::map<std::string, void (*)()> cases{
         {"addresses", addresses}, {"zabbix", zabbix},       {"prometheus", prometheus},
         {"checkmk", checkmk},     {"opmanager", opmanager}, {"graph", graph},
-        {"outage", outage},       {"notes", notes},         {"settings", settings}};
+        {"outage", outage},       {"notes", notes},         {"settings", settings},
+        {"elastic", elastic},     {"logs", logs},           {"attacks", attacks},
+        {"receiver", receiver}};
     const std::string name = argc == 2 ? argv[1] : "";
     try {
         cases.at(name)();

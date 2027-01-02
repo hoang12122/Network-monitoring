@@ -317,6 +317,7 @@ void WebConsole::registerReads() {
     reads_["topology"] = [this](const HttpRequest& r, Json& json) { writeTopology(r, json); };
     reads_["advisor"] = [this](const HttpRequest& r, Json& json) { writeAdvisor(r, json); };
     reads_["asm"] = [this](const HttpRequest& r, Json& json) { writeAsm(r, json); };
+    reads_["siem"] = [this](const HttpRequest&, Json& json) { hub_.writeSiem(json); };
     reads_["hub"] = [this](const HttpRequest&, Json& json) { hub_.write(json, weaknesses()); };
     reads_["capture"] = [this](const HttpRequest& r, Json& json) { writeCaptures(r, json); };
     reads_["history"] = [this](const HttpRequest& r, Json& json) {
@@ -822,6 +823,15 @@ void WebConsole::registerActions() {
     actions_["hub/metrics"] = [this, ok](const HttpRequest& r, Json& json) {
         hub_.setMetrics(r.value("on") == "1");
         ok(json, true);
+    };
+    actions_["siem/set"] = [this, ok](const HttpRequest& r, Json& json) {
+        hub_.setSiem(r.value("on") == "1", r.value("forward"));
+        ok(json, true);
+    };
+    actions_["siem/close"] = [this, ok](const HttpRequest& r, Json& json) {
+        const bool found = hub_.siem().close(r.value("id"));
+        hub_.siem().save();
+        ok(json, found);
     };
     actions_["hub/note"] = [this, ok](const HttpRequest& r, Json& json) {
         AssetNote note;

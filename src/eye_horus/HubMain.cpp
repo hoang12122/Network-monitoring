@@ -2,6 +2,7 @@
 #include "AppController.h"
 #include "eye_horus/MonitorHub.h"
 
+#include <ctime>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -9,15 +10,17 @@
 using namespace eyehorus;
 namespace {
 void help() {
-    std::cout << "Eye Horus 2.0.0 RC15 - liên kết các hệ giám sát / monitoring systems joined\n"
-                 "  --hub systems [data]   Hệ nào đã nối, cần đặt gì để nối / what is connected\n"
-                 "  --hub assets [data]    Mọi thiết bị, rủi ro cao nhất trước, kèm lý do\n"
-                 "  --hub map [data]       Sơ đồ tự dựng, dạng cây / the map as a tree\n"
-                 "  --hub csv [data]       Danh mục tài sản dạng CSV / asset inventory as CSV\n"
-                 "  --hub metrics [data]   Số liệu cho Prometheus, một lần / metrics, once\n"
-                 "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
-                 "  Zabbix, Prometheus, Checkmk và OpManager chỉ được đọc, không bị sửa.\n"
-                 "  Hướng dẫn / guide: docs/INTEGRATIONS_VI.md\n";
+    std::cout
+        << "Eye Horus 2.0.0 RC15 - liên kết các hệ giám sát / monitoring systems joined\n"
+           "  --hub systems [data]   Hệ nào đã nối, cần đặt gì để nối / what is connected\n"
+           "  --hub assets [data]    Mọi thiết bị, rủi ro cao nhất trước, kèm lý do\n"
+           "  --hub map [data]       Sơ đồ tự dựng, dạng cây / the map as a tree\n"
+           "  --hub csv [data]       Danh mục tài sản dạng CSV / asset inventory as CSV\n"
+           "  --hub events [data]    Cuộc tấn công đang mở trong nhật ký bảo mật / open attacks\n"
+           "  --hub metrics [data]   Số liệu cho Prometheus, một lần / metrics, once\n"
+           "  Thêm --en để đọc tiếng Anh / add --en for English.\n"
+           "  Zabbix, Prometheus, Checkmk và OpManager chỉ được đọc, không bị sửa.\n"
+           "  Hướng dẫn / guide: docs/INTEGRATIONS_VI.md\n";
 }
 void systems(MonitorHub& hub, bool vi) {
     const auto readings = hub.readings();
@@ -44,6 +47,20 @@ void systems(MonitorHub& hub, bool vi) {
                       << '\n';
         }
     }
+}
+void events(MonitorHub& hub, bool vi) {
+    const auto time = static_cast<std::uint64_t>(std::time(nullptr));
+    const auto open = hub.siem().open(time);
+    for (const auto& item : open)
+        std::cout << "[" << item.rule << "] " << (item.address.empty() ? item.host : item.address)
+                  << "  " << (vi ? item.textVi : item.textEn) << "\n     - "
+                  << (vi ? item.adviceVi : item.adviceEn) << '\n';
+    if (open.empty())
+        std::cout
+            << (vi ? "Không có cuộc tấn công nào đang mở. Nhật ký chỉ được nhận khi giao diện "
+                     "đang chạy và phần này đã bật.\n"
+                   : "No open attack. Logs are received only while the graphical interface "
+                     "runs and this part is on.\n");
 }
 std::string nameOf(const LinkedAsset& asset) {
     return asset.name.empty() || asset.name == asset.address
@@ -88,13 +105,17 @@ int eyeHorusHubMain(int argc, char** argv) {
         return 0;
     }
     if (args.size() > 2 || (mode != "systems" && mode != "assets" && mode != "map" &&
-                            mode != "csv" && mode != "metrics")) {
+                            mode != "csv" && mode != "metrics" && mode != "events")) {
         help();
         return 2;
     }
     AppController controller(args.size() == 2 ? args[1] : "data");
     controller.loadInitialData();
     MonitorHub hub(controller);
+    if (mode == "events") {
+        events(hub, vi);
+        return 0;
+    }
     hub.refresh();
     for (const auto& reading : hub.readings())
         if (!reading.error.empty() && mode != "systems")

@@ -19,6 +19,7 @@
 namespace eyehorus {
 namespace {
 const std::string kMetrics = "EYE_HORUS_METRICS";
+const std::string kSiem = "EYE_HORUS_SIEM", kForward = "EYE_HORUS_SYSLOG_TO";
 
 std::uint64_t now() {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
@@ -26,7 +27,7 @@ std::uint64_t now() {
                                           .count());
 }
 bool knownName(const std::string& name) {
-    if (name == kMetrics)
+    if (name == kMetrics || name == kSiem || name == kForward)
         return true;
     const auto& all = HubClients::systems();
     return std::any_of(all.begin(), all.end(), [&](const HubSystem& system) {
@@ -55,7 +56,8 @@ constexpr const char* kLevels[] = {"info", "low", "medium", "high", "critical"};
 
 MonitorHub::MonitorHub(AppController& controller)
     : controller_(controller),
-      metricsServer_([this](const HttpRequest& request) { return metricsPage(request); }) {
+      metricsServer_([this](const HttpRequest& request) { return metricsPage(request); }),
+      siem_(controller.getDataDir()) {
     std::ifstream in(std::filesystem::path(controller_.getDataDir()) / "integrations.conf");
     for (std::string line; std::getline(in, line);) {
         const auto sign = line.find('=');
@@ -174,16 +176,26 @@ void MonitorHub::work() {
     while (!stopping_) {
         lock.unlock();
         refresh();
+        forwardAlerts();
+        siem_.save();
         lock.lock();
         wake_.wait_for(lock, std::chrono::minutes(1), [this] { return stopping_; });
     }
 }
 void MonitorHub::start() {
-    bool on = false;
+    bool on = false, logs = false;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         on = stored_[kMetrics] == "1";
+        logs = stored_[kSiem] == "1";
     }
+    if (logs)
+        try {
+            siem_.start();
+        } catch (const std::exception& e) {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            siemProblem_ = e.what();
+        }
     if (on)
         try {
             metricsServer_.start(kMetricsPort);
@@ -202,6 +214,65 @@ void MonitorHub::stop() {
     if (thread_.joinable())
         thread_.join();
     metricsServer_.stop();
+    siem_.stop();
+}
+void MonitorHub::setSiem(bool on, const std::string& forward) {
+    if (!forward.empty())
+        SiemCenter::checkTarget(forward);
+    const std::lock_guard<std::mutex> one(metricsMutex_);
+    if (on)
+        siem_.start(); // throws when the port is in use
+    else
+        siem_.stop();
+    const std::lock_guard<std::mutex> lock(mutex_);
+    siemProblem_.clear();
+    stored_[kSiem] = on ? "1" : "";
+    if (stored_[kForward] != forward)
+        forwarded_.clear();
+    stored_[kForward] = forward;
+    store();
+}
+void MonitorHub::writeSiem(Json& json) const {
+    siem_.write(json);
+    const std::lock_guard<std::mutex> lock(mutex_);
+    const auto forward = stored_.find(kForward);
+    json.field("forward", forward == stored_.end() ? std::string() : forward->second);
+    json.field("problem", siemProblem_);
+}
+// Each alert goes out once when it starts.
+void MonitorHub::forwardAlerts() {
+    std::string target;
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        target = stored_[kForward];
+    }
+    if (target.empty())
+        return;
+    const auto host = localHostEnd("", "").name;
+    std::set<std::string> present;
+    const auto tell = [&](const std::string& key, Severity severity, const std::string& text) {
+        present.insert(key);
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            if (forwarded_.count(key))
+                return;
+        }
+        if (SiemCenter::send(target, SiemCenter::syslog(host, severity, text, now()))) {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            forwarded_.insert(key);
+        }
+    };
+    const auto snapshot = controller_.getSnapshot();
+    for (const auto& alert : snapshot.getAlerts())
+        if (alert.isActive())
+            tell(alert.getIpAddress() + alert.getTimestamp() + alert.getMessage(), Severity::Medium,
+                 alert.getIpAddress() + ": " + alert.getMessage());
+    for (const auto& item : siem_.open(now()))
+        tell(item.id, item.severity,
+             (item.address.empty() ? item.host : item.address) + ": " + item.textEn);
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (auto it = forwarded_.begin(); it != forwarded_.end();)
+        it = present.count(*it) ? std::next(it) : forwarded_.erase(it);
 }
 std::vector<HubReading> MonitorHub::readings() const {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -230,6 +301,8 @@ AssetGraph MonitorHub::graph(const OasmResult& more) const {
             problem.text = alert.getMessage();
             input.alerts.push_back(problem);
         }
+    for (const auto& problem : siem_.problems(now()))
+        input.alerts.push_back(problem);
     input.weaknesses = more;
     LocalAsm::merge(input.weaknesses, LocalAsm::load(LocalAsm::defaultPath(dataDir)));
     for (const auto& item : buildTopology(TopologyStore(dataDir).load(), now()))
@@ -304,6 +377,7 @@ void MonitorHub::writeAsset(Json& json, const LinkedAsset& asset) {
         json.open('{')
             .field("source", problem.source)
             .field("text", problem.text)
+            .field("textVi", problem.textVi)
             .field("severity", kLevels[static_cast<std::size_t>(problem.severity)])
             .field("since", problem.since)
             .close('}');
